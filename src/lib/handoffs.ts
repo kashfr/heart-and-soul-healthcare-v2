@@ -43,6 +43,7 @@ export async function postHandoff(params: {
   text: string;
   urgent?: boolean;
   source: HandoffSource;
+  recipientIds?: string[];
   sourceNoteId?: string;
   shiftDate?: string;
 }): Promise<PostHandoffResult> {

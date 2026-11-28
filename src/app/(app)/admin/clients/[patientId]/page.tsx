@@ -812,6 +812,7 @@ function ClientDashboardInner() {
                 key={`ho-${patientId}`}
                 patientId={patientId}
                 actor={{ uid: user?.uid || '', name: profile?.displayName || user?.email || '' }}
+                recipientPickerTeam={coreStaff && !isViewingAs ? patient?.assignedNurseIds : undefined}
                 canPost={coreStaff || (realRole === 'nurse' && canUploadDocs)}
                 onToast={showToast}
               />
