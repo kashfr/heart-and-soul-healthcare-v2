@@ -5,7 +5,8 @@ import { useViewAsGuard } from '@/components/ImpersonationProvider';
 import { btn, btnPrimary, btnSm } from '@/components/buttons';
 import { AlertTriangle, ArrowLeftRight, Check, Clock, Plus, ChevronDown, ChevronUp } from 'lucide-react';
 import { acknowledgeHandoff, getHandoffsForPatient, postHandoff, type Handoff } from '@/lib/handoffs';
-import { HANDOFF_TEXT_MAX, isAcknowledgedBy, isPendingFor, summarizeAcks } from '@/lib/handoffShared';
+import { getUserProfile } from '@/lib/auth';
+import { computeHandoffRecipients, HANDOFF_TEXT_MAX, isAcknowledgedBy, isPendingFor, summarizeAcks } from '@/lib/handoffShared';
 import { fmtWhen } from '@/components/HandoffInbox';
 import { formatDateUS } from '@/lib/dateFormat';
 import { escortToField, FieldError, FIELD_ERROR_STYLE } from '@/lib/formEscort';
@@ -25,11 +26,13 @@ export default function HandoffBoardSection({
   patientId,
   actor,
   canPost,
+  recipientPickerTeam,
   onToast,
 }: {
   patientId: string;
   actor: { uid: string; name: string };
   canPost: boolean;
+  recipientPickerTeam?: string[];
   onToast: (msg: string) => void;
 }) {
   const { blockWrite } = useViewAsGuard();
@@ -162,6 +165,8 @@ export default function HandoffBoardSection({
 
       {modalOpen && (
         <PostHandoffModal
+          team={recipientPickerTeam}
+          authorId={actor.uid}
           patientId={patientId}
           onClose={() => setModalOpen(false)}
           onSaved={(recipients, sms, urgent) => {
@@ -182,10 +187,12 @@ export default function HandoffBoardSection({
 }
 
 function PostHandoffModal({
-  patientId,
+  team, authorId, patientId,
   onClose,
   onSaved,
 }: {
+  team?: string[];
+  authorId: string;
   patientId: string;
   onClose: () => void;
   onSaved: (recipients: number, sms: number, urgent: boolean) => void;
@@ -196,6 +203,30 @@ function PostHandoffModal({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [textError, setTextError] = useState('');
+  const [choices, setChoices] = useState<{ id: string; name: string }[]>([]);
+  const [pickerUnavailable, setPickerUnavailable] = useState(false);
+  // A null selection follows the whole team at the time of posting.
+  const [selected, setSelected] = useState<string[] | null>(null);
+  useEffect(() => {
+    if (!team) return;
+    let active = true;
+    Promise.all(computeHandoffRecipients(team, authorId).map(async id => {
+      const profile = await getUserProfile(id);
+      if (!profile || profile.role !== 'nurse' || profile.active === false) return [];
+      return [{ id, name: profile.displayName || profile.email || 'Nurse' }];
+    })).then(rows => {
+      if (active) { setChoices(rows.flat()); setPickerUnavailable(false); }
+    }).catch(() => { if (active) setPickerUnavailable(true); });
+    return () => { active = false; };
+  }, [team, authorId]);
+
+  function toggleNurse(id: string) {
+    const all = choices.map(n => n.id);
+    const current = selected ?? all;
+    const next = current.includes(id) ? current.filter(n => n !== id) : [...current, id];
+    setSelected(next.length === all.length ? null : next);
+  }
+
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
@@ -212,7 +243,7 @@ function PostHandoffModal({
     setBusy(true);
     setError('');
     try {
-      const r = await postHandoff({ patientId, text, urgent, source: 'board' });
+      const r = await postHandoff({ patientId, text, urgent, source: 'board', recipientIds: selected ?? undefined });
       onSaved(r.recipients, r.sms, urgent);
     } catch (err) {
       console.error('Handoff post failed:', err);
@@ -231,8 +262,7 @@ function PostHandoffModal({
       <div style={sheetStyle}>
         <div style={sheetTitleStyle}>Post a Handoff</div>
         <div style={sheetHintStyle}>
-          Goes to every other nurse on this client&apos;s care team. Each of them acknowledges it when
-          they read it. Handoffs can&apos;t be edited after posting; post a follow-up to correct one.
+          Each recipient acknowledges the handoff after reading. The message stays on the client’s handoff board.
         </div>
 
         {error && <div style={errBoxStyle}>{error}</div>}
@@ -255,6 +285,16 @@ function PostHandoffModal({
           <FieldError message={textError} />
         </div>
 
+        <fieldset disabled={busy} style={{ margin: '12px 0', border: '1px solid #d5e0ea', borderRadius: 8 }}>
+          <legend>Recipients · {selected === null ? 'Whole care team' : `${selected.length} of ${choices.length} nurses`}</legend>
+          {choices.map(n => <label key={n.id} style={{ display: 'inline-flex', gap: 6, padding: '4px 12px 4px 0' }}>
+            <input type="checkbox" checked={selected === null || selected.includes(n.id)} onChange={() => toggleNurse(n.id)} />
+            {n.name}
+          </label>)}
+          {pickerUnavailable && <small>Individual selection is unavailable. Reopen the composer to retry.</small>}
+          {selected?.length === 0 && <small role="status">Select at least one nurse.</small>}
+        </fieldset>
+
         <label style={urgentRowLabelStyle}>
           <input type="checkbox" checked={urgent} onChange={(e) => setUrgent(e.target.checked)} disabled={busy} />
           <span>
@@ -269,7 +309,7 @@ function PostHandoffModal({
             type="button"
             className={btnPrimary}
             onClick={() => void save()}
-            disabled={busy}
+            disabled={busy || selected?.length === 0}
           >
             {busy ? 'Posting…' : 'Post Handoff'}
           </button>

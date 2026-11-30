@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   computeHandoffRecipients,
+  selectedHandoffRecipients,
   handoffBellText,
   handoffSmsText,
   isAcknowledgedBy,
@@ -21,6 +22,18 @@ describe('computeHandoffRecipients', () => {
   });
   it('is empty when the author is the only nurse', () => {
     expect(computeHandoffRecipients(['me'], 'me')).toEqual([]);
+  });
+});
+
+describe('selectedHandoffRecipients', () => {
+  const team = computeHandoffRecipients(['a', 'b', 'c', 'self'], 'self');
+  it('keeps only selected members and addresses each nurse once', () => {
+    expect(selectedHandoffRecipients(team, ['c', 'a', 'a'])).toEqual(['a', 'c']);
+  });
+  it('rejects the whole selection when empty, malformed, or outside the eligible team', () => {
+    for (const selected of [[], 'a', null, ['a', 'former'], ['self'], ['a', 2]]) {
+      expect(selectedHandoffRecipients(team, selected)).toBeNull();
+    }
   });
 });
 

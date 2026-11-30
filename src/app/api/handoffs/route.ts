@@ -5,6 +5,7 @@ import { requireRole, AdminAuthError } from '@/lib/adminAuthGuard';
 import { sendSms } from '@/lib/sms/sendSms';
 import {
   computeHandoffRecipients,
+  selectedHandoffRecipients,
   handoffBellText,
   handoffSmsText,
   isSubstantiveHandoffText,
@@ -19,10 +20,8 @@ export const dynamic = 'force-dynamic';
  * POST /api/handoffs
  *   { patientId, text, urgent?, source: 'note' | 'board', sourceNoteId?, shiftDate? }
  *
- * Creates a handoff post on a client's board and addresses it to every other
- * nurse on that client's care team. Server-side on purpose:
- *  - the recipient list comes from patients/{id}.assignedNurseIds here, never
- *    from the browser, so a post can't be aimed at (or hidden from) anyone;
+ * Defaults to the whole nursing team. Staff may select a subset for board
+ * posts. The server verifies assignments and active profiles before writing.
  *  - bell notifications are Admin-SDK-only writes;
  *  - urgent posts text each recipient (PHI-free body).
  * The post text is immutable once written; rules permit only a recipient's
@@ -44,6 +43,7 @@ export async function POST(request: Request) {
   }
 
   let body: {
+    recipientIds?: unknown;
     patientId?: string;
     text?: string;
     urgent?: boolean;
@@ -122,7 +122,18 @@ export async function POST(request: Request) {
     }
   }
 
-  const recipientIds = computeHandoffRecipients(assigned, caller.uid);
+  const team = computeHandoffRecipients(assigned, caller.uid);
+  let recipientIds = team;
+  if (body.recipientIds !== undefined) {
+    if (source !== 'board' || (caller.role !== 'admin' && caller.role !== 'supervisor')) {
+      return NextResponse.json({ error: 'Recipient selection is available for staff board posts.' }, { status: 403 });
+    }
+    const selected = selectedHandoffRecipients(team, body.recipientIds);
+    if (!selected) {
+      return NextResponse.json({ error: 'Choose at least one nurse from the current care team.' }, { status: 400 });
+    }
+    recipientIds = selected;
+  }
 
   // Resolve recipient profiles once: names are denormalized onto the post so
   // the board can show who still owes an acknowledgment without every nurse
@@ -144,6 +155,10 @@ export async function POST(request: Request) {
     } catch (err) {
       console.error(`Handoff: user lookup failed for ${uid}.`, err);
     }
+  }
+
+  if (body.recipientIds !== undefined && recipients.length !== recipientIds.length) {
+    return NextResponse.json({ error: 'The selected nurses could not all be confirmed. Reopen the handoff and check the care team.' }, { status: 409 });
   }
 
   const authorName = String(caller.profile.displayName || caller.email || '');

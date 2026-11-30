@@ -4,7 +4,7 @@
  * share them.
  *
  * A handoff is a message posted to a client's board by an outgoing nurse
- * (or by staff) and addressed to every OTHER nurse on that client's care
+ * (or by staff) and addressed by default to every other nurse on that client's care
  * team at the moment it is posted. Each recipient acknowledges it once; the
  * acknowledgment is a timestamped read receipt, which is what turns a chat
  * message into a clinical handoff. The post text is immutable — a mistake
@@ -31,7 +31,7 @@ export interface Handoff {
   sourceNoteId: string;
   /** YYYY-MM-DD the message is about (the note's date of service), or ''. */
   shiftDate: string;
-  /** Care-team nurses at post time, minus the author. Never changes. */
+  /** Assigned recipients at post time, excluding the author. Never changes. */
   recipientIds: string[];
   /** uid -> display name at post time, so the board can show who still owes an acknowledgment. */
   recipientNames: Record<string, string>;
@@ -52,6 +52,14 @@ export function computeHandoffRecipients(assignedNurseIds: unknown, authorId: st
     out.push(id);
   }
   return out;
+}
+
+/** Validate the staff selection against the current care team before posting. */
+export function selectedHandoffRecipients(team: string[], selected: unknown): string[] | null {
+  if (!Array.isArray(selected) || selected.length === 0) return null;
+  const ids = new Set(selected);
+  if (Array.from(ids).some(id => typeof id !== 'string' || !team.includes(id))) return null;
+  return team.filter(id => ids.has(id));
 }
 
 /**
