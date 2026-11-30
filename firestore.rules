@@ -799,6 +799,11 @@ service cloud.firestore {
     match /outboundFaxes/{faxId} {
       allow read, write: if false;
     }
+    // Fax Center drafts (faxes staged to send later). Server-only, like the
+    // outbox; their PDFs live under faxes/drafts/ in Storage (default deny).
+    match /faxDrafts/{draftId} {
+      allow read, write: if false;
+    }
     // PPOT (Appendix T) request bookkeeping: the latest request per member and
     // one recertification reminder per authorization period. Server-only.
     match /ppotRequests/{key} {

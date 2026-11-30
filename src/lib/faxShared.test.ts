@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canUseFax, cleanFaxFileName, faxDeliveryState, validateFaxSendInput } from './faxShared';
+import { canUseFax, cleanFaxFileName, faxDeliveryState, faxDraftDaysLeft, faxDraftLabel, validateFaxDraftInput, validateFaxSendInput } from './faxShared';
 
 const on = { enabled: true, userUids: ['rose', 'sup1'] };
 
@@ -66,5 +66,36 @@ describe('cleanFaxFileName', () => {
     expect(cleanFaxFileName('C:\\Users\\me\\scan.pdf')).toBe('scan.pdf');
     expect(cleanFaxFileName('')).toBe('document.pdf');
     expect(cleanFaxFileName('../../etc.pdf')).toBe('etc.pdf');
+  });
+});
+
+describe('validateFaxDraftInput', () => {
+  const blank = { recipientName: '', recipientOrg: '', toNumber: '', regarding: '', note: '', includeCover: true };
+  it('refuses an empty draft', () => {
+    expect(validateFaxDraftInput(blank, 0).recipientName).toMatch(/at least/);
+  });
+  it('saves a partial draft: a name alone, a document alone, or half a number', () => {
+    expect(validateFaxDraftInput({ ...blank, recipientName: 'Dr. Patel' }, 0)).toEqual({});
+    expect(validateFaxDraftInput(blank, 1)).toEqual({});
+    expect(validateFaxDraftInput({ ...blank, toNumber: '(404) 55' }, 0)).toEqual({});
+  });
+  it('keeps the send limits on length', () => {
+    expect(validateFaxDraftInput({ ...blank, recipientName: 'x'.repeat(81) }, 0).recipientName).toBeTruthy();
+    expect(validateFaxDraftInput({ ...blank, recipientName: 'A', note: 'x'.repeat(1201) }, 0).note).toBeTruthy();
+    expect(validateFaxDraftInput({ ...blank, toNumber: '404555010099999' }, 0).toNumber).toBeTruthy();
+  });
+  it('names an untitled draft', () => {
+    expect(faxDraftLabel({ recipientName: ' ', recipientOrg: '' })).toBe('Untitled draft');
+    expect(faxDraftLabel({ recipientName: 'Medical Records', recipientOrg: 'Test Clinic' })).toBe('Medical Records, Test Clinic');
+  });
+});
+
+describe('faxDraftDaysLeft', () => {
+  const now = new Date('2026-12-30T12:00:00Z');
+  it('counts down from 30 days after the last save', () => {
+    expect(faxDraftDaysLeft('2026-12-30T12:00:00Z', now)).toBe(30);
+    expect(faxDraftDaysLeft('2026-12-01T12:00:00Z', now)).toBe(1);
+    expect(faxDraftDaysLeft('2026-11-01T12:00:00Z', now)).toBe(0);
+    expect(faxDraftDaysLeft(null, now)).toBeNull();
   });
 });
