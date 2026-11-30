@@ -45,6 +45,7 @@ import SeizureLogSection from './SeizureLogSection';
 import CarePlanSection from './CarePlanSection';
 import HoursSection from './HoursSection';
 import CareContacts from './CareContacts';
+import AssignedNursePreview from './AssignedNursePreview';
 import ServicePlanSection from './ServicePlanSection';
 import CommunicationsLog from '@/components/CommunicationsLog';
 import { SERVICE_PLAN_DOC_CATEGORY, SERVICE_PLAN_MAX_DAYS } from '@/lib/servicePlanShared';
@@ -560,10 +561,12 @@ function ClientDashboardInner() {
 
   return (
     <div className={styles.page}>
-      <div style={{ marginBottom: 14 }}>
+      <div style={{ marginBottom: 14, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
         <Link href="/admin/clients" style={backLinkStyle}>
           <ArrowLeft size={14} /> Back to Clients
         </Link>
+        {patient && !loading && realRole === 'admin' && !isViewingAs &&
+          <AssignedNursePreview key={patientId} assignedIds={patient.assignedNurseIds} />}
       </div>
 
       {loading ? (

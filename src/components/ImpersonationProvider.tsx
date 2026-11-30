@@ -27,8 +27,9 @@ export interface ViewAsTarget {
 }
 
 interface ImpersonationContextValue {
+  hydrated: boolean;
   viewingAs: ViewAsTarget | null;
-  startViewAs: (target: ViewAsTarget) => void;
+  startViewAs: (target: ViewAsTarget) => Promise<void>;
   stopViewAs: () => void;
   /** Call at the top of any handler that would write. Outside View As it
    *  returns false and the handler proceeds; during View As it shows the
@@ -40,13 +41,15 @@ interface ImpersonationContextValue {
 const STORAGE_KEY = 'view-as-target';
 
 const ImpersonationContext = createContext<ImpersonationContextValue>({
+  hydrated: true,
   viewingAs: null,
-  startViewAs: () => {},
+  startViewAs: async () => {},
   stopViewAs: () => {},
   blockWrite: () => false,
 });
 
 export function ImpersonationProvider({ children }: { children: ReactNode }) {
+  const [hydrated, setHydrated] = useState(false);
   const [viewingAs, setViewingAs] = useState<ViewAsTarget | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -65,13 +68,22 @@ export function ImpersonationProvider({ children }: { children: ReactNode }) {
     } catch {
       /* ignore */
     }
+    setHydrated(true);
   }, []);
 
-  const startViewAs = (target: ViewAsTarget) => {
+  const startViewAs = async (target: ViewAsTarget) => {
+    const { authedFetch } = await import('@/lib/authedFetch');
+    const result = await authedFetch('/api/admin/view-as', {
+      method: 'POST', body: JSON.stringify({ targetUid: target.uid, targetName: target.displayName }),
+    });
+    if (!result.ok) {
+      const body = await result.json().catch(() => null);
+      throw new Error(body?.error || 'Could not start an audited preview. Please try again.');
+    }
     try {
       sessionStorage.setItem(STORAGE_KEY, JSON.stringify(target));
     } catch {
-      /* ignore */
+      throw new Error('Session storage is required to keep this preview read-only across pages.');
     }
     setViewingAs(target);
   };
@@ -97,7 +109,7 @@ export function ImpersonationProvider({ children }: { children: ReactNode }) {
   };
 
   return (
-    <ImpersonationContext.Provider value={{ viewingAs, startViewAs, stopViewAs, blockWrite }}>
+    <ImpersonationContext.Provider value={{ hydrated, viewingAs, startViewAs, stopViewAs, blockWrite }}>
       {children}
       {notice && (
         <div role="status" style={noticeStyle}>{notice}</div>
@@ -131,7 +143,8 @@ export function useViewAs() {
  * half-completed note and a diverged MAR.
  */
 export function ViewAsWriteBlock({ children }: { children: ReactNode }) {
-  const { viewingAs, stopViewAs } = useViewAs();
+  const { hydrated, viewingAs, stopViewAs } = useViewAs();
+  if (!hydrated) return null;
   if (!viewingAs) return <>{children}</>;
   return (
     <div style={{ minHeight: '50vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20, textAlign: 'center' }}>

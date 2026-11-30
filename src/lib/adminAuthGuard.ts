@@ -42,7 +42,13 @@ export async function requireRole(
   }
 
   const uid = decoded.uid;
-  const profileSnap = await adminDb().collection('users').doc(uid).get();
+  const profileSnap = await adminDb().collection('users').doc(uid).get().catch((error: unknown) => {
+    if (process.env.NODE_ENV === 'development' && error instanceof Error &&
+        /could not load the default credentials/i.test(error.message)) {
+      throw new AdminAuthError(503, 'Local server sign-in is required. Run gcloud auth application-default login, then restart the preview.');
+    }
+    throw error;
+  });
   if (!profileSnap.exists) {
     throw new AdminAuthError(403, 'Your account has no staff profile.');
   }

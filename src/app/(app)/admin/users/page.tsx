@@ -130,12 +130,7 @@ export default function AdminUsersPage() {
   // server-side, then routes to the dashboard rendered as that staff member.
   const handleViewAs = async (s: StaffRow) => {
     try {
-      await authedFetch('/api/admin/view-as', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ targetUid: s.uid, targetName: s.displayName || s.email || '' }),
-      }).catch(() => {}); // audit is best-effort; don't block the session on it
-      startViewAs({
+      await startViewAs({
         uid: s.uid,
         displayName: s.displayName || s.email || 'Staff',
         credential: s.credential,
@@ -146,7 +141,7 @@ export default function AdminUsersPage() {
       });
       window.location.href = '/admin';
     } catch (err) {
-      console.error('View-as failed:', err);
+      setListError(err instanceof Error ? err.message : 'Could not start the preview.');
     }
   };
   const [staff, setStaff] = useState<StaffRow[]>([]);
