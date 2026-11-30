@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useViewAsGuard } from '@/components/ImpersonationProvider';
 import { btn, btnPrimary, btnSm } from '@/components/buttons';
-import { AlertTriangle, ArrowLeftRight, Check, Clock, Plus, ChevronDown, ChevronUp } from 'lucide-react';
+import { AlertTriangle, ArrowLeftRight, Check, Clock, Plus, ChevronRight, ChevronDown, ChevronUp } from 'lucide-react';
 import { acknowledgeHandoff, subscribeClientHandoffs, postHandoff, type Handoff } from '@/lib/handoffs';
 import { getUserProfile } from '@/lib/auth';
 import { computeHandoffRecipients, HANDOFF_TEXT_MAX, isAcknowledgedBy, isPendingFor, summarizeAcks } from '@/lib/handoffShared';
@@ -11,16 +11,9 @@ import { fmtWhen } from '@/components/HandoffInbox';
 import { formatDateUS } from '@/lib/dateFormat';
 import { escortToField, FieldError, FIELD_ERROR_STYLE } from '@/lib/formEscort';
 
-/**
- * The client's handoff board (dashboard Overview). Unlike quick notes, the
- * message text is shown right on the board: a handoff exists to be read at
- * a glance by the next nurse. Each post shows who has acknowledged it and
- * who still owes an acknowledgment; a recipient can acknowledge from here
- * as well as from her inbox. Posting goes through /api/handoffs so the
- * recipient list is computed server-side from the care team.
- */
+import styles from './ClientDashboard.module.css';
 
-const PREVIEW_COUNT = 5;
+const PREVIEW_COUNT = 3;
 
 export default function HandoffBoardSection({
   patientId,
@@ -72,7 +65,8 @@ export default function HandoffBoardSection({
   };
 
   const pending = items.filter(h => readerId === undefined ? h.pendingIds.length > 0 : isPendingFor(h, readerId));
-  const list = history ? items : pending;
+  // Keep chronological order within each priority and in the full history.
+  const list = history ? items : [...pending.filter(h => h.urgent), ...pending.filter(h => !h.urgent)];
   const visible = showAll ? list : list.slice(0, PREVIEW_COUNT);
 
   return (
@@ -87,7 +81,7 @@ export default function HandoffBoardSection({
           {history ? 'Show unread' : 'View all handoffs'}
         </button>}
         {canPost && (
-          <button type="button" className={btnPrimary} onClick={() => setModalOpen(true)} disabled={!actor.uid}>
+          <button type="button" className={`${btnPrimary} ${btnSm}`} onClick={() => setModalOpen(true)} disabled={!actor.uid}>
             <Plus size={14} /> Post Handoff
           </button>
         )}
@@ -102,48 +96,57 @@ export default function HandoffBoardSection({
         </div>
       ) : items.length === 0 ? (
         <div style={emptyStyle}>
-          No handoffs yet. Post one before you leave so the next nurse knows what to watch for. The
-          next-shift plan on every progress note is posted here automatically.
+          No handoffs yet.
         </div>
       ) : list.length === 0 ? (
         <div style={emptyStyle}>{readerId === undefined ? 'All team handoffs have been acknowledged.' : 'You have no unread handoffs.'}</div>
       ) : (
         <>
-          <ul style={listStyle}>
+          <ul className={styles.handoffList}>
             {visible.map((h) => {
               const s = summarizeAcks(h);
-              const mine = isPendingFor(h, actor.uid);
+              const mine = isPendingFor(h, readerId ?? actor.uid);
               return (
-                <li key={h.id} style={{ ...rowStyle, ...(h.urgent ? urgentRowStyle : null), ...(mine ? mineRowStyle : null) }}>
-                  <div style={rowHeadStyle}>
-                    {h.urgent && <span style={urgentChipStyle}><AlertTriangle size={11} /> Urgent</span>}
-                    <span style={authorStyle}>{h.authorName}{h.authorCredential ? `, ${h.authorCredential}` : ''}</span>
-                    <span style={metaStyle}>
-                      {fmtWhen(h.createdAt)}
-                      {h.shiftDate ? ` · shift ${formatDateUS(h.shiftDate)}` : ''}
-                      {h.source === 'note' ? ' · from progress note' : ''}
-                    </span>
-                  </div>
-                  <div style={textStyle}>{h.text}</div>
-                  <div style={ackRowStyle}>
-                    {s.total === 0 ? (
-                      <span style={mutedStyle}>No other nurse was on the care team when this was posted.</span>
-                    ) : (
-                      h.recipientIds.map((rid) => {
-                        const acked = isAcknowledgedBy(h, rid);
-                        return (
-                          <span key={rid} style={acked ? personAckedStyle : personPendingStyle} title={acked ? `Acknowledged ${fmtWhen(h.acks[rid])}` : 'Not yet acknowledged'}>
-                            {acked ? <Check size={10} /> : <Clock size={10} />} {h.recipientNames[rid] || 'Nurse'}
-                          </span>
-                        );
-                      })
-                    )}
-                    {mine && (
-                      <button type="button" className={`${btnPrimary} ${btnSm}`} style={{ marginLeft: 'auto' }} disabled={busyId === h.id} onClick={() => void ack(h)}>
-                        <Check size={13} /> {busyId === h.id ? 'Saving…' : 'Acknowledge'}
-                      </button>
-                    )}
-                  </div>
+                <li key={h.id}>
+                  <details>
+                    <summary className={styles.handoffSummary}>
+                      <ChevronRight size={15} aria-hidden="true" />
+                      <span>
+                        <span className={styles.handoffMeta}>
+                          {h.urgent && <span style={urgentChipStyle}><AlertTriangle size={11} /> Urgent</span>}
+                          <strong>{h.authorName}{h.authorCredential ? `, ${h.authorCredential}` : ''}</strong>
+                          <span>{fmtWhen(h.createdAt)}</span>
+                          {s.total > 0 && <span>{h.pendingIds.length ? `${h.pendingIds.length} pending` : 'Acknowledged'}</span>}
+                        </span>
+                        <span className={styles.handoffExcerpt}>{h.text}</span>
+                      </span>
+                    </summary>
+                    <div className={styles.handoffBody}>
+                      {(h.shiftDate || h.source === 'note') && <div style={metaStyle}>
+                        {[h.shiftDate && `Shift ${formatDateUS(h.shiftDate)}`, h.source === 'note' && 'From progress note'].filter(Boolean).join(' · ')}
+                      </div>}
+                      <div style={textStyle}>{h.text}</div>
+                      <div style={ackRowStyle}>
+                        {s.total === 0 ? (
+                          <span style={mutedStyle}>No other nurse was on the care team when this was posted.</span>
+                        ) : (
+                          h.recipientIds.map((rid) => {
+                            const acked = isAcknowledgedBy(h, rid);
+                            return (
+                              <span key={rid} style={acked ? personAckedStyle : personPendingStyle} title={acked ? `Acknowledged ${fmtWhen(h.acks[rid])}` : 'Not yet acknowledged'}>
+                                {acked ? <Check size={10} /> : <Clock size={10} />} {h.recipientNames[rid] || 'Nurse'}
+                              </span>
+                            );
+                          })
+                        )}
+                        {mine && (
+                          <button type="button" className={`${btnPrimary} ${btnSm}`} style={{ marginLeft: 'auto' }} disabled={busyId === h.id} onClick={() => void ack(h)}>
+                            <Check size={13} /> {busyId === h.id ? 'Saving…' : 'Acknowledge'}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </details>
                 </li>
               );
             })}
@@ -313,15 +316,9 @@ function PostHandoffModal({
 
 const NAVY = '#1a3a5c';
 const cardStyle: CSSProperties = { paddingTop: 12, borderTop: '1px solid #dce6ee' };
-const headerRowStyle: CSSProperties = { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', marginBottom: 12 };
-const titleStyle: CSSProperties = { display: 'flex', alignItems: 'center', gap: 7, fontWeight: 700, fontSize: 15, color: NAVY };
+const headerRowStyle: CSSProperties = { display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginBottom: 12 };
+const titleStyle: CSSProperties = { display: 'flex', alignItems: 'center', marginRight: 'auto', gap: 7, fontWeight: 700, fontSize: 15, color: NAVY };
 const emptyStyle: CSSProperties = { padding: '16px 14px', color: '#7f8c8d', fontSize: 13, background: '#f8fafc', borderRadius: 8, lineHeight: 1.5 };
-const listStyle: CSSProperties = { listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 8 };
-const rowStyle: CSSProperties = { background: 'white', borderWidth: 1, borderStyle: 'solid', borderColor: '#e5e7eb', borderLeftWidth: 4, borderLeftColor: '#cbd5e1', borderRadius: 10, padding: '10px 12px' };
-const urgentRowStyle: CSSProperties = { borderLeftColor: '#b3261e', background: '#fffafa' };
-const mineRowStyle: CSSProperties = { borderLeftColor: NAVY, background: '#f6f9fc' };
-const rowHeadStyle: CSSProperties = { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 4 };
-const authorStyle: CSSProperties = { fontWeight: 700, fontSize: 13, color: '#2c3e50' };
 const metaStyle: CSSProperties = { fontSize: 12, color: '#5c6b7a' };
 const textStyle: CSSProperties = { fontSize: 13.5, color: '#1f2937', lineHeight: 1.55, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' };
 const ackRowStyle: CSSProperties = { display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginTop: 8 };

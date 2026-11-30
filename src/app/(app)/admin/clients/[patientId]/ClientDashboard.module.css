@@ -77,3 +77,28 @@
   .visitPair { grid-template-columns: 1fr; }
   .visitPair > div + div { border-left: 0; border-top: 1px solid #dbe6ef; }
 }
+
+.contacts { margin-bottom: 12px; padding: 10px 14px; border: 1px solid var(--record-line); border-radius: 10px; background: white; }
+.contacts h2 { display: inline-block; margin: 0 18px 0 0; color: var(--record-ink); font-size: 15px; }
+.contactChoices { display: inline-flex; flex-wrap: wrap; gap: 4px; vertical-align: middle; }
+.contactChoices button { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 5px 9px; border: 0; border-radius: 6px; background: transparent; color: #165888; line-height: 1.3; font-family: inherit; font-size: 13px; font-weight: 600; cursor: pointer; text-align: left; }
+.contactChoices button:hover, .contactChoices button[aria-expanded='true'] { background: #eaf3fc; }
+.contactChoices button[aria-expanded='true'] svg:last-child { transform: rotate(180deg); }
+.contactChoices svg { flex-shrink: 0; }
+@container (max-width: 680px) {
+  .contactChoices { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); margin-top: 4px; }
+  .contactChoices button { padding-inline: 2px; }
+}
+
+.handoffList { list-style: none; margin: 0; padding: 0; }
+.handoffList li { border-top: 1px solid var(--record-line, #d8e3ed); }
+.handoffSummary { display: grid; grid-template-columns: 16px minmax(0,1fr); align-items: center; gap: 8px; padding: 8px 3px; cursor: pointer; list-style: none; }
+.handoffSummary::-webkit-details-marker { display: none; }
+.handoffSummary:hover { background: #f4f8fc; }
+.handoffSummary > svg { color: #315e84; }
+details[open] > .handoffSummary > svg { transform: rotate(90deg); }
+.handoffMeta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 8px; font-size: 12px; color: #536a7f; }
+.handoffMeta strong { font-size: 13px; color: var(--record-ink); }
+.handoffExcerpt { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13px; color: #354e63; }
+details[open] > .handoffSummary .handoffExcerpt { display: none; }
+.handoffBody { padding: 0 4px 10px 27px; }

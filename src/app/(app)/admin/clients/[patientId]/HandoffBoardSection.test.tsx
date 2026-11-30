@@ -26,7 +26,7 @@ it('shows only pending work in the nurse summary and keeps acknowledged posts on
   render(<HandoffBoardSection {...props} readerId="a" />);
   expect(screen.getByText('You have no unread handoffs.')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'View all handoffs' }));
-  expect(screen.getByText(item.text)).toBeInTheDocument();
+  expect(screen.getByText(item.text, { selector: 'summary span' })).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Acknowledge' })).toBeNull();
 });
 
@@ -50,4 +50,20 @@ it('shows a read error with retry when the board is unavailable', () => {
   expect(screen.queryByText('All team handoffs have been acknowledged.')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
   expect(mocks.listen).toHaveBeenCalledTimes(2);
+});
+
+it('keeps an urgent unread handoff in the preview and requires an explicit acknowledgment', async () => {
+  const posts = Array.from({ length: 4 }, (_, i) => ({ ...item, id: String(i), urgent: i === 3 }));
+  mocks.listen.mockImplementation((_id, receive) => { receive(posts); return mocks.stop; });
+  const { container } = render(<HandoffBoardSection {...props} actor={{ uid: 'b', name: 'Nurse B' }} readerId="b" />);
+  expect(container.querySelectorAll('details')).toHaveLength(3);
+  const urgent = screen.getByText('Urgent').closest('details')!;
+  expect(urgent).toBe(container.querySelector('details'));
+  fireEvent.click(urgent.querySelector('summary')!);
+  expect(urgent.open).toBe(true);
+  expect(mocks.acknowledge).not.toHaveBeenCalled();
+  await act(async () => { fireEvent.click(urgent.querySelector('button')!); });
+  expect(mocks.acknowledge).toHaveBeenCalledWith('3', 'b');
+  fireEvent.click(screen.getByRole('button', { name: 'Show All (4)' }));
+  expect(container.querySelectorAll('details')).toHaveLength(4);
 });

@@ -44,10 +44,7 @@ import MedErrorsSection from './MedErrorsSection';
 import SeizureLogSection from './SeizureLogSection';
 import CarePlanSection from './CarePlanSection';
 import HoursSection from './HoursSection';
-import DayProgramSection from './DayProgramSection';
-import PhysiciansSection from './PhysiciansSection';
-import GuardianSection from './GuardianSection';
-import SupportCoordinatorSection from './SupportCoordinatorSection';
+import CareContacts from './CareContacts';
 import ServicePlanSection from './ServicePlanSection';
 import CommunicationsLog from '@/components/CommunicationsLog';
 import { SERVICE_PLAN_DOC_CATEGORY, SERVICE_PLAN_MAX_DAYS } from '@/lib/servicePlanShared';
@@ -599,8 +596,6 @@ function ClientDashboardInner() {
                 </div>
               </div>
               <div className={styles.actions}>
-                {/* Hidden during view-as: the note form blocks the session
-                    anyway (ViewAsWriteBlock), so don't offer a dead door. */}
                 <Link href={`/progress-note?patient=${patientId}`} className={`${btnPrimary} ${styles.newNote}`}>
                   <FileText size={15} /> New Progress Note
                 </Link>
@@ -704,6 +699,8 @@ function ClientDashboardInner() {
 
           {tab === 'overview' && (
             <>
+              <CareContacts key={patientId} patientId={patientId} canEdit={realStaff && !isNurse}
+                actorName={profile?.displayName || user?.email || ''} onToast={showToast} />
               <div className={styles.overviewLayout}>
                 <section className={styles.attention} aria-labelledby="needs-attention">
                   <h2 id="needs-attention">Needs attention</h2>
@@ -766,43 +763,6 @@ function ClientDashboardInner() {
                 </aside>
               </div>
 
-              {/* Day program: where the client spends the day and who to call
-                  there. */}
-              <DayProgramSection
-                key={`dp-${patientId}`}
-                patientId={patientId}
-                canEdit={realStaff}
-                actorName={profile?.displayName || user?.email || ''}
-                onToast={showToast}
-              />
-              {/* Physicians: every doctor with phone and fax (reference
-                  directory; the attending on the clinical profile drives
-                  verbal orders and PPOT). */}
-              <PhysiciansSection
-                key={`ph-${patientId}`}
-                patientId={patientId}
-                canEdit={realStaff}
-                actorName={profile?.displayName || user?.email || ''}
-                onToast={showToast}
-              />
-              {/* Guardian and responsible parties: who signs consents and
-                  releases, plus payee/conservator contacts. */}
-              <GuardianSection
-                key={`gd-${patientId}`}
-                patientId={patientId}
-                canEdit={realStaff}
-                actorName={profile?.displayName || user?.email || ''}
-                onToast={showToast}
-              />
-              {/* Support coordinator: who writes the ISP and handles
-                  authorizations and the annual meeting. */}
-              <SupportCoordinatorSection
-                key={`sc-${patientId}`}
-                patientId={patientId}
-                canEdit={realStaff}
-                actorName={profile?.displayName || user?.email || ''}
-                onToast={showToast}
-              />
               {/* Quick notes — the lightweight jot-it-down sibling of the
                   progress note (author/time auto-captured, immutable). Keyed
                   by patient so NOTHING (esp. an open modal with typed text)
