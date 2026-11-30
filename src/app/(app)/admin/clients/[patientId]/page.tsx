@@ -562,7 +562,7 @@ function ClientDashboardInner() {
   ].filter((s) => s === 'bad').length;
 
   return (
-    <div style={containerStyle} className={styles.page}>
+    <div className={styles.page}>
       <div style={{ marginBottom: 14 }}>
         <Link href="/admin/clients" style={backLinkStyle}>
           <ArrowLeft size={14} /> Back to Clients
@@ -586,11 +586,11 @@ function ClientDashboardInner() {
       ) : (
         <>
           {/* Identity header */}
-          <header style={headerCardStyle} className={styles.headerCard}>
-            <div style={{ display: 'flex', alignItems: 'flex-start', gap: 14, flexWrap: 'wrap' }}>
-              <div style={avatarStyle}>{initialsOf(patient.name)}</div>
-              <div style={{ flex: '1 1 220px', minWidth: 0 }}>
-                <h1 style={titleStyle}>{patient.name}</h1>
+          <header>
+            <div className={styles.identity}>
+              <div className={styles.avatar} aria-hidden="true">{initialsOf(patient.name)}</div>
+              <div className={styles.identityText}>
+                <h1>{patient.name}</h1>
                 <div style={identityLineStyle}>
                   {age !== null ? `${age} yrs · ` : ''}
                   {patient.dob ? `DOB ${fmtDate(patient.dob)}` : ''}
@@ -598,13 +598,13 @@ function ClientDashboardInner() {
                   {clinical?.sex ? ` · ${clinical.sex}` : ''}
                 </div>
               </div>
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }} className={styles.actions}>
+              <div className={styles.actions}>
                 {/* Hidden during view-as: the note form blocks the session
                     anyway (ViewAsWriteBlock), so don't offer a dead door. */}
-                <Link href={`/progress-note?patient=${patientId}`} className={btn}>
+                <Link href={`/progress-note?patient=${patientId}`} className={`${btnPrimary} ${styles.newNote}`}>
                   <FileText size={15} /> New Progress Note
                 </Link>
-                <Link href={marHref} className={btnPrimary}>
+                <Link href={marHref} className={btn}>
                   <Pill size={15} /> Open MAR
                 </Link>
                 {!isNurse && (
@@ -685,7 +685,7 @@ function ClientDashboardInner() {
 
           {/* Tab bar */}
           <div className={styles.tabsWrap} data-more={tabsMore ? 'true' : 'false'}>
-          <div ref={tabBarRef} style={tabBarStyle} className={styles.tabs} role="tablist" aria-label="Dashboard sections">
+          <div ref={tabBarRef} className={styles.tabs} role="tablist" aria-label="Dashboard sections">
             {TABS.filter((t) => ((t.key !== 'careplan' && t.key !== 'communications') || !isNurse) && (t.key !== 'hours' || showHoursTab) && (t.key !== 'activity' || showActivityTab)).map((t) => (
               <button
                 key={t.key}
@@ -693,7 +693,6 @@ function ClientDashboardInner() {
                 role="tab"
                 aria-selected={tab === t.key}
                 onClick={() => setTab(t.key)}
-                style={{ ...tabBtnStyle, ...(tab === t.key ? tabBtnActiveStyle : null) }}
               >
                 {t.label}
                 {t.key === 'readiness' && readinessBadge > 0 && <span style={tabBadgeStyle}>{readinessBadge}</span>}
@@ -705,60 +704,67 @@ function ClientDashboardInner() {
 
           {tab === 'overview' && (
             <>
-              <section className={styles.attention} aria-labelledby="needs-attention">
-                <h2 id="needs-attention">Needs attention</h2>
-                <div className={styles.visitPair}>
-                  <div><h3>Last documented visit</h3>
-                    {documentedVisit ? <>
-                      <strong>{fmtDate(documentedVisit.date)} {fmtTime(documentedVisit.time)}</strong>
-                      <span>{documentedVisit.nurse}</span>
-                      {documentedVisit.noteId ? role !== 'va' && <Link href={`/admin/submissions/${documentedVisit.noteId}`}>Open visit note →</Link>
-                        : <button onClick={() => setTab('schedule')}>View schedule →</button>}
-                    </> : <span>No visit documented in this record.</span>}
+              <div className={styles.overviewLayout}>
+                <section className={styles.attention} aria-labelledby="needs-attention">
+                  <h2 id="needs-attention">Needs attention</h2>
+                  <div className={styles.visitPair}>
+                    <div><h3>Last documented visit</h3>
+                      {documentedVisit ? <>
+                        <strong>{fmtDate(documentedVisit.date)} {fmtTime(documentedVisit.time)}</strong>
+                        <span>{documentedVisit.nurse}</span>
+                        {documentedVisit.noteId ? role !== 'va' && <Link href={`/admin/submissions/${documentedVisit.noteId}`}>Open visit note →</Link>
+                          : <button onClick={() => setTab('schedule')}>View schedule →</button>}
+                      </> : <span>No visit documented in this record.</span>}
+                    </div>
+                    <div><h3>Next scheduled visit</h3>
+                      {nextVisit ? <><strong>{fmtDate(nextVisit.date)} {fmtTime(nextVisit.startTime)}</strong>
+                        <span>{[nextVisit.type === 'supervisory' ? 'Supervisory visit' : 'Shift', nextVisit.nurseName].filter(Boolean).join(' · ')}</span></> :
+                        <span>No upcoming visit on file.</span>}
+                      <button onClick={() => setTab('schedule')}>View schedule →</button>
+                    </div>
                   </div>
-                  <div><h3>Next scheduled visit</h3>
-                    {nextVisit ? <><strong>{fmtDate(nextVisit.date)} {fmtTime(nextVisit.startTime)}</strong>
-                      <span>{[nextVisit.type === 'supervisory' ? 'Supervisory visit' : 'Shift', nextVisit.nurseName].filter(Boolean).join(' · ')}</span></> :
-                      <span>No upcoming visit on file.</span>}
-                    <button onClick={() => setTab('schedule')}>View schedule →</button>
-                  </div>
-                </div>
-                {/* Alert strip: every red condition anywhere on the dashboard,
-                    each jumping to where it lives. */}
-                {alerts.length > 0 ? (
-                  <div style={alertStripStyle}>
-                    {alerts.map((a, i) => (
-                      <button key={i} type="button" onClick={a.go} style={alertItemStyle}>
-                        <AlertTriangle size={13} style={{ flexShrink: 0 }} /> {a.text}
-                      </button>
-                    ))}
-                  </div>
-                ) : null}
-                <HandoffBoardSection
-                  key={`ho-${patientId}`}
-                  patientId={patientId}
-                  actor={{ uid: user?.uid || '', name: profile?.displayName || user?.email || '' }}
-                  recipientPickerTeam={coreStaff && !isViewingAs ? patient?.assignedNurseIds : undefined}
-                  readerId={isNurse ? uid || '' : undefined}
-                  canPost={coreStaff || (realRole === 'nurse' && canUploadDocs)}
-                  onToast={showToast}
-                />
-              </section>
+                  {/* Alert strip: every red condition anywhere on the dashboard,
+                      each jumping to where it lives. */}
+                  {alerts.length > 0 ? (
+                    <div style={alertStripStyle}>
+                      {alerts.map((a, i) => (
+                        <button key={i} type="button" onClick={a.go} style={alertItemStyle}>
+                          <AlertTriangle size={13} style={{ flexShrink: 0 }} /> {a.text}
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
+                  <HandoffBoardSection
+                    key={`ho-${patientId}`}
+                    patientId={patientId}
+                    actor={{ uid: user?.uid || '', name: profile?.displayName || user?.email || '' }}
+                    recipientPickerTeam={coreStaff && !isViewingAs ? patient?.assignedNurseIds : undefined}
+                    readerId={isNurse ? uid || '' : undefined}
+                    canPost={coreStaff || (realRole === 'nurse' && canUploadDocs)}
+                    onToast={showToast}
+                  />
+                </section>
 
-          {/* Stat tiles */}
-          <div style={tileGridStyle} className={styles.tileGrid}>
-            <StatTile label="Visits This Month" value={String(visitsThisMonth)} sub={monthLabel(today.slice(0, 7))} />
-            <StatTile
-              label="Active Medications"
-              value={String(activeOrders.length)}
-              sub={prnCount > 0 ? `${prnCount} PRN` : activeOrders.length > 0 ? 'All scheduled' : 'None on file'}
-            />
-            <StatTile
-              label="MAR Compliance (30d)"
-              value={mar30.pctGiven === null ? '—' : `${mar30.pctGiven}%`}
-              sub={mar30.expected === 0 ? 'No scheduled doses due' : `${mar30.given}/${mar30.expected} scheduled doses given`}
-            />
-          </div>
+                <aside className={styles.recordOverview} aria-labelledby="record-overview">
+                  <h2 id="record-overview">Record overview</h2>
+                  <div>
+                    <StatTile label="Visits This Month" value={String(visitsThisMonth)} sub={monthLabel(today.slice(0, 7))} />
+                    <StatTile
+                      label="Active Medications"
+                      value={String(activeOrders.length)}
+                      sub={prnCount > 0 ? `${prnCount} PRN` : activeOrders.length > 0 ? 'All scheduled' : 'None on file'}
+                    />
+                    <StatTile
+                      label="MAR Compliance (30d)"
+                      value={mar30.pctGiven === null ? '—' : `${mar30.pctGiven}%`}
+                      sub={mar30.expected === 0 ? 'No scheduled doses due' : `${mar30.given}/${mar30.expected} scheduled doses given`}
+                    />
+                  </div>
+                  <button className={styles.documentLink} type="button" onClick={() => setTab('documents')}>
+                    <FolderOpen size={15} /> View documents
+                  </button>
+                </aside>
+              </div>
 
               {/* Day program: where the client spends the day and who to call
                   there. */}
@@ -1198,10 +1204,10 @@ function HeaderField({ label, value, highlight }: { label: string; value?: strin
 
 function StatTile({ label, value, sub }: { label: string; value: string; sub?: string }) {
   return (
-    <div style={tileStyle}>
-      <div style={tileLabelStyle}>{label}</div>
-      <div style={tileValueStyle}>{value}</div>
-      {sub && <div style={tileSubStyle}>{sub}</div>}
+    <div className={styles.metric}>
+      <div className={styles.metricLabel}>{label}</div>
+      <div className={styles.metricValue}>{value}</div>
+      {sub && <div className={styles.metricDetail}>{sub}</div>}
     </div>
   );
 }
@@ -1248,12 +1254,8 @@ function ReadinessCard({
 }
 
 const NAVY = '#1a3a5c';
-const containerStyle: React.CSSProperties = { maxWidth: 1080, margin: '0 auto', padding: 20 };
-const backLinkStyle: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 6, color: '#0e7c4a', fontSize: 13.5, fontWeight: 600, textDecoration: 'none' };
+const backLinkStyle: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 6, color: '#185487', fontSize: 13.5, fontWeight: 600, textDecoration: 'none' };
 const emptyCardStyle: React.CSSProperties = { padding: '32px 16px', textAlign: 'center', color: '#7f8c8d', fontSize: 14, background: 'white', border: '1px solid #e5e7eb', borderRadius: 12 };
-const headerCardStyle: React.CSSProperties = { background: 'white', border: '1px solid #e5e7eb', borderRadius: 12, padding: 18, marginBottom: 14 };
-const avatarStyle: React.CSSProperties = { width: 52, height: 52, borderRadius: 14, background: '#e8eef4', color: NAVY, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontWeight: 800, fontSize: 18, flexShrink: 0 };
-const titleStyle: React.CSSProperties = { fontSize: 22, color: '#1f2937', margin: 0, lineHeight: 1.2 };
 const identityLineStyle: React.CSSProperties = { fontSize: 13.5, color: '#5c6b7a', marginTop: 4, overflowWrap: 'anywhere' };
 const addressLineStyle: React.CSSProperties = { display: 'flex', alignItems: 'flex-start', gap: 5, fontSize: 13, color: '#5c6b7a', marginTop: 4, overflowWrap: 'anywhere' };
 const headerGridStyle: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 200px), 1fr))', gap: 12, marginTop: 14, paddingTop: 14, borderTop: '1px solid #f1f3f5' };
@@ -1263,57 +1265,7 @@ const teamRowStyle: React.CSSProperties = { display: 'flex', alignItems: 'center
 const teamLabelStyle: React.CSSProperties = { fontSize: 12, fontWeight: 700, color: '#8a949e', textTransform: 'uppercase', letterSpacing: 0.4 };
 const teamChipStyle: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 6, maxWidth: '100%', overflowWrap: 'anywhere', background: '#f8fafc', border: '1px solid #e5e7eb', borderRadius: 999, padding: '3px 10px 3px 4px', fontSize: 12.5, color: '#2c3e50', fontWeight: 600 };
 const teamInitialsStyle: React.CSSProperties = { width: 22, height: 22, borderRadius: 999, background: '#e8eef4', color: NAVY, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 10, fontWeight: 800 };
-const tileGridStyle: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 200px), 1fr))', gap: 12, marginBottom: 14 };
-const tileStyle: React.CSSProperties = { background: 'white', border: '1px solid #e5e7eb', borderRadius: 12, padding: '14px 16px', minWidth: 0 };
-const tileLabelStyle: React.CSSProperties = { fontSize: 11.5, fontWeight: 700, color: '#8a949e', textTransform: 'uppercase', letterSpacing: 0.4 };
-const tileValueStyle: React.CSSProperties = { fontSize: 24, fontWeight: 800, color: '#1f2937', marginTop: 4, lineHeight: 1.1 };
-const tileSubStyle: React.CSSProperties = { fontSize: 12.5, color: '#7f8c8d', marginTop: 3 };
 const sectionCardStyle: React.CSSProperties = { background: 'white', border: '1px solid #e5e7eb', borderRadius: 12, padding: 18, marginBottom: 14 };
-// Folder-style tabs: the active tab is a raised white card that fuses with
-// the page below (its bottom border goes white over the bar's rule line);
-// inactive tabs sit muted behind it. Every border property is LONGHAND in
-// both states — mixing a border shorthand with a longhand override makes
-// React drop/re-add properties across rerenders (dev warning + real styling
-// bugs), so the keys stay constant and only their values change.
-const TAB_EDGE = '#d0d7de';
-const tabBarStyle: React.CSSProperties = { display: 'flex', alignItems: 'flex-end', gap: 4, margin: '4px 0 16px', overflowX: 'auto', borderBottomWidth: 1, borderBottomStyle: 'solid', borderBottomColor: TAB_EDGE, paddingTop: 2 };
-const tabBtnStyle: React.CSSProperties = {
-  display: 'inline-flex',
-  alignItems: 'center',
-  gap: 6,
-  background: '#e8edf2',
-  color: '#5c6b7a',
-  padding: '9px 16px',
-  fontSize: 13.5,
-  fontWeight: 600,
-  cursor: 'pointer',
-  fontFamily: 'inherit',
-  whiteSpace: 'nowrap',
-  borderTopLeftRadius: 10,
-  borderTopRightRadius: 10,
-  marginBottom: -1,
-  borderTopWidth: 1,
-  borderTopStyle: 'solid',
-  borderTopColor: TAB_EDGE,
-  borderLeftWidth: 1,
-  borderLeftStyle: 'solid',
-  borderLeftColor: TAB_EDGE,
-  borderRightWidth: 1,
-  borderRightStyle: 'solid',
-  borderRightColor: TAB_EDGE,
-  borderBottomWidth: 1,
-  borderBottomStyle: 'solid',
-  borderBottomColor: TAB_EDGE,
-};
-const tabBtnActiveStyle: React.CSSProperties = {
-  background: 'white',
-  color: '#1a3a5c',
-  fontWeight: 700,
-  borderTopColor: '#1a3a5c',
-  borderTopWidth: 3,
-  paddingTop: 7,
-  borderBottomColor: 'white',
-};
 const tabBadgeStyle: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', justifyContent: 'center', minWidth: 17, height: 17, padding: '0 4px', borderRadius: 999, background: '#b3261e', color: 'white', fontSize: 10.5, fontWeight: 700 };
 const alertStripStyle: React.CSSProperties = { display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 14 };
 const alertItemStyle: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 6, background: '#fdeaea', color: '#b3261e', border: '1px solid #f3c1bd', borderRadius: 999, padding: '6px 13px', fontSize: 12.5, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' };
