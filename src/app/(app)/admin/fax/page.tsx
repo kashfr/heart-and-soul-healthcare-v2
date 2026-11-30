@@ -3,7 +3,7 @@
 import { backdropDismiss } from '@/lib/backdropDismiss';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { btn, btnPrimary, btnSm } from '@/components/buttons';
-import { AlertTriangle, Archive, ArchiveRestore, BellOff, CalendarClock, CheckCircle2, Clock, Eye, FileSignature, FileUp, RefreshCw, RotateCw, Search, Send, ShieldCheck, X } from 'lucide-react';
+import { AlertTriangle, Archive, ArchiveRestore, BellOff, CalendarClock, CheckCircle2, Clock, Eye, FilePen, FileSignature, FileUp, RefreshCw, RotateCw, Save, Search, Send, ShieldCheck, Trash2, X } from 'lucide-react';
 import PpotRequestModal, { type PpotSubjectRow } from './PpotRequestModal';
 import PpotInbox from './PpotInbox';
 import RoiSection from './RoiSection';
@@ -21,7 +21,12 @@ import {
   FAX_MAX_PDF_BYTES,
   FAX_TEXT_MAX,
   faxDeliveryState,
+  FAX_DRAFT_KEEP_DAYS,
+  faxDraftDaysLeft,
+  faxDraftLabel,
+  validateFaxDraftInput,
   validateFaxSendInput,
+  type FaxDraft,
   type FaxSendField,
   type OutboundFax,
 } from '@/lib/faxShared';
@@ -51,7 +56,9 @@ export default function FaxCenterPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [q, setQ] = useState('');
-  const [composing, setComposing] = useState(false);
+  // null = closed; { draft: null } = a new fax; { draft } = a saved draft.
+  const [composing, setComposing] = useState<{ draft: FaxDraft | null } | null>(null);
+  const [drafts, setDrafts] = useState<FaxDraft[]>([]);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [ppotSubjects, setPpotSubjects] = useState<PpotSubjectRow[]>([]);
   const [recertLeadDays, setRecertLeadDays] = useState(45);
@@ -70,6 +77,17 @@ export default function FaxCenterPage() {
       if (typeof data.recertLeadDays === 'number') setRecertLeadDays(data.recertLeadDays);
     } catch {
       // The outbox still works; the PPOT picker just has nothing to offer.
+    }
+  }, []);
+
+  const loadDrafts = useCallback(async () => {
+    try {
+      const res = await authedFetch('/api/fax/drafts');
+      if (!res.ok) return;
+      const data = await res.json();
+      setDrafts(data.drafts ?? []);
+    } catch {
+      // The outbox still works; drafts just don't show until the next refresh.
     }
   }, []);
 
@@ -94,8 +112,9 @@ export default function FaxCenterPage() {
     if (ready && allowed) {
       void load();
       void loadPpot();
+      void loadDrafts();
     }
-  }, [ready, allowed, load, loadPpot]);
+  }, [ready, allowed, load, loadPpot, loadDrafts]);
 
   // /admin/fax?ppot=client:<id> (the recertification bell) or
   // ?ppot=referral:<id> (the referral card) opens the request for that member.
@@ -176,6 +195,22 @@ export default function FaxCenterPage() {
   };
 
   const [preview, setPreview] = useState<OutboundFax | null>(null);
+  const [draftPreview, setDraftPreview] = useState<{ title: string; url: string } | null>(null);
+
+  const deleteDraft = async (d: FaxDraft) => {
+    if (!await confirmAsync(`Delete the draft to ${faxDraftLabel(d)}? Its saved PDFs are deleted too. This cannot be undone.`)) return;
+    setBusyId(d.id);
+    try {
+      const res = await authedFetch(`/api/fax/drafts/${d.id}`, { method: 'DELETE' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok && res.status !== 404) throw new Error(data.error || `Request failed (${res.status}).`);
+      setDrafts((prev) => prev.filter((x) => x.id !== d.id));
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Could not delete the draft.');
+    } finally {
+      setBusyId(null);
+    }
+  };
 
   const retry = async (f: OutboundFax) => {
     if (!await confirmAsync(`Resend this fax to ${formatUSFaxNumber(f.toNumber)} (${f.recipientName})?`)) return;
@@ -224,10 +259,10 @@ export default function FaxCenterPage() {
             </p>
           </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-            <button onClick={() => { void load(); void loadPpot(); setInboxKey((k) => k + 1); }} className={btn} title="Refresh">
+            <button onClick={() => { void load(); void loadPpot(); void loadDrafts(); setInboxKey((k) => k + 1); }} className={btn} title="Refresh">
               <RefreshCw size={15} /> Refresh
             </button>
-            <button onClick={() => setComposing(true)} className={btn} disabled={!configured}>
+            <button onClick={() => setComposing({ draft: null })} className={btn} disabled={!configured}>
               <Send size={15} /> Send a Fax
             </button>
             <button onClick={() => setRoiOpen((n) => n + 1)} className={btn}>
@@ -295,6 +330,60 @@ export default function FaxCenterPage() {
           faxConfigured={configured}
           onFaxSent={(fax) => setFaxes((prev) => [fax, ...prev.filter((x) => x.id !== fax.id)])}
         />
+
+        {drafts.length > 0 && (
+          <section style={{ marginBottom: 22 }}>
+            <h2 style={sectionTitleStyle}>
+              <FilePen size={16} style={{ verticalAlign: -2, marginRight: 6 }} />
+              Drafts ({drafts.length})
+            </h2>
+            <p style={{ ...metaStyle, margin: '0 0 10px' }}>
+              Faxes staged to send later. Open one to finish it and send it; you type the fax number again before it goes.
+              A draft not saved for {FAX_DRAFT_KEEP_DAYS} days is deleted with its PDFs.
+            </p>
+            <div style={tableWrapStyle}>
+              <table style={tableStyle}>
+                <tbody>
+                  {drafts.map((d) => (
+                    <tr key={d.id}>
+                      <td style={tdStyle}>
+                        <div style={{ fontWeight: 600 }}>{d.recipientName || <span style={{ color: '#94a3b8' }}>No recipient yet</span>}</div>
+                        <div style={metaStyle}>{[d.recipientOrg, d.toNumber ? formatUSFaxNumber(d.toNumber) || d.toNumber : 'No fax number yet'].filter(Boolean).join(' · ')}</div>
+                      </td>
+                      <td style={tdStyle}>
+                        {d.regarding || <span style={{ color: '#94a3b8' }}>None</span>}
+                        <div style={metaStyle}>
+                          {d.attachments.length === 0 ? 'No documents yet' : `${d.attachments.length} PDF${d.attachments.length === 1 ? '' : 's'}`}{d.includeCover ? ' with cover' : ''}
+                        </div>
+                      </td>
+                      <td style={tdStyle}>
+                        Saved by {d.updatedByName || d.createdByName || 'Staff'}
+                        <div style={metaStyle}>{fmtDateTime(d.updatedAt || d.createdAt)}</div>
+                        {(() => {
+                          const left = faxDraftDaysLeft(d.updatedAt);
+                          if (left === null || left > 7) return null;
+                          return (
+                            <div style={{ ...metaStyle, color: '#b3261e', fontWeight: 700 }}>
+                              {left <= 1 ? 'Deleted within a day unless saved again' : `Deleted in ${left} days unless saved again`}
+                            </div>
+                          );
+                        })()}
+                      </td>
+                      <td style={{ ...tdStyle, textAlign: 'right', whiteSpace: 'nowrap' }}>
+                        <button onClick={() => setComposing({ draft: d })} className={`${btn} ${btnSm}`} disabled={busyId === d.id || !configured}>
+                          <Send size={14} /> Open to Send
+                        </button>
+                        <button onClick={() => deleteDraft(d)} className={`${btn} ${btnSm}`} style={{ marginLeft: 6 }} disabled={busyId === d.id} title="Delete this draft and its saved PDFs">
+                          <Trash2 size={14} /> Delete
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        )}
 
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
           <h2 style={sectionTitleStyle}>Sent Faxes</h2>
@@ -421,12 +510,20 @@ export default function FaxCenterPage() {
 
       {composing && (
         <SendModal
-          onClose={() => setComposing(false)}
+          draft={composing.draft}
+          onClose={() => setComposing(null)}
           onSent={(fax) => {
             setFaxes((prev) => [fax, ...prev.filter((x) => x.id !== fax.id)]);
           }}
-          onDone={() => setComposing(false)}
+          onDraftSaved={(d) => setDrafts((prev) => [d, ...prev.filter((x) => x.id !== d.id)])}
+          onDraftGone={(id) => setDrafts((prev) => prev.filter((x) => x.id !== id))}
+          onViewSaved={(title, url) => setDraftPreview({ title, url })}
+          onDone={() => setComposing(null)}
         />
+      )}
+
+      {draftPreview && (
+        <PdfPreviewModal title={draftPreview.title} url={draftPreview.url} onClose={() => setDraftPreview(null)} />
       )}
     </div>
   );
@@ -454,84 +551,173 @@ function readAsBase64(file: File): Promise<string> {
   });
 }
 
-function SendModal({ onClose, onSent, onDone }: { onClose: () => void; onSent: (fax: OutboundFax) => void; onDone: () => void }) {
-  const [recipientName, setRecipientName] = useState('');
-  const [recipientOrg, setRecipientOrg] = useState('');
-  const [toNumber, setToNumber] = useState('');
+/** A PDF in the Send a Fax list: one already saved on the draft, or one just picked. */
+type FaxItem = { kind: 'saved'; id: string; fileName: string; size: number } | { kind: 'new'; file: File };
+const itemName = (it: FaxItem) => (it.kind === 'saved' ? it.fileName : it.file.name);
+const itemSize = (it: FaxItem) => (it.kind === 'saved' ? it.size : it.file.size);
+
+function SendModal({
+  draft,
+  onClose,
+  onSent,
+  onDraftSaved,
+  onDraftGone,
+  onViewSaved,
+  onDone,
+}: {
+  draft: FaxDraft | null;
+  onClose: () => void;
+  onSent: (fax: OutboundFax) => void;
+  onDraftSaved: (draft: FaxDraft) => void;
+  onDraftGone: (id: string) => void;
+  onViewSaved: (title: string, url: string) => void;
+  onDone: () => void;
+}) {
+  const [draftId, setDraftId] = useState<string | null>(draft?.id ?? null);
+  const [recipientName, setRecipientName] = useState(draft?.recipientName ?? '');
+  const [recipientOrg, setRecipientOrg] = useState(draft?.recipientOrg ?? '');
+  const [toNumber, setToNumber] = useState(draft?.toNumber ? formatUSPhone(draft.toNumber) : '');
   const [confirmNumber, setConfirmNumber] = useState('');
-  const [regarding, setRegarding] = useState('');
-  const [note, setNote] = useState('');
-  const [includeCover, setIncludeCover] = useState(true);
-  const [files, setFiles] = useState<File[]>([]);
-  const [busy, setBusy] = useState(false);
+  const [regarding, setRegarding] = useState(draft?.regarding ?? '');
+  const [note, setNote] = useState(draft?.note ?? '');
+  const [includeCover, setIncludeCover] = useState(draft?.includeCover ?? true);
+  const [items, setItems] = useState<FaxItem[]>(() => (draft?.attachments ?? []).map((a) => ({ kind: 'saved' as const, ...a })));
+  const [busy, setBusy] = useState<null | 'save' | 'send'>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [savedNote, setSavedNote] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<FaxSendField, string>>>({});
   const fileRef = useRef<HTMLInputElement>(null);
   const clearFieldError = (k: FaxSendField) => {
     if (fieldErrors[k]) setFieldErrors((prev) => ({ ...prev, [k]: undefined }));
   };
+  const edited = () => setSavedNote(null);
 
   const pickFiles = (added: File[]) => {
     clearFieldError('file');
-    const next = [...files, ...added];
+    edited();
+    const next: FaxItem[] = [...items, ...added.map((file) => ({ kind: 'new' as const, file }))];
     let error = '';
     if (next.length > 10) error = 'Attach at most 10 PDFs per fax.';
     else if (added.some((f) => !f.size || (f.type !== 'application/pdf' && !/\.pdf$/i.test(f.name)))) error = 'Choose PDF files. Print other documents to PDF first.';
-    else if (next.reduce((sum, f) => sum + f.size, 0) > FAX_MAX_PDF_BYTES) error = 'Keep all attachments together under 10 MB.';
+    else if (next.reduce((sum, it) => sum + itemSize(it), 0) > FAX_MAX_PDF_BYTES) error = 'Keep all attachments together under 10 MB.';
     if (error) { setFieldErrors((prev) => ({ ...prev, file: error })); return; }
-    setFiles(next);
+    setItems(next);
   };
-  const moveFile = (index: number, direction: number) => setFiles((current) => {
-    const next = [...current];
-    [next[index], next[index + direction]] = [next[index + direction], next[index]];
-    return next;
-  });
+  const moveItem = (index: number, direction: number) => {
+    edited();
+    setItems((current) => {
+      const next = [...current];
+      [next[index], next[index + direction]] = [next[index + direction], next[index]];
+      return next;
+    });
+  };
 
   const to = normalizeUSFaxNumber(toNumber);
+  const draftInput = () => ({ recipientName, recipientOrg, toNumber, regarding, note, includeCover });
+
+  /** Save the form as a draft (create or replace). Returns the saved draft, or null after showing why not. */
+  const saveDraft = async (): Promise<FaxDraft | null> => {
+    const attachments = await Promise.all(
+      items.map(async (it) => (it.kind === 'saved' ? { keep: it.id } : { fileName: it.file.name, pdfBase64: await readAsBase64(it.file) })),
+    );
+    const res = await authedFetch(draftId ? `/api/fax/drafts/${draftId}` : '/api/fax/drafts', {
+      method: draftId ? 'PUT' : 'POST',
+      body: JSON.stringify({ ...draftInput(), attachments }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      if (res.status === 404 && draftId) {
+        onDraftGone(draftId);
+        setDraftId(null);
+        setItems((current) => current.filter((it) => it.kind === 'new'));
+        setErr('Someone else sent or deleted this draft. Its saved PDFs are gone; add them again to save a new draft.');
+      } else if (data.fields && Object.keys(data.fields).length > 0) {
+        applyFieldErrors(data.fields, SEND_FIELD_ORDER, setFieldErrors, sendFieldId);
+      } else {
+        setErr(data.error || `Request failed (${res.status}).`);
+      }
+      return null;
+    }
+    const saved = data.draft as FaxDraft;
+    setDraftId(saved.id);
+    setItems(saved.attachments.map((a) => ({ kind: 'saved' as const, ...a })));
+    onDraftSaved(saved);
+    return saved;
+  };
+
+  const onSaveDraft = async () => {
+    if (busy) return;
+    setErr(null);
+    setSavedNote(null);
+    if (!applyFieldErrors(validateFaxDraftInput(draftInput(), items.length), SEND_FIELD_ORDER, setFieldErrors, sendFieldId)) return;
+    setBusy('save');
+    try {
+      const saved = await saveDraft();
+      if (saved) setSavedNote(`Draft saved ${fmtDateTime(saved.updatedAt) || 'just now'}. Find it under Drafts on the Fax Center page.`);
+    } catch (e2) {
+      setErr(e2 instanceof Error && e2.message ? e2.message : 'Could not save the draft. Please try again.');
+    } finally {
+      setBusy(null);
+    }
+  };
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (busy) return;
     setErr(null);
-    const input = { recipientName, recipientOrg, toNumber, confirmNumber, regarding, note, includeCover };
-    if (!applyFieldErrors(validateFaxSendInput(input, files.length > 0), SEND_FIELD_ORDER, setFieldErrors, sendFieldId)) return;
-    if (!await confirmAsync(`Send ${files.length} PDF attachment(s) to ${recipientName.trim()} at ${formatUSFaxNumber(to)} in this order?\n${files.map((f, i) => `${i + 1}. ${f.name}`).join('\n')}`)) return;
-    setBusy(true);
+    const input = { ...draftInput(), confirmNumber };
+    if (!applyFieldErrors(validateFaxSendInput(input, items.length > 0), SEND_FIELD_ORDER, setFieldErrors, sendFieldId)) return;
+    if (!await confirmAsync(`Send ${items.length} PDF attachment(s) to ${recipientName.trim()} at ${formatUSFaxNumber(to)} in this order?\n${items.map((it, i) => `${i + 1}. ${itemName(it)}`).join('\n')}`)) return;
+    setBusy('send');
     try {
-      const attachments = await Promise.all(files.map(async (f) => ({ fileName: f.name, pdfBase64: await readAsBase64(f) })));
-      const res = await authedFetch('/api/fax', {
-        method: 'POST',
-        body: JSON.stringify({ ...input, attachments }),
-      });
+      let res: Response;
+      if (draftId) {
+        // A draft sends what is saved, so save the latest edits first.
+        const saved = await saveDraft();
+        if (!saved) return;
+        res = await authedFetch(`/api/fax/drafts/${saved.id}/send`, { method: 'POST', body: JSON.stringify({ confirmNumber }) });
+      } else {
+        const attachments = await Promise.all(items.map(async (it) => ({ fileName: itemName(it), pdfBase64: it.kind === 'new' ? await readAsBase64(it.file) : '' })));
+        res = await authedFetch('/api/fax', { method: 'POST', body: JSON.stringify({ ...input, attachments }) });
+      }
       const data = await res.json().catch(() => ({}));
       // A failed attempt is still recorded (with a Resend button), so show it.
-      if (data.fax) onSent(data.fax);
+      if (data.fax) {
+        onSent(data.fax);
+        if (draftId) onDraftGone(draftId);
+      }
       if (!res.ok) {
-        if (data.fields && Object.keys(data.fields).length > 0) {
+        if (res.status === 404 && draftId) {
+          onDraftGone(draftId);
+          setErr('Someone else sent or deleted this draft. Check Sent Faxes before sending it again.');
+        } else if (data.fields && Object.keys(data.fields).length > 0) {
           applyFieldErrors(data.fields, SEND_FIELD_ORDER, setFieldErrors, sendFieldId);
         } else {
           setErr(data.error || `Request failed (${res.status}).`);
         }
+        if (data.fax) onDone();
         return;
       }
       onDone();
     } catch (e2) {
       setErr(e2 instanceof Error && e2.message ? e2.message : 'Could not send the fax. Please try again.');
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   };
+
+  const totalMb = (items.reduce((sum, it) => sum + itemSize(it), 0) / 1024 / 1024).toFixed(1);
 
   return (
     <div style={backdropStyle} {...backdropDismiss(busy ? undefined : onClose)}>
       <div style={modalStyle} onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="fax-send-title">
         <div style={modalHeaderStyle}>
-          <strong id="fax-send-title" style={{ fontSize: 16, color: '#1a3a5c' }}>Send a Fax</strong>
-          <button onClick={onClose} style={closeBtnStyle} aria-label="Close" disabled={busy}>
+          <strong id="fax-send-title" style={{ fontSize: 16, color: '#1a3a5c' }}>{draftId ? 'Send a Fax (Draft)' : 'Send a Fax'}</strong>
+          <button onClick={onClose} style={closeBtnStyle} aria-label="Close" disabled={!!busy}>
             <X size={18} />
           </button>
         </div>
-        <form onSubmit={submit} noValidate style={{ display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+        <form onSubmit={submit} onChange={edited} noValidate style={{ display: 'flex', flexDirection: 'column', minHeight: 0 }}>
           <div style={{ padding: 20, display: 'grid', gap: 14, overflowY: 'auto' }}>
             <div style={twoColStyle}>
               <label style={fieldStyle} id={sendFieldId('recipientName')}>
@@ -557,7 +743,8 @@ function SendModal({ onClose, onSent, onDone }: { onClose: () => void; onSent: (
               </label>
             </div>
             <p style={hintStyle}>
-              A fax to the wrong number can expose a client&apos;s records, so the number has to be typed twice.
+              A fax to the wrong number can expose a client&apos;s records, so the number has to be typed twice. A draft
+              saves the number once; you type it again when you send.
             </p>
             <label style={fieldStyle} id={sendFieldId('regarding')}>
               <span style={fieldLabelStyle}>Regarding <span style={{ fontWeight: 400 }}>(printed on the cover sheet)</span></span>
@@ -571,18 +758,24 @@ function SendModal({ onClose, onSent, onDone }: { onClose: () => void; onSent: (
             </label>
             <div style={fieldStyle} id={sendFieldId('file')}>
               <span style={fieldLabelStyle}>Documents (up to 10 PDFs, 10 MB combined)</span>
-              <input aria-label="Add PDF attachments" ref={fileRef} type="file" multiple accept="application/pdf,.pdf" disabled={busy} style={{ display: 'none' }} onChange={(e) => { pickFiles(Array.from(e.target.files || [])); e.target.value = ''; }} />
-              <button type="button" disabled={busy} onClick={() => fileRef.current?.click()} style={{ ...dropStyle, ...(fieldErrors.file ? FIELD_ERROR_STYLE : null) }}>
-                <FileUp size={16} /> {files.length ? 'Add more PDFs' : 'Choose PDFs'}
+              <input aria-label="Add PDF attachments" ref={fileRef} type="file" multiple accept="application/pdf,.pdf" disabled={!!busy} style={{ display: 'none' }} onChange={(e) => { pickFiles(Array.from(e.target.files || [])); e.target.value = ''; }} />
+              <button type="button" disabled={!!busy} onClick={() => fileRef.current?.click()} style={{ ...dropStyle, ...(fieldErrors.file ? FIELD_ERROR_STYLE : null) }}>
+                <FileUp size={16} /> {items.length ? 'Add more PDFs' : 'Choose PDFs'}
               </button>
-              {files.length > 0 && <>
-                <div style={{ fontSize: 12, color: '#5c6b7a' }}>Sends in the order below after the optional cover sheet. Up to 50 pages including the cover. {(files.reduce((sum, f) => sum + f.size, 0) / 1024 / 1024).toFixed(1)} MB total.</div>
-                <ol style={{ margin: '8px 0', paddingLeft: 22 }}>{files.map((f, i) => <li key={`${i}-${f.name}`} style={{ marginBottom: 8 }}>
-                  <div style={{ overflowWrap: 'anywhere' }}>{f.name}</div>
-                  <div style={{ display: 'flex', gap: 6, marginTop: 4 }}>
-                    <button type="button" className={`${btn} ${btnSm}`} disabled={busy || i === 0} aria-label={`Move ${f.name} up`} onClick={() => moveFile(i, -1)}>Up</button>
-                    <button type="button" className={`${btn} ${btnSm}`} disabled={busy || i === files.length - 1} aria-label={`Move ${f.name} down`} onClick={() => moveFile(i, 1)}>Down</button>
-                    <button type="button" className={`${btn} ${btnSm}`} disabled={busy} aria-label={`Remove ${f.name}`} onClick={() => { setFiles((current) => current.filter((_, n) => n !== i)); clearFieldError('file'); }}>Remove</button>
+              {items.length > 0 && <>
+                <div style={{ fontSize: 12, color: '#5c6b7a' }}>Sends in the order below after the optional cover sheet. Up to 50 pages including the cover. {totalMb} MB total.</div>
+                <ol style={{ margin: '8px 0', paddingLeft: 22 }}>{items.map((it, i) => <li key={it.kind === 'saved' ? it.id : `${i}-${it.file.name}`} style={{ marginBottom: 8 }}>
+                  <div style={{ overflowWrap: 'anywhere' }}>
+                    {itemName(it)}
+                    {it.kind === 'saved' && <span style={{ fontSize: 12, color: '#7f8c8d' }}> (saved on the draft)</span>}
+                  </div>
+                  <div style={{ display: 'flex', gap: 6, marginTop: 4, flexWrap: 'wrap' }}>
+                    {it.kind === 'saved' && draftId && (
+                      <button type="button" className={`${btn} ${btnSm}`} disabled={!!busy} aria-label={`View ${it.fileName}`} onClick={() => onViewSaved(it.fileName, `/api/fax/drafts/${draftId}/file/${it.id}`)}>View</button>
+                    )}
+                    <button type="button" className={`${btn} ${btnSm}`} disabled={!!busy || i === 0} aria-label={`Move ${itemName(it)} up`} onClick={() => moveItem(i, -1)}>Up</button>
+                    <button type="button" className={`${btn} ${btnSm}`} disabled={!!busy || i === items.length - 1} aria-label={`Move ${itemName(it)} down`} onClick={() => moveItem(i, 1)}>Down</button>
+                    <button type="button" className={`${btn} ${btnSm}`} disabled={!!busy} aria-label={`Remove ${itemName(it)}`} onClick={() => { edited(); setItems((current) => current.filter((_, n) => n !== i)); clearFieldError('file'); }}>Remove</button>
                   </div>
                 </li>)}</ol>
               </>}
@@ -593,11 +786,15 @@ function SendModal({ onClose, onSent, onDone }: { onClose: () => void; onSent: (
               Add a cover sheet with the confidentiality notice (recommended)
             </label>
             {err && <div role="alert" style={{ color: '#b3261e', fontSize: 13, fontWeight: 600 }}>{err}</div>}
+            {savedNote && <div role="status" style={{ color: '#1e7e34', fontSize: 13, fontWeight: 600 }}>{savedNote}</div>}
           </div>
           <div style={modalFooterStyle}>
-            <button type="button" onClick={onClose} className={btn} disabled={busy}>Cancel</button>
-            <button type="submit" className={btnPrimary} disabled={busy}>
-              <Send size={14} /> {busy ? 'Sending…' : 'Send Fax'}
+            <button type="button" onClick={onClose} className={btn} disabled={!!busy}>{draftId ? 'Close' : 'Cancel'}</button>
+            <button type="button" onClick={onSaveDraft} className={btn} disabled={!!busy} title="Keep this fax under Drafts and send it later">
+              <Save size={14} /> {busy === 'save' ? 'Saving…' : 'Save Draft'}
+            </button>
+            <button type="submit" className={btnPrimary} disabled={!!busy}>
+              <Send size={14} /> {busy === 'send' ? 'Sending…' : 'Send Fax'}
             </button>
           </div>
         </form>

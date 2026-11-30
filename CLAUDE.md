@@ -37,6 +37,8 @@ Read the matching note before changing one of these features.
   dose charting, printed MAR): docs/features/sliding-scale.md
 - Fax Center incoming faxes (portal line and added by hand), filing to a
   referral, creating a client record from a referral: docs/features/fax-center-inbound.md
+- Fax Center drafts (Save Draft in Send a Fax, Drafts list, number retyped at
+  send time): docs/features/fax-drafts.md
 - Phone referrals ("Log Phone Referral" quick capture on the Referrals page):
   docs/features/phone-referrals.md
 - Editing referrals (Edit Details: phone referrals fully, website referrals
