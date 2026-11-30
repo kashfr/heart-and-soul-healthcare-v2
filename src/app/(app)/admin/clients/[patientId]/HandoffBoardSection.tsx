@@ -1,10 +1,10 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useViewAsGuard } from '@/components/ImpersonationProvider';
 import { btn, btnPrimary, btnSm } from '@/components/buttons';
 import { AlertTriangle, ArrowLeftRight, Check, Clock, Plus, ChevronDown, ChevronUp } from 'lucide-react';
-import { acknowledgeHandoff, getHandoffsForPatient, postHandoff, type Handoff } from '@/lib/handoffs';
+import { acknowledgeHandoff, subscribeClientHandoffs, postHandoff, type Handoff } from '@/lib/handoffs';
 import { getUserProfile } from '@/lib/auth';
 import { computeHandoffRecipients, HANDOFF_TEXT_MAX, isAcknowledgedBy, isPendingFor, summarizeAcks } from '@/lib/handoffShared';
 import { fmtWhen } from '@/components/HandoffInbox';
@@ -26,12 +26,14 @@ export default function HandoffBoardSection({
   patientId,
   actor,
   canPost,
+  readerId,
   recipientPickerTeam,
   onToast,
 }: {
   patientId: string;
   actor: { uid: string; name: string };
   canPost: boolean;
+  readerId?: string;
   recipientPickerTeam?: string[];
   onToast: (msg: string) => void;
 }) {
@@ -39,38 +41,21 @@ export default function HandoffBoardSection({
   const [items, setItems] = useState<Handoff[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [loadError, setLoadError] = useState(false);
+  const [history, setHistory] = useState(false);
   const [showAll, setShowAll] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
 
-  // The parent keys this component by patientId, so a client change is a
-  // full remount (no open modal or stale list can survive into another
-  // chart). The cancelled flag only guards a slow response after unmount.
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const data = await getHandoffsForPatient(patientId);
-        if (cancelled) return;
-        setItems(data);
-        setLoadError(false);
-        setLoaded(true);
-      } catch (err) {
-        console.error('Handoff board load failed:', err);
-        if (cancelled) return;
-        setLoadError(true);
-        setLoaded(true);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [patientId, reloadKey]);
-
-  const refresh = useCallback(async () => {
-    setReloadKey((k) => k + 1);
-  }, []);
+  useEffect(() => subscribeClientHandoffs(patientId, data => {
+    setItems(data);
+    setLoaded(true);
+    setLoadError(false);
+  }, err => {
+    console.error('Handoff board load failed:', err);
+    setLoaded(true);
+    setLoadError(true);
+  }), [patientId, reloadKey]);
 
   const ack = async (h: Handoff) => {
     if (!h.id || !actor.uid || busyId || blockWrite()) return;
@@ -78,7 +63,6 @@ export default function HandoffBoardSection({
     try {
       await acknowledgeHandoff(h.id, actor.uid);
       onToast('Handoff acknowledged.');
-      await refresh();
     } catch (err) {
       console.error('Handoff acknowledge failed:', err);
       onToast("The acknowledgment couldn't be saved. Try again.");
@@ -87,14 +71,21 @@ export default function HandoffBoardSection({
     }
   };
 
-  const visible = showAll ? items : items.slice(0, PREVIEW_COUNT);
+  const pending = items.filter(h => readerId === undefined ? h.pendingIds.length > 0 : isPendingFor(h, readerId));
+  const list = history ? items : pending;
+  const visible = showAll ? list : list.slice(0, PREVIEW_COUNT);
 
   return (
     <section style={cardStyle}>
       <div style={headerRowStyle}>
         <div style={titleStyle}>
-          <ArrowLeftRight size={16} /> Handoffs
+          <ArrowLeftRight size={16} /> {history ? 'Handoff board' : readerId === undefined ? 'Unread team handoffs' : 'Your unread handoffs'}
+          {loaded && !loadError && ` (${list.length})`}
         </div>
+        {loaded && !loadError && items.length > 0 && <button type="button" className={`${btn} ${btnSm}`}
+          aria-pressed={history} onClick={() => { setHistory(!history); setShowAll(false); }}>
+          {history ? 'Show unread' : 'View all handoffs'}
+        </button>}
         {canPost && (
           <button type="button" className={btnPrimary} onClick={() => setModalOpen(true)} disabled={!actor.uid}>
             <Plus size={14} /> Post Handoff
@@ -107,13 +98,15 @@ export default function HandoffBoardSection({
       ) : loadError ? (
         <div style={errorRowStyle}>
           <AlertTriangle size={14} style={{ flexShrink: 0 }} /> Handoffs couldn&apos;t be loaded.
-          <button type="button" className={`${btn} ${btnSm}`} style={{ marginLeft: 'auto' }} onClick={() => void refresh()}>Retry</button>
+          <button type="button" className={`${btn} ${btnSm}`} style={{ marginLeft: 'auto' }} onClick={() => setReloadKey(k => k + 1)}>Retry</button>
         </div>
       ) : items.length === 0 ? (
         <div style={emptyStyle}>
           No handoffs yet. Post one before you leave so the next nurse knows what to watch for. The
           next-shift plan on every progress note is posted here automatically.
         </div>
+      ) : list.length === 0 ? (
+        <div style={emptyStyle}>{readerId === undefined ? 'All team handoffs have been acknowledged.' : 'You have no unread handoffs.'}</div>
       ) : (
         <>
           <ul style={listStyle}>
@@ -155,9 +148,9 @@ export default function HandoffBoardSection({
               );
             })}
           </ul>
-          {items.length > PREVIEW_COUNT && (
+          {list.length > PREVIEW_COUNT && (
             <button type="button" style={toggleStyle} onClick={() => setShowAll((s) => !s)}>
-              {showAll ? <><ChevronUp size={14} /> Show Fewer</> : <><ChevronDown size={14} /> Show All ({items.length})</>}
+              {showAll ? <><ChevronUp size={14} /> Show Fewer</> : <><ChevronDown size={14} /> Show All ({list.length})</>}
             </button>
           )}
         </>
@@ -178,7 +171,6 @@ export default function HandoffBoardSection({
                   ? `Urgent handoff posted. ${recipients} nurse${recipients === 1 ? '' : 's'} notified${sms > 0 ? `, ${sms} by text` : ''}.`
                   : `Handoff posted. ${recipients} nurse${recipients === 1 ? '' : 's'} notified.`,
             );
-            void refresh();
           }}
         />
       )}
@@ -320,7 +312,7 @@ function PostHandoffModal({
 }
 
 const NAVY = '#1a3a5c';
-const cardStyle: CSSProperties = { background: 'white', borderWidth: 1, borderStyle: 'solid', borderColor: '#e5e7eb', borderRadius: 12, padding: '16px 18px', marginTop: 16 };
+const cardStyle: CSSProperties = { paddingTop: 12, borderTop: '1px solid #dce6ee' };
 const headerRowStyle: CSSProperties = { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', marginBottom: 12 };
 const titleStyle: CSSProperties = { display: 'flex', alignItems: 'center', gap: 7, fontWeight: 700, fontSize: 15, color: NAVY };
 const emptyStyle: CSSProperties = { padding: '16px 14px', color: '#7f8c8d', fontSize: 13, background: '#f8fafc', borderRadius: 8, lineHeight: 1.5 };

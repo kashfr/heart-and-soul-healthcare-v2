@@ -63,6 +63,7 @@ import {
   documentCurrency,
   largestGapDays,
   latestCompletedVisitISO,
+  lastDocumentedVisit,
   marComplianceStats,
   notesInWindow,
   overdueVisits,
@@ -484,7 +485,8 @@ function ClientDashboardInner() {
   // Survey-readiness tab label wears the count of red signals so problems
   // are visible from every tab.
   const overdueList = useMemo(() => overdueVisits(visits, today), [visits, today]);
-  const nextVisits = useMemo(() => upcomingVisits(visits, today, 3), [visits, today]);
+  const nextVisit = useMemo(() => upcomingVisits(visits, today, 1)[0], [visits, today]);
+  const documentedVisit = useMemo(() => lastDocumentedVisit(notes, visits, today), [notes, visits, today]);
   const alerts: Array<{ text: string; go: () => void }> = [];
   if (overdueList.length > 0) {
     alerts.push({
@@ -595,39 +597,6 @@ function ClientDashboardInner() {
                   {patient.mrn ? ` · Record #${patient.mrn}` : ''}
                   {clinical?.sex ? ` · ${clinical.sex}` : ''}
                 </div>
-                {/* Read from the existing protected clinical profile, never the
-                    broadly readable client directory. Hide in VA previews too. */}
-                {clinical && role !== 'va' && (
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginTop: 8, fontSize: 14 }}>
-                    <span style={{ color: '#64748b' }}>Medicaid ID:</span>
-                    <strong style={{ color: NAVY, fontVariantNumeric: 'tabular-nums', overflowWrap: 'anywhere' }}>
-                      {clinical.medicaidId?.trim() || 'Not on file'}
-                    </strong>
-                    {clinical.medicaidId?.trim() && (
-                      <button
-                        type="button"
-                        aria-label="Copy Medicaid ID"
-                        title="Copy Medicaid ID"
-                        className={`${btn} ${btnSm}`}
-                        onClick={async () => {
-                          try {
-                            await navigator.clipboard.writeText(clinical.medicaidId!.trim());
-                            showToast('Medicaid ID copied');
-                          } catch {
-                            showToast('Could not copy. Select the Medicaid ID and copy it manually.');
-                          }
-                        }}
-                      >
-                        <Copy size={13} aria-hidden="true" /> Copy
-                      </button>
-                    )}
-                  </div>
-                )}
-                {address && (
-                  <div style={addressLineStyle}>
-                    <MapPin size={13} style={{ flexShrink: 0, marginTop: 2 }} /> {address}
-                  </div>
-                )}
               </div>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }} className={styles.actions}>
                 {/* Hidden during view-as: the note form blocks the session
@@ -645,35 +614,73 @@ function ClientDashboardInner() {
                 )}
               </div>
             </div>
-            <div style={headerGridStyle}>
-              <HeaderField label="Diagnosis" value={patient.diagnosis} />
-              <HeaderField label="Allergies" value={clinical?.allergies} highlight />
-              <HeaderField
-                label="Attending physician"
-                value={[clinical?.physicianName, clinical?.physicianPhone, clinical?.physicianFax ? `fax ${formatUSFaxNumber(clinical.physicianFax)}` : ''].filter(Boolean).join(' · ')}
-              />
-              <HeaderField label="Diet / special instructions" value={clinical?.diet} />
-              <HeaderField
-                label="Vitals baselines"
-                value={
-                  clinical?.vitalsBaselines && describeBaselines(clinical.vitalsBaselines)
-                    ? `${describeBaselines(clinical.vitalsBaselines)}${clinical.vitalsBaselinesNote ? ` (${clinical.vitalsBaselinesNote})` : ''}`
-                    : 'None set; age-based ranges apply'
-                }
-              />
+            <div className={styles.allergies}><strong>Allergies</strong>
+              <span>{clinical ? clinical.allergies?.trim() || 'Not documented' : 'Record unavailable'}</span>
             </div>
-            {team.length > 0 && (
-              <div style={teamRowStyle}>
-                <span style={teamLabelStyle}>Care team:</span>
-                {team.map((m) => (
-                  <span key={m.uid} style={teamChipStyle} title={m.name}>
-                    <span style={teamInitialsStyle}>{initialsOf(m.name)}</span>
-                    {m.name}
-                    {m.credential ? `, ${m.credential}` : ''}
-                  </span>
-                ))}
+            <details key={patientId} className={styles.profileDetails}>
+              <summary>Clinical profile &amp; care team</summary>
+              {/* Read from the existing protected clinical profile, never the
+                  broadly readable client directory. Hide in VA previews too. */}
+              {clinical && role !== 'va' && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginTop: 8, fontSize: 14 }}>
+                  <span style={{ color: '#64748b' }}>Medicaid ID:</span>
+                  <strong style={{ color: NAVY, fontVariantNumeric: 'tabular-nums', overflowWrap: 'anywhere' }}>
+                    {clinical.medicaidId?.trim() || 'Not on file'}
+                  </strong>
+                  {clinical.medicaidId?.trim() && (
+                    <button
+                      type="button"
+                      aria-label="Copy Medicaid ID"
+                      title="Copy Medicaid ID"
+                      className={`${btn} ${btnSm}`}
+                      onClick={async () => {
+                        try {
+                          await navigator.clipboard.writeText(clinical.medicaidId!.trim());
+                          showToast('Medicaid ID copied');
+                        } catch {
+                          showToast('Could not copy. Select the Medicaid ID and copy it manually.');
+                        }
+                      }}
+                    >
+                      <Copy size={13} aria-hidden="true" /> Copy
+                    </button>
+                  )}
+                </div>
+              )}
+              {address && (
+                <div style={addressLineStyle}>
+                  <MapPin size={13} style={{ flexShrink: 0, marginTop: 2 }} /> {address}
+                </div>
+              )}
+              <div style={headerGridStyle}>
+                <HeaderField label="Diagnosis" value={patient.diagnosis} />
+                <HeaderField
+                  label="Attending physician"
+                  value={[clinical?.physicianName, clinical?.physicianPhone, clinical?.physicianFax ? `fax ${formatUSFaxNumber(clinical.physicianFax)}` : ''].filter(Boolean).join(' · ')}
+                />
+                <HeaderField label="Diet / special instructions" value={clinical?.diet} />
+                <HeaderField
+                  label="Vitals baselines"
+                  value={
+                    clinical?.vitalsBaselines && describeBaselines(clinical.vitalsBaselines)
+                      ? `${describeBaselines(clinical.vitalsBaselines)}${clinical.vitalsBaselinesNote ? ` (${clinical.vitalsBaselinesNote})` : ''}`
+                      : 'None set; age-based ranges apply'
+                  }
+                />
               </div>
-            )}
+              {team.length > 0 && (
+                <div style={teamRowStyle}>
+                  <span style={teamLabelStyle}>Care team:</span>
+                  {team.map((m) => (
+                    <span key={m.uid} style={teamChipStyle} title={m.name}>
+                      <span style={teamInitialsStyle}>{initialsOf(m.name)}</span>
+                      {m.name}
+                      {m.credential ? `, ${m.credential}` : ''}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </details>
           </header>
 
           {/* Tab bar */}
@@ -698,27 +705,48 @@ function ClientDashboardInner() {
 
           {tab === 'overview' && (
             <>
-              {/* Alert strip: every red condition anywhere on the dashboard,
-                  each jumping to where it lives. */}
-              {alerts.length > 0 ? (
-                <div style={alertStripStyle}>
-                  {alerts.map((a, i) => (
-                    <button key={i} type="button" onClick={a.go} style={alertItemStyle}>
-                      <AlertTriangle size={13} style={{ flexShrink: 0 }} /> {a.text}
-                    </button>
-                  ))}
+              <section className={styles.attention} aria-labelledby="needs-attention">
+                <h2 id="needs-attention">Needs attention</h2>
+                <div className={styles.visitPair}>
+                  <div><h3>Last documented visit</h3>
+                    {documentedVisit ? <>
+                      <strong>{fmtDate(documentedVisit.date)} {fmtTime(documentedVisit.time)}</strong>
+                      <span>{documentedVisit.nurse}</span>
+                      {documentedVisit.noteId ? role !== 'va' && <Link href={`/admin/submissions/${documentedVisit.noteId}`}>Open visit note →</Link>
+                        : <button onClick={() => setTab('schedule')}>View schedule →</button>}
+                    </> : <span>No visit documented in this record.</span>}
+                  </div>
+                  <div><h3>Next scheduled visit</h3>
+                    {nextVisit ? <><strong>{fmtDate(nextVisit.date)} {fmtTime(nextVisit.startTime)}</strong>
+                      <span>{[nextVisit.type === 'supervisory' ? 'Supervisory visit' : 'Shift', nextVisit.nurseName].filter(Boolean).join(' · ')}</span></> :
+                      <span>No upcoming visit on file.</span>}
+                    <button onClick={() => setTab('schedule')}>View schedule →</button>
+                  </div>
                 </div>
-              ) : (
-                <div style={allClearStyle}>Nothing needs attention right now.</div>
-              )}
+                {/* Alert strip: every red condition anywhere on the dashboard,
+                    each jumping to where it lives. */}
+                {alerts.length > 0 ? (
+                  <div style={alertStripStyle}>
+                    {alerts.map((a, i) => (
+                      <button key={i} type="button" onClick={a.go} style={alertItemStyle}>
+                        <AlertTriangle size={13} style={{ flexShrink: 0 }} /> {a.text}
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+                <HandoffBoardSection
+                  key={`ho-${patientId}`}
+                  patientId={patientId}
+                  actor={{ uid: user?.uid || '', name: profile?.displayName || user?.email || '' }}
+                  recipientPickerTeam={coreStaff && !isViewingAs ? patient?.assignedNurseIds : undefined}
+                  readerId={isNurse ? uid || '' : undefined}
+                  canPost={coreStaff || (realRole === 'nurse' && canUploadDocs)}
+                  onToast={showToast}
+                />
+              </section>
 
           {/* Stat tiles */}
           <div style={tileGridStyle} className={styles.tileGrid}>
-            <StatTile
-              label="Last Visit"
-              value={lastVisit ? (daysSinceVisit === 0 ? 'Today' : `${daysSinceVisit}d ago`) : 'None yet'}
-              sub={lastVisit ? fmtDate(lastVisit) : 'No notes documented'}
-            />
             <StatTile label="Visits This Month" value={String(visitsThisMonth)} sub={monthLabel(today.slice(0, 7))} />
             <StatTile
               label="Active Medications"
@@ -731,32 +759,6 @@ function ClientDashboardInner() {
               sub={mar30.expected === 0 ? 'No scheduled doses due' : `${mar30.given}/${mar30.expected} scheduled doses given`}
             />
           </div>
-
-              {/* Next visits, compact — the full calendar lives on Schedule */}
-              <section style={sectionCardStyle}>
-                <div style={{ ...sectionTitleStyle, marginBottom: 12 }}>
-                  <CalendarClock size={16} /> Next Visits
-                </div>
-                {nextVisits.length === 0 ? (
-                  <div style={emptyInlineStyle}>No upcoming visits scheduled.</div>
-                ) : (
-                  <ul style={miniVisitListStyle}>
-                    {nextVisits.map((v) => (
-                      <li key={v.id} style={miniVisitRowStyle}>
-                        <span style={{ fontWeight: 700, color: '#1a3a5c', minWidth: 96, flexShrink: 0 }}>{fmtDate(v.date)}</span>
-                        <span style={{ color: '#2c3e50', minWidth: 0 }}>
-                          {v.type === 'supervisory' ? 'Supervisory Visit' : 'Shift'}
-                          {v.startTime ? ` · ${fmtTime(v.startTime)}` : ''}
-                          {v.nurseName ? ` · ${v.nurseName}` : ''}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                <button type="button" onClick={() => setTab('schedule')} style={jumpLinkStyle}>
-                  Full Schedule
-                </button>
-              </section>
 
               {/* Day program: where the client spends the day and who to call
                   there. */}
@@ -803,17 +805,6 @@ function ClientDashboardInner() {
                 key={patientId}
                 patientId={patientId}
                 actor={{ uid: user?.uid || '', name: profile?.displayName || user?.email || '' }}
-                onToast={showToast}
-              />
-              {/* Handoff board: nurse-to-nurse messages on this client, with
-                  read receipts. Posting is for core staff or an assigned nurse
-                  (the API re-checks); acknowledging is the real user's own action. */}
-              <HandoffBoardSection
-                key={`ho-${patientId}`}
-                patientId={patientId}
-                actor={{ uid: user?.uid || '', name: profile?.displayName || user?.email || '' }}
-                recipientPickerTeam={coreStaff && !isViewingAs ? patient?.assignedNurseIds : undefined}
-                canPost={coreStaff || (realRole === 'nurse' && canUploadDocs)}
                 onToast={showToast}
               />
               {/* Verbal orders: telephone orders and their signature status. Taking
@@ -1326,10 +1317,6 @@ const tabBtnActiveStyle: React.CSSProperties = {
 const tabBadgeStyle: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', justifyContent: 'center', minWidth: 17, height: 17, padding: '0 4px', borderRadius: 999, background: '#b3261e', color: 'white', fontSize: 10.5, fontWeight: 700 };
 const alertStripStyle: React.CSSProperties = { display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 14 };
 const alertItemStyle: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 6, background: '#fdeaea', color: '#b3261e', border: '1px solid #f3c1bd', borderRadius: 999, padding: '6px 13px', fontSize: 12.5, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' };
-const allClearStyle: React.CSSProperties = { background: '#e8f4e8', color: '#1e5c1e', borderRadius: 8, padding: '8px 13px', fontSize: 12.5, fontWeight: 600, marginBottom: 14 };
-const miniVisitListStyle: React.CSSProperties = { listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 6 };
-const miniVisitRowStyle: React.CSSProperties = { display: 'flex', alignItems: 'baseline', gap: 10, padding: '7px 10px', background: '#f8fafc', borderRadius: 8, fontSize: 13 };
-const jumpLinkStyle: React.CSSProperties = { background: 'transparent', border: 'none', color: '#1a3a5c', fontSize: 12.5, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', padding: '8px 2px 0', textDecoration: 'underline' };
 const sectionTitleStyle: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 8, fontSize: 15, fontWeight: 700, color: NAVY };
 const sectionSubStyle: React.CSSProperties = { fontSize: 12.5, color: '#7f8c8d', margin: '6px 0 12px', lineHeight: 1.5 };
 const readinessGridStyle: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 230px), 1fr))', gap: 10 };

@@ -426,6 +426,16 @@ export interface DashVisit {
   notes?: string;
 }
 
+/** Prefer the visit note when the calendar and note describe the same visit. */
+export function lastDocumentedVisit(notes: DashboardNote[], visits: DashVisit[], today: string) {
+  const candidates = [
+    ...notes.map(n => ({ date: n.dateISO, time: n.shiftStart, nurse: [n.nurseName, n.credential].filter(Boolean).join(', '), noteId: n.id })),
+    ...visits.filter(v => v.status === 'completed').map(v => ({ date: v.date, time: v.startTime || '', nurse: v.nurseName || '', noteId: '' })),
+  ];
+  return candidates.filter(v => /^\d{4}-\d{2}-\d{2}$/.test(v.date) && v.date <= today)
+    .sort((a, b) => b.date.localeCompare(a.date) || b.time.localeCompare(a.time))[0];
+}
+
 /** The next scheduled visits from today forward, soonest first. */
 export function upcomingVisits<T extends DashVisit>(visits: T[], todayISO: string, limit: number): T[] {
   return visits

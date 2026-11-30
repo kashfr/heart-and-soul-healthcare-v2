@@ -10,6 +10,7 @@ import {
   documentCurrency,
   largestGapDays,
   latestCompletedVisitISO,
+  lastDocumentedVisit,
   overdueVisits,
   recentResolvedVisits,
   scheduledBeyond,
@@ -61,6 +62,21 @@ function note(overrides: Partial<DashboardNote> = {}): DashboardNote {
     ...overrides,
   };
 }
+
+describe('lastDocumentedVisit', () => {
+  const day = '2026-11-30';
+  const visit = { date: day, type: 'shift', status: 'completed', startTime: '10:00', nurseName: 'Nurse B' };
+  it('uses the later visit on the same date and links a matching note', () => {
+    const morning = note({ dateISO: day, shiftStart: '08:00' });
+    expect(lastDocumentedVisit([morning], [visit], day)?.nurse).toBe('Nurse B');
+    const matching = note({ dateISO: day, shiftStart: '10:00', id: 'later' });
+    expect(lastDocumentedVisit([morning, matching], [visit], day)?.noteId).toBe('later');
+  });
+  it('excludes future, undocumented and cancelled visits', () => {
+    expect(lastDocumentedVisit([], [{ ...visit, date: '2026-12-01' }, { ...visit, status: 'cancelled' },
+      { ...visit, status: 'scheduled' }], day)).toBeUndefined();
+  });
+});
 
 describe('normalizeDateISO', () => {
   it('passes ISO through, converts US format, rejects garbage', () => {

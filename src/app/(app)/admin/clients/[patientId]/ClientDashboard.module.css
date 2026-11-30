@@ -73,3 +73,32 @@
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
   }
 }
+
+.allergies {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  background: #fff7f5;
+  border-left: 3px solid #bf514c;
+  color: #72312f;
+  padding: 7px 10px;
+  margin-top: 10px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.profileDetails { margin-top: 8px; }
+.profileDetails summary { width: fit-content; padding: 4px 0; color: #185487; cursor: pointer; font-size: 13px; font-weight: 650; }
+.attention { background: white; padding: 16px; border: 1px solid #d5e2ec; border-radius: 12px; margin-bottom: 14px; }
+.attention h2 { font-size: 19px; line-height: 1.25; color: #183a55; margin: 0 0 12px; }
+.visitPair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); background: #f3f8fc; border-radius: 8px; border: 1px solid #dbe6ef; margin-bottom: 12px; }
+.visitPair > div { display: grid; align-content: start; gap: 3px; padding: 10px 12px; overflow-wrap: anywhere; }
+.visitPair > div + div { border-left: 1px solid #dbe6ef; }
+.visitPair h3 { margin: 0; font-size: 12px; color: #14656e; }
+.visitPair strong { color: #173b59; font-size: 15px; }
+.visitPair span { font-size: 13px; color: #50697b; }
+.visitPair button, .visitPair a { color: #15528a; font-size: 13px; text-decoration: underline; background: transparent; border: 0; padding: 3px 0; justify-self: start; cursor: pointer; }
+@media (max-width: 480px) {
+  .attention { padding: 12px; }
+  .visitPair { grid-template-columns: 1fr; }
+  .visitPair > div + div { border-left: 0; border-top: 1px solid #dbe6ef; }
+}

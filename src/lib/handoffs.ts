@@ -126,16 +126,10 @@ export async function getRecentHandoffs(max = 100): Promise<Handoff[]> {
   return snap.docs.map((d) => toHandoff(d.id, d.data() as Record<string, unknown>));
 }
 
-/** The client board: every handoff on one client, newest first. */
-export async function getHandoffsForPatient(patientId: string, max = 60): Promise<Handoff[]> {
-  const q = query(
-    collection(db, 'handoffs'),
-    where('patientId', '==', patientId),
-    orderBy('createdAt', 'desc'),
-    limit(max),
-  );
-  const snap = await getDocs(q);
-  return snap.docs.map((d) => toHandoff(d.id, d.data() as Record<string, unknown>));
+/** One client's board, including pending receipts on older posts. */
+export function subscribeClientHandoffs(patientId: string, receive: (items: Handoff[]) => void, onError: (error: Error) => void) {
+  const board = query(collection(db, 'handoffs'), where('patientId', '==', patientId), orderBy('createdAt', 'desc'));
+  return onSnapshot(board, snap => receive(snap.docs.map(d => toHandoff(d.id, d.data()))), onError);
 }
 
 export async function getHandoff(id: string): Promise<Handoff | null> {
