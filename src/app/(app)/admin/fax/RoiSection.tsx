@@ -80,7 +80,7 @@ export default function RoiSection({
   onFaxSent,
   referralId,
 }: {
-  /** Bumped by the page's Refresh button. */
+  /** Reloads the list after the parent updates a request. */
   refreshKey: number;
   /** Bumped by the page's "Release of Information" button. */
   openRequest: number;

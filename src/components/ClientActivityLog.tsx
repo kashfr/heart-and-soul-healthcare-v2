@@ -56,10 +56,7 @@ export function ClientActivityLog({ patientId, actorUid, changeType, filterClien
     finally { setSaving(false); }
   }
   return <section style={{ padding: 20, background: '#fff', border: '1px solid #e2e8f0', borderRadius: 12, marginTop: 20 }}>
-    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-      <h2 style={{ fontSize: 20, fontWeight: 700 }}>Activity Log</h2>
-      <button className={btn} disabled={loading || saving} onClick={() => void load()}>Refresh activity</button>
-    </div>
+    <h2 style={{ fontSize: 20, fontWeight: 700 }}>Activity Log</h2>
     <p style={{ color: '#64748b', margin: '10px 0 20px' }}>Review recorded changes by staff across client information, documents, and linked chart records. New activity may take a moment to appear. Historical edits from before tracking was enabled are not available. Only eligible administrative changes offer Undo; clinical changes remain review-only, even when saved alongside basic information.</p>
     {error && <p role="alert" style={{ color: '#b91c1c', marginBottom: 14 }}>{error}</p>}
     {notice && <p role="status" style={{ color: '#166534', marginBottom: 14 }}>{notice}</p>}

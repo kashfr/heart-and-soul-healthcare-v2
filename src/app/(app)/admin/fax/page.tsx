@@ -3,7 +3,7 @@
 import { backdropDismiss } from '@/lib/backdropDismiss';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { btn, btnPrimary, btnSm } from '@/components/buttons';
-import { AlertTriangle, Archive, ArchiveRestore, BellOff, CalendarClock, CheckCircle2, Clock, Eye, FilePen, FileSignature, FileUp, RefreshCw, RotateCw, Save, Search, Send, ShieldCheck, Trash2, X } from 'lucide-react';
+import { AlertTriangle, Archive, ArchiveRestore, BellOff, CalendarClock, CheckCircle2, Clock, Eye, FilePen, FileSignature, FileUp, RotateCw, Save, Search, Send, ShieldCheck, Trash2, X } from 'lucide-react';
 import PpotRequestModal, { type PpotSubjectRow } from './PpotRequestModal';
 import PpotInbox from './PpotInbox';
 import RoiSection from './RoiSection';
@@ -64,7 +64,7 @@ export default function FaxCenterPage() {
   const [recertLeadDays, setRecertLeadDays] = useState(45);
   const [ppotOpen, setPpotOpen] = useState<{ initial: PpotSubjectRow | null } | null>(null);
   const deepLinkDone = useRef(false);
-  // Bumped on Refresh and after a PPOT request so the inbox section reloads too.
+  // Reload the inbox after a PPOT request.
   const [inboxKey, setInboxKey] = useState(0);
   const [roiOpen, setRoiOpen] = useState(0);
 
@@ -259,9 +259,6 @@ export default function FaxCenterPage() {
             </p>
           </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-            <button onClick={() => { void load(); void loadPpot(); void loadDrafts(); setInboxKey((k) => k + 1); }} className={btn} title="Refresh">
-              <RefreshCw size={15} /> Refresh
-            </button>
             <button onClick={() => setComposing({ draft: null })} className={btn} disabled={!configured}>
               <Send size={15} /> Send a Fax
             </button>

@@ -3,7 +3,7 @@
 import { backdropDismiss } from '@/lib/backdropDismiss';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { btn, btnDanger, btnPrimary, btnSm } from '@/components/buttons';
-import { Search, X, RefreshCw, Plus, Pencil, Trash2, Mail, Phone, ChevronDown } from 'lucide-react';
+import { Search, X, Plus, Pencil, Trash2, Mail, Phone, ChevronDown } from 'lucide-react';
 import styles from './Agencies.module.css';
 import { authedFetch } from '@/lib/authedFetch';
 import { formatUSPhone, isValidUSPhone } from '@/lib/phone';
@@ -115,9 +115,6 @@ export default function AgenciesPage() {
               aria-label="Search agencies" placeholder="Search by agency, contact, email, phone or county" />
             {q && <button onClick={() => setQ('')} aria-label="Clear search"><X size={16} /></button>}
           </div>
-          <button onClick={load} className={btn} aria-label="Refresh agencies" title="Refresh agencies">
-            <RefreshCw size={16} />
-          </button>
         </div>
 
         {loading ? (

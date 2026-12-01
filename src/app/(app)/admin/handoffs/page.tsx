@@ -1,14 +1,16 @@
 'use client';
 
 import { Suspense, useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
-import { btn, btnIcon, btnSm } from '@/components/buttons';
+import { btn, btnSm } from '@/components/buttons';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { AlertTriangle, ArrowLeftRight, Check, Clock, RefreshCw } from 'lucide-react';
+import { AlertTriangle, Check, Clock } from 'lucide-react';
 import { useAuth, useEffectiveUser } from '@/components/AuthProvider';
 import HandoffInbox, { HandoffInboxTitle, fmtWhen } from '@/components/HandoffInbox';
 import { getMyHandoffs, getRecentHandoffs, type Handoff } from '@/lib/handoffs';
 import { isAcknowledgedBy, summarizeAcks } from '@/lib/handoffShared';
+import layout from '../Worklist.module.css';
+import styles from './Handoffs.module.css';
 import { formatDateUS } from '@/lib/dateFormat';
 
 /**
@@ -39,16 +41,15 @@ function HandoffsPageInner() {
   if (role === 'va') return null;
 
   return (
-    <div style={containerStyle}>
+    <div className={layout.page}>
       <div className="portal-page-width">
-        <header style={headerStyle}>
+        <header className={layout.header}>
           <div>
-            <p style={kickerStyle}>Cross Communication</p>
-            <h1 style={titleStyle}>Handoffs</h1>
-            <p style={subtitleStyle}>
+            <h1>Handoffs</h1>
+            <p>
               {isNurse
-                ? 'Messages from the other nurses on your clients. Acknowledge each one after you read it; that is your read receipt.'
-                : 'Every handoff posted between nurses, with who has and has not acknowledged it. Post one from a client\'s dashboard.'}
+                ? 'Review messages from your care team and acknowledge each one after reading.'
+                : 'Review shift messages and read receipts. Post a handoff from a client\'s dashboard.'}
             </p>
           </div>
         </header>
@@ -95,16 +96,16 @@ function NurseView({ uid, readOnly, highlightId }: { uid: string; readOnly: bool
 
   return (
     <>
-      <section style={cardStyle}>
-        <div style={sectionTitleStyle}>
-          <HandoffInboxTitle count={pendingCount} />
+      <section className={styles.panel}>
+        <div className={styles.toolbar}>
+          <h2><HandoffInboxTitle count={pendingCount} /></h2>
         </div>
         <HandoffInbox uid={uid} readOnly={readOnly} highlightId={highlightId} onCountChange={setPendingCount} />
       </section>
 
-      <section style={cardStyle}>
-        <div style={sectionTitleStyle}>
-          <Check size={16} /> Acknowledged
+      <section className={styles.panel}>
+        <div className={styles.toolbar}>
+          <h2><Check size={16} /> Acknowledged</h2>
         </div>
         {history === null ? (
           <div style={mutedStyle}>Loading…</div>
@@ -116,9 +117,9 @@ function NurseView({ uid, readOnly, highlightId }: { uid: string; readOnly: bool
         ) : history.length === 0 ? (
           <div style={mutedStyle}>Nothing acknowledged yet.</div>
         ) : (
-          <ul style={listStyle}>
+          <ul className={styles.list}>
             {history.map((h) => (
-              <li key={h.id} id={`handoff-${h.id}`} style={{ ...rowStyle, ...(h.id === highlightId ? hotStyle : null) }}>
+              <li key={h.id} id={`handoff-${h.id}`} className={styles.history} data-highlight={h.id === highlightId}>
                 <div style={rowHeadStyle}>
                   {h.urgent && <span style={urgentChipStyle}><AlertTriangle size={11} /> Urgent</span>}
                   <Link href={`/admin/clients/${h.patientId}`} style={clientLinkStyle}>{h.patientName || 'Client'}</Link>
@@ -178,17 +179,16 @@ function StaffView({ highlightId }: { highlightId: string | null }) {
   const openCount = items ? items.filter((h) => h.pendingIds.length > 0).length : 0;
 
   return (
-    <section style={cardStyle}>
-      <div style={{ ...sectionTitleStyle, justifyContent: 'space-between', flexWrap: 'wrap' }}>
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-          <ArrowLeftRight size={16} /> Recent Handoffs
-          {openCount > 0 && <span style={countChipStyle} title="Posts still waiting on at least one nurse">{openCount} Open</span>}
-        </span>
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-          <button type="button" style={filter === 'open' ? filterActiveStyle : filterBtnStyle} onClick={() => setFilter('open')}>Awaiting Acknowledgment</button>
-          <button type="button" style={filter === 'all' ? filterActiveStyle : filterBtnStyle} onClick={() => setFilter('all')}>All</button>
-          <button type="button" className={`${btn} ${btnIcon} ${btnSm}`} onClick={load} title="Refresh" aria-label="Refresh"><RefreshCw size={13} /></button>
-        </span>
+    <section className={styles.panel}>
+      <div className={styles.toolbar}>
+        <h2>
+          Recent handoffs
+          {openCount > 0 && <span style={countChipStyle}>{openCount} open</span>}
+        </h2>
+        <div className={styles.filters} role="group" aria-label="Handoff filter">
+          <button type="button" aria-pressed={filter === 'open'} onClick={() => setFilter('open')}>Awaiting acknowledgment</button>
+          <button type="button" aria-pressed={filter === 'all'} onClick={() => setFilter('all')}>All</button>
+        </div>
       </div>
 
       {items === null ? (
@@ -203,77 +203,64 @@ function StaffView({ highlightId }: { highlightId: string | null }) {
           {filter === 'open' ? 'Every handoff has been acknowledged.' : 'No handoffs have been posted yet.'}
         </div>
       ) : (
-        <ul style={listStyle}>
-          {visible.map((h) => {
-            const s = summarizeAcks(h);
-            return (
-              <li key={h.id} id={`handoff-${h.id}`} style={{ ...rowStyle, ...(h.urgent ? urgentRowStyle : null), ...(h.id === highlightId ? hotStyle : null) }}>
-                <div style={rowHeadStyle}>
-                  {h.urgent && <span style={urgentChipStyle}><AlertTriangle size={11} /> Urgent</span>}
-                  <Link href={`/admin/clients/${h.patientId}`} style={clientLinkStyle}>{h.patientName || 'Client'}</Link>
-                  <span style={metaStyle}>
-                    from {h.authorName}{h.authorCredential ? `, ${h.authorCredential}` : ''} · {fmtWhen(h.createdAt)}
-                    {h.shiftDate ? ` · shift ${formatDateUS(h.shiftDate)}` : ''}
-                    {h.source === 'note' && h.sourceNoteId ? (
-                      <> · <Link href={`/admin/submissions/${h.sourceNoteId}`} style={{ color: '#1a3a5c' }}>from note</Link></>
-                    ) : null}
-                  </span>
-                </div>
-                <div style={textStyle}>{h.text}</div>
-                <div style={ackRowStyle}>
-                  {s.total === 0 ? (
-                    <span style={mutedStyle}>No other nurse was on the care team when this was posted.</span>
-                  ) : (
-                    <>
-                      <span style={s.pendingNames.length ? pendingChipStyle : ackedChipStyle}>
-                        {s.pendingNames.length ? <Clock size={11} /> : <Check size={11} />}
-                        {s.acknowledged} of {s.total} Acknowledged
-                      </span>
-                      {h.recipientIds.map((rid) => {
-                        const acked = isAcknowledgedBy(h, rid);
-                        return (
-                          <span key={rid} style={acked ? personAckedStyle : personPendingStyle} title={acked ? `Acknowledged ${fmtWhen(h.acks[rid])}` : 'Not yet acknowledged'}>
-                            {acked ? <Check size={10} /> : <Clock size={10} />} {h.recipientNames[rid] || 'Nurse'}
-                            {acked ? ` · ${fmtWhen(h.acks[rid])}` : ''}
-                          </span>
-                        );
-                      })}
-                    </>
-                  )}
-                </div>
-              </li>
-            );
-          })}
-        </ul>
+        <>
+          <div aria-hidden="true" className={styles.labels}>
+            <span>Client and sender</span><span>Shift message</span><span>Read receipts</span>
+          </div>
+          <ul className={styles.list}>
+            {visible.map((h) => {
+              const summary = summarizeAcks(h);
+              return (
+                <li key={h.id} id={`handoff-${h.id}`} className={styles.entry} data-highlight={h.id === highlightId}>
+                  <div className={styles.identity}>
+                    <Link href={`/admin/clients/${h.patientId}`}>{h.patientName || 'Client'}</Link>
+                    <span className={styles.meta}>From {h.authorName}{h.authorCredential ? `, ${h.authorCredential}` : ''}</span>
+                    <span className={styles.meta}>{fmtWhen(h.createdAt)}</span>
+                  </div>
+                  <div>
+                    {h.urgent && <span style={urgentChipStyle}><AlertTriangle size={12} /> Urgent</span>}
+                    {h.shiftDate && <div className={styles.meta}>Shift {formatDateUS(h.shiftDate)}</div>}
+                    <div className={styles.message}>{h.text}</div>
+                    {h.source === 'note' && h.sourceNoteId && (
+                      <Link href={`/admin/submissions/${h.sourceNoteId}`} className={styles.note}>Open progress note</Link>
+                    )}
+                  </div>
+                  <div className={styles.receipts}>
+                    {summary.total === 0 ? (
+                      <span className={styles.meta}>No other nurse was on the care team when this was posted.</span>
+                    ) : (
+                      <>
+                        <strong>{summary.acknowledged} of {summary.total} acknowledged</strong>
+                        {h.recipientIds.map((id) => {
+                          const acked = isAcknowledgedBy(h, id);
+                          const status = acked ? `Acknowledged ${fmtWhen(h.acks[id])}` : 'Awaiting acknowledgment';
+                          return (
+                            <span className={styles.recipient} key={id} title={status}>
+                              {acked ? <Check size={13} aria-label="Acknowledged" role="img" /> : <Clock size={13} aria-label="Awaiting acknowledgment" role="img" />}
+                              {h.recipientNames[id] || 'Nurse'}{acked && ` · ${fmtWhen(h.acks[id])}`}
+                            </span>
+                          );
+                        })}
+                      </>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </>
       )}
     </section>
   );
 }
 
 const NAVY = '#1a3a5c';
-const containerStyle: CSSProperties = { minHeight: '70vh', background: '#f5f7fa', paddingBlock: 32 };
-const headerStyle: CSSProperties = { marginBottom: 20 };
-const kickerStyle: CSSProperties = { fontSize: 12, fontWeight: 700, letterSpacing: 1, textTransform: 'uppercase', color: '#27ae60', margin: 0 };
-const titleStyle: CSSProperties = { fontSize: 30, color: '#2c3e50', margin: '4px 0 0' };
-const subtitleStyle: CSSProperties = { color: '#7f8c8d', fontSize: 14.5, marginTop: 6, lineHeight: 1.5, maxWidth: 720 };
-const cardStyle: CSSProperties = { background: 'white', borderWidth: 1, borderStyle: 'solid', borderColor: '#e5e7eb', borderRadius: 12, padding: '16px 18px', marginBottom: 16 };
-const sectionTitleStyle: CSSProperties = { display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700, fontSize: 15, color: NAVY, marginBottom: 12 };
-const listStyle: CSSProperties = { listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 10 };
-const rowStyle: CSSProperties = { background: 'white', borderWidth: 1, borderStyle: 'solid', borderColor: '#e5e7eb', borderLeftWidth: 4, borderLeftColor: '#cbd5e1', borderRadius: 10, padding: '12px 14px' };
-const urgentRowStyle: CSSProperties = { borderLeftColor: '#b3261e', background: '#fffafa' };
-const hotStyle: CSSProperties = { boxShadow: '0 0 0 3px rgba(26,58,92,0.25)' };
 const rowHeadStyle: CSSProperties = { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 6 };
 const clientLinkStyle: CSSProperties = { fontWeight: 700, color: NAVY, textDecoration: 'none', fontSize: 14 };
 const metaStyle: CSSProperties = { fontSize: 12.5, color: '#5c6b7a' };
 const textStyle: CSSProperties = { fontSize: 14, color: '#1f2937', lineHeight: 1.55, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' };
-const ackRowStyle: CSSProperties = { display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginTop: 10 };
 const urgentChipStyle: CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 3, padding: '1px 8px', borderRadius: 999, background: '#fdeaea', color: '#b3261e', fontSize: 10.5, fontWeight: 700 };
 const ackedChipStyle: CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 4, padding: '2px 9px', borderRadius: 999, background: '#e6f6ec', color: '#1e7a44', fontSize: 11.5, fontWeight: 700 };
-const pendingChipStyle: CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 4, padding: '2px 9px', borderRadius: 999, background: '#fff4e0', color: '#9a5b00', fontSize: 11.5, fontWeight: 700 };
-const personAckedStyle: CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 4, padding: '2px 8px', borderRadius: 999, background: '#f1f5f9', color: '#1e7a44', fontSize: 11.5, fontWeight: 600 };
-const personPendingStyle: CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 4, padding: '2px 8px', borderRadius: 999, background: '#f1f5f9', color: '#9a5b00', fontSize: 11.5, fontWeight: 600 };
 const countChipStyle: CSSProperties = { display: 'inline-flex', alignItems: 'center', padding: '1px 8px', borderRadius: 999, background: '#fff4e0', color: '#9a5b00', fontSize: 11.5, fontWeight: 700 };
-const filterBtnStyle: CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 4, background: '#f1f5f9', color: '#475569', borderWidth: 1, borderStyle: 'solid', borderColor: '#e2e8f0', padding: '5px 11px', borderRadius: 999, fontSize: 12.5, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' };
-const filterActiveStyle: CSSProperties = { ...filterBtnStyle, background: '#e8eef4', color: NAVY, borderColor: NAVY };
 const mutedStyle: CSSProperties = { fontSize: 13, color: '#7f8c8d' };
 const errRowStyle: CSSProperties = { display: 'flex', alignItems: 'center', gap: 8, padding: '12px 14px', background: '#fdeaea', color: '#b3261e', borderRadius: 8, fontSize: 13, fontWeight: 600 };
