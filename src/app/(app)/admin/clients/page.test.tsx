@@ -42,7 +42,8 @@ vi.mock('@/lib/authedFetch', () => mockAuthedFetch);
 vi.mock('@/lib/hoursAuthorizations', () => ({ getAllHoursAuthorizations: vi.fn() }));
 vi.mock('@/lib/submissions', () => ({ getDayHoursByPatientSince: vi.fn() }));
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }));
+const replace = vi.hoisted(() => vi.fn());
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace }) }));
 vi.mock('@/components/AuthGuard', () => ({
   AuthGuard: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }));
@@ -101,6 +102,23 @@ beforeEach(() => {
 });
 
 describe('ClientsRosterPage edit modal — clinical sub-record loading', () => {
+  it.each(['Cancel', 'Update Client'])('opens the requested chart and returns to its dashboard tab on %s', async (action) => {
+    window.history.replaceState(null, '', '/admin/clients?edit=zz-test-client-2&from=dashboard&tab=documents');
+    try {
+      mockPatients.getPatientClinical.mockResolvedValue({});
+      render(<ClientsRosterPage />);
+      expect(await screen.findByRole('dialog', { name: 'Edit Client' })).toBeInTheDocument();
+      expect(screen.getByLabelText('Full name *')).toHaveValue(zzTestClient2.name);
+      await waitFor(() => expect(screen.getByLabelText('Allergies / adverse reactions')).toBeEnabled());
+      fireEvent.click(screen.getByRole('button', { name: action }));
+      await waitFor(() => expect(replace).toHaveBeenCalledWith('/admin/clients/zz-test-client-2?tab=documents'));
+      if (action === 'Cancel') expect(mockPatients.updatePatient).not.toHaveBeenCalled();
+      else expect(mockPatients.updatePatient).toHaveBeenCalledWith(zzTestClient2.id, expect.objectContaining({ name: zzTestClient2.name }));
+    } finally {
+      window.history.replaceState(null, '', '/admin/clients');
+    }
+  });
+
   it('disables the clinical fields until the fetch resolves, then shows the record', async () => {
     let resolveClinical!: (v: PatientClinical | null) => void;
     mockPatients.getPatientClinical.mockImplementation(
@@ -141,7 +159,7 @@ describe('ClientsRosterPage edit modal — clinical sub-record loading', () => {
 
     render(<ClientsRosterPage />);
     await openEditModal();
-    fireEvent.click(screen.getByRole('button', { name: 'Update Patient' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Update Client' }));
 
     await waitFor(() =>
       expect(mockPatients.updatePatient).toHaveBeenCalledWith(
@@ -161,7 +179,7 @@ describe('ClientsRosterPage edit modal — clinical sub-record loading', () => {
     await waitFor(() => expect(allergies).toBeEnabled());
 
     fireEvent.change(allergies, { target: { value: 'Penicillin (rash); latex' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Update Patient' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Update Client' }));
 
     await waitFor(() =>
       expect(mockPatients.savePatientClinical).toHaveBeenCalledWith(

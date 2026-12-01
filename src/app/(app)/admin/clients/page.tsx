@@ -6,6 +6,7 @@ import { useViewAsGuard } from '@/components/ImpersonationProvider';
 import { btn, btnDanger, btnPrimary, btnSm } from '@/components/buttons';
 import styles from './Clients.module.css';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import {
   ArrowLeft,
   Plus,
@@ -110,6 +111,7 @@ function formatDOB(dob: string): string {
  * Treatments tabs used to provide.
  */
 function ClientsRosterInner() {
+  const router = useRouter();
   const { uid, role, isViewingAs } = useEffectiveUser();
   const { blockWrite } = useViewAsGuard();
   const isNurse = role === 'nurse';
@@ -132,6 +134,7 @@ function ClientsRosterInner() {
   const [hoursAuths, setHoursAuths] = useState<Map<string, HoursAuthorization[]>>(new Map());
   const [dayHoursByPatient, setDayHoursByPatient] = useState<Map<string, BucketDayHours>>(new Map());
   const [loading, setLoading] = useState(true);
+  const [returnDashboard, setReturnDashboard] = useState<string | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [formData, setFormData] = useState<Partial<Patient>>(emptyPatient);
   // Sensitive clinical fields live in a separate care-team-gated sub-record,
@@ -204,19 +207,22 @@ function ClientsRosterInner() {
           : await getPatients();
         if (cancelled) return;
         setPatients(data);
-        // Deep link: /admin/clients?edit=<patientId> opens that client's edit
-        // modal directly (used by the Records header's "Edit client details";
-        // /admin/patients?edit=... redirects here for old bookmarks). The
-        // modal is staff-only, but the param is stripped for everyone so a
-        // nurse following a stale bookmark doesn't carry ?edit around in her
-        // URL/history.
-        const editId = new URLSearchParams(window.location.search).get('edit');
+        const params = new URLSearchParams(window.location.search);
+        const editId = params.get('edit');
         if (editId) {
-          if (!isNurse) {
-            const target = data.find((p) => p.id === editId);
-            if (target) handleEdit(target);
+          const target = canManageRoster && data.find((p) => p.id === editId);
+          const fromDashboard = target && params.get('from') === 'dashboard';
+          if (target) {
+            if (fromDashboard) {
+              const tab = params.get('tab');
+              const path = `/admin/clients/${encodeURIComponent(editId)}`;
+              setReturnDashboard(tab ? `${path}?tab=${encodeURIComponent(tab)}` : path);
+            }
+            handleEdit(target);
           }
-          window.history.replaceState(null, '', '/admin/clients');
+          // Dashboard links retain the edit context across a refresh.
+          // Existing roster bookmarks continue to open the editor once.
+          if (!fromDashboard) window.history.replaceState(null, '', '/admin/clients');
         }
       } finally {
         if (!cancelled) setLoading(false);
@@ -225,7 +231,7 @@ function ClientsRosterInner() {
     return () => {
       cancelled = true;
     };
-  }, [uid, isNurse, isAssistant, assistantGrant?.scope]);
+  }, [uid, isNurse, isAssistant, assistantGrant?.scope, canManageRoster]);
 
   // Fetch the staff list lazily the first time the modal opens — it's
   // only needed by the care team picker, which only renders in the
@@ -296,6 +302,14 @@ function ClientsRosterInner() {
     setTimeout(() => setToast(null), 2500);
   };
 
+  const closeForm = () => {
+    setFormOpen(false);
+    if (returnDashboard) {
+      router.replace(returnDashboard);
+      setReturnDashboard(null);
+    }
+  };
+
   const resetForm = () => {
     setFormData(emptyPatient);
     setClinical({});
@@ -349,7 +363,7 @@ function ClientsRosterInner() {
         setFormOpen(false);
       }
     } catch {
-      showToast('Failed to remove patient.');
+      showToast('Failed to remove client.');
     }
   };
 
@@ -499,8 +513,8 @@ function ClientsRosterInner() {
         await savePatientClinical(savedId, clinicalToSave);
       }
       showToast(`${formData.name} ${editingId ? 'updated' : 'added'}`);
+      closeForm();
       resetForm();
-      setFormOpen(false);
     } catch (err) {
       setSaveError(err instanceof Error && err.message ? `Could not save the client: ${err.message}` : 'Could not save the client. Please try again.');
     } finally {
@@ -584,7 +598,7 @@ function ClientsRosterInner() {
           </div>
           {canManageRoster && (
             <button onClick={handleOpenAdd} className={`${btnPrimary} ${styles.add}`}>
-              <Plus size={16} /> Add Patient
+              <Plus size={16} /> Add Client
             </button>
           )}
         </header>
@@ -668,7 +682,7 @@ function ClientsRosterInner() {
             {patients.length === 0
               ? isNurse
                 ? 'You have no assigned clients yet. Ask your supervisor to add you to a care team.'
-                : canManageRoster ? 'No clients yet. Click "Add Patient" to create your first record.' : 'No clients in your roster yet.'
+                : canManageRoster ? 'No clients yet. Click "Add Client" to create your first record.' : 'No clients in your roster yet.'
               : 'No clients match that search.'}
           </div>
         ) : (
@@ -690,13 +704,13 @@ function ClientsRosterInner() {
       </div>
 
       {formOpen && canManageRoster && (
-        <div style={modalBackdropStyle} {...backdropDismiss(() => !submitting && setFormOpen(false))}>
-          <div style={modalStyle} onClick={(e) => e.stopPropagation()}>
+        <div style={modalBackdropStyle} {...backdropDismiss(() => !submitting && closeForm())}>
+          <div role="dialog" aria-modal="true" aria-labelledby="client-editor-heading" style={modalStyle} onClick={(e) => e.stopPropagation()}>
             <div style={modalHeaderStyle}>
-              <h2 style={{ margin: 0, fontSize: 18, color: '#2c3e50' }}>
-                {editingId ? 'Edit Patient' : 'Add Patient'}
+              <h2 id="client-editor-heading" style={{ margin: 0, fontSize: 18, color: '#2c3e50' }}>
+                {editingId ? 'Edit Client' : 'Add Client'}
               </h2>
-              <button onClick={() => setFormOpen(false)} style={closeBtnStyle} aria-label="Close">
+              <button onClick={closeForm} disabled={submitting} style={closeBtnStyle} aria-label="Close">
                 ✕
               </button>
             </div>
@@ -1043,7 +1057,7 @@ function ClientsRosterInner() {
                 <div style={{ marginTop: 16, paddingTop: 14, borderTop: '1px solid #f1f3f5' }}>
                   <div style={careTeamHeaderStyle}>Care Team</div>
                   <div style={careTeamHelpStyle}>
-                    Nurses on this list can read every progress note for this patient (regardless of who wrote it). They can&apos;t edit each other&apos;s notes.
+                    Nurses on this list can read every progress note for this client (regardless of who wrote it). They can&apos;t edit each other&apos;s notes.
                   </div>
                   <div style={chipsRowStyle}>
                     {careTeamMembers.length === 0 ? (
@@ -1151,14 +1165,14 @@ function ClientsRosterInner() {
               <div style={{ display: 'flex', gap: 10, marginTop: 20, justifyContent: 'flex-end' }}>
                 <button
                   type="button"
-                  onClick={() => setFormOpen(false)}
+                  onClick={closeForm}
                   disabled={submitting}
                   className={btn}
                 >
                   Cancel
                 </button>
                 <button type="submit" disabled={submitting} className={btnPrimary}>
-                  {submitting ? 'Saving…' : editingId ? 'Update Patient' : 'Save Patient'}
+                  {submitting ? 'Saving…' : editingId ? 'Update Client' : 'Save Client'}
                 </button>
               </div>
             </form>

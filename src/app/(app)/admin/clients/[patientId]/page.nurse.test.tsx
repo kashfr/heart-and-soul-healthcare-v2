@@ -40,6 +40,7 @@ it('links an assigned nurse to the selected chart’s new note and nurse MAR', a
   expect(await screen.findByRole('link', { name: 'New Progress Note' })).toHaveAttribute('href', '/progress-note?patient=sample-chart');
   expect(screen.getByRole('link', { name: 'Open MAR' })).toHaveAttribute('href', '/admin/mar/sample-chart');
   expect(screen.queryByRole('link', { name: 'Manage Record' })).toBeNull();
+  expect(screen.queryByRole('link', { name: 'Edit Client' })).toBeNull();
 });
 
 it('withholds chart actions from a nurse outside the client’s care team', async () => {

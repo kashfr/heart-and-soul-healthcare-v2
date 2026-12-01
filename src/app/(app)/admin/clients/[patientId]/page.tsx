@@ -10,6 +10,7 @@ import {
   ArrowLeft,
   ChevronRight,
   MapPin,
+  Pencil,
   MessagesSquare,
   Pill,
   FileText,
@@ -190,6 +191,7 @@ function ClientDashboardInner() {
   // Assistant Client Access) maintains the record like staff; the rules stop
   // her short of deleting, and clinical charting stays with clinicians.
   const { grant: assistantGrant } = useAssistantGrant();
+  const canEditClient = role === 'admin' || role === 'supervisor' || (role === 'va' && !!assistantGrant?.editInfo);
   const coreStaff = realRole === 'admin' || realRole === 'supervisor';
   const realStaff = coreStaff || (realRole === 'va' && !!assistantGrant?.editInfo);
   // Hours: the owner and a granted assistant (who transcribes the letters);
@@ -587,6 +589,18 @@ function ClientDashboardInner() {
                 {!isNurse && (
                   <Link href={`/admin/records/${patientId}`} className={btn}>
                     <ClipboardList size={15} /> Manage Record
+                  </Link>
+                )}
+                {canEditClient && (
+                  <Link
+                    href={{ pathname: '/admin/clients', query: {
+                      edit: patientId, from: 'dashboard', ...(tab === 'overview' ? {} : { tab }),
+                    } }}
+                    replace
+                    prefetch={false}
+                    className={btn}
+                  >
+                    <Pencil size={15} /> Edit Client
                   </Link>
                 )}
               </div>
