@@ -13,6 +13,7 @@ import {
   addLegacyDob, applyEdits, canAddLegacyDob, currentEditValues, describeEdits, editFieldsFor, isEditableSource, validateEdits, validateLegacyDob,
 } from './referralEditShared';
 import { formatDateUS } from './dateFormat';
+import type { VisitAttribution } from './visitAttribution';
 import { ageLabel } from './websiteIntake';
 import {
   SCREENED_ORDER, buildFor, mergeScreenedRows, readScreened, refusalFor, screenedChanges, screenedValidation,
@@ -148,10 +149,14 @@ export interface ReferralInput {
   /** Phone referrals only: the form answers (for editing) and who took the call. */
   phoneIntake?: PhoneIntake;
   takenByName?: string;
+  /** Website referrals: how the submitter reached the site, already sanitized
+   *  (src/lib/visitAttribution.ts). Staff-only; never part of `details`, so it
+   *  is not shared with partner agencies or printed. */
+  attribution?: VisitAttribution | null;
 }
 
 /** A referral as returned to the admin UI (timestamps serialized to ISO). */
-export interface Referral extends Omit<ReferralInput, 'phoneIntake' | 'takenByName' | 'intakeAnswers'> {
+export interface Referral extends Omit<ReferralInput, 'phoneIntake' | 'takenByName' | 'intakeAnswers' | 'attribution'> {
   id: string;
   /** Pipeline stage — the board column this card sits in. */
   stage: ReferralStage;
@@ -177,6 +182,8 @@ export interface Referral extends Omit<ReferralInput, 'phoneIntake' | 'takenByNa
   phoneIntake: PhoneIntake | null;
   /** A website referral's answers as sent (from 10/2026), for screened edits. */
   intakeAnswers: unknown;
+  /** How the submitter reached the site (website referrals from 12/2026). */
+  attribution: VisitAttribution | null;
 }
 
 // Upper bounds on stored text, so a single referral can never bloat a Firestore
@@ -267,6 +274,7 @@ export async function createReferral(
     details: normalizeDetails(input.details),
     ...(input.phoneIntake ? { phoneIntake: input.phoneIntake, takenByName: clamp(input.takenByName ?? '', MAX.name) } : {}),
     ...(input.intakeAnswers ? { intakeAnswers: firestoreSafe(input.intakeAnswers) } : {}),
+    ...(input.attribution ? { attribution: firestoreSafe(input.attribution) } : {}),
     submittedAt: FieldValue.serverTimestamp(),
     createdAt: FieldValue.serverTimestamp(),
   };
@@ -326,6 +334,7 @@ function toReferral(id: string, data: FirebaseFirestore.DocumentData): Referral 
     convertedAt: toIso(data.convertedAt),
     phoneIntake: data.source === 'phone' && data.phoneIntake ? (data.phoneIntake as PhoneIntake) : null,
     intakeAnswers: data.source !== 'phone' && data.intakeAnswers ? data.intakeAnswers : null,
+    attribution: data.attribution ? (data.attribution as VisitAttribution) : null,
   };
 }
 

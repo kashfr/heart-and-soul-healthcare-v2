@@ -9,6 +9,8 @@ import { sendReferralConfirmation } from '@/lib/emails/referralConfirmation';
 import { formatDateUS } from '@/lib/dateFormat';
 import { buildHsReferral, hsRefusal, type HsAnswers } from '@/lib/websiteIntake';
 import { emailLogoBlock } from '@/lib/emails/logo';
+import { headers } from 'next/headers';
+import { describeSource, describeUserAgent, sanitizeAttribution, type VisitAttribution } from '@/lib/visitAttribution';
 
 const resend = new Resend(process.env.RESEND_API_KEY);
 
@@ -104,7 +106,7 @@ export async function processContactSubmission(data: any) {
   }
 }
 
-export async function processReferralSubmission(data: any) {
+export async function processReferralSubmission(data: any, visit?: unknown) {
   if (!process.env.RESEND_API_KEY) {
     throw new Error('Missing RESEND_API_KEY environment variable');
   }
@@ -131,6 +133,16 @@ export async function processReferralSubmission(data: any) {
     // a storage failure must never block the email/Sheets flow (the
     // email then just goes out without the link).
     let storedId: string | null = null;
+    // How the submitter reached the site (src/lib/visitAttribution.ts). Sent
+    // by the browser, so it is rebuilt field by field here; a bad or missing
+    // value just means the card shows no path.
+    let attribution: VisitAttribution | null = null;
+    try {
+      const ua = (await headers()).get('user-agent') ?? '';
+      attribution = sanitizeAttribution(visit, describeUserAgent(ua));
+    } catch (visitErr) {
+      console.error('Referral attribution skipped (non-fatal):', visitErr);
+    }
     try {
       // The card is built by the shared builder (src/lib/websiteIntake.ts),
       // and the answers are kept on the referral so staff edits of the
@@ -139,6 +151,7 @@ export async function processReferralSubmission(data: any) {
         source: 'hs-website',
         ...buildHsReferral(answers),
         intakeAnswers: answers,
+        attribution,
       });
       storedId = stored.id;
     } catch (storeErr) {
@@ -187,6 +200,7 @@ export async function processReferralSubmission(data: any) {
         <p><strong>Urgency:</strong> ${escapeHtml(details.urgency)}</p>
         <p><strong>Service Needs:</strong> ${escapeHtml(details.serviceNeeds || 'N/A')}</p>
         <p><strong>Additional Notes:</strong> ${escapeHtml(details.additionalNotes || 'N/A')}</p>
+        ${attribution ? `<h3>How They Found Us</h3><p>${escapeHtml(describeSource(attribution))}</p>` : ''}
         ${storedId ? referralPortalButtonHtml(storedId) : ''}
       `,
     });
