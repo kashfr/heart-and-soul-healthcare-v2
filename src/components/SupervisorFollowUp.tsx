@@ -134,8 +134,10 @@ export default function SupervisorFollowUp() {
                     {row.due && <time dateTime={row.due}>{dateLabel(row.due)}</time>}
                   </div>
                 </div>
-                {row.report && <span className={styles.caption}>Logged by {row.report.recordedByName} on {dateLabel(row.report.recordedOn)}</span>}
-                {alert && !isViewingAs && <VisitReportForm key={row.report?.revision || row.id} row={row} today={data.today} onSaved={() => setReload(n => n + 1)} />}
+                {(row.report || (alert && !isViewingAs)) && <div className={styles.reportActions}>
+                  {row.report && <span className={styles.caption}>Logged by {row.report.recordedByName} on {dateLabel(row.report.recordedOn)}</span>}
+                  {alert && !isViewingAs && <VisitReportForm key={row.report?.revision || row.id} row={row} today={data.today} onSaved={() => setReload(n => n + 1)} />}
+                </div>}
                 {alert && <details className={styles.reminder}>
                   <summary><Bell size={13} aria-hidden /> Reminder recipients ({alert.recipients.length})</summary>
                   <p>{alert.coverage === 'selected' ? 'Selected for oversight reminders' : alert.coverage === 'supervisors' ? 'RN supervisor coverage' : 'Assigned RN coverage'} · {alert.recipients.map(p => p.name).join(', ') || 'No eligible recipient on file'}</p>

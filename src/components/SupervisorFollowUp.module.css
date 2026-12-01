@@ -42,3 +42,6 @@
 .reportForm input, .reportForm button { padding: 6px 9px; font: inherit; border: 1px solid #cbdbe9; border-radius: 5px; background: white; }
 .reportForm p { flex-basis: 100%; margin: 0; font-size: 13px; }
 .reportForm button { cursor: pointer; margin-right: 5px; color: #154f83; }
+.reportActions { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin-top: 12px; }
+.reportActions > .caption, .reportActions > .more { margin-top: 0; }
+.reportActions > form { flex-basis: 100%; min-width: 0; }
