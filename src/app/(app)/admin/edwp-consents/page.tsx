@@ -117,7 +117,7 @@ export default function EdwpConsentsPage() {
 
   return (
     <div style={containerStyle}>
-      <div style={wrapStyle}>
+      <div className="portal-page-width">
         <header style={headerStyle}>
           <div>
             <p style={kickerStyle}>Admin</p>
@@ -364,8 +364,7 @@ function SendModal({ onClose, onSent }: { onClose: () => void; onSent: (invite: 
 }
 
 // Visual language shared with the other admin list pages (see admin/agencies).
-const containerStyle: React.CSSProperties = { minHeight: '70vh', background: '#f5f7fa', padding: '32px 20px' };
-const wrapStyle: React.CSSProperties = { maxWidth: 1100, margin: '0 auto' };
+const containerStyle: React.CSSProperties = { minHeight: '70vh', background: '#f5f7fa', paddingBlock: 32 };
 const headerStyle: React.CSSProperties = { marginBottom: 20, display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' };
 const kickerStyle: React.CSSProperties = { fontSize: 12, fontWeight: 700, letterSpacing: 1, textTransform: 'uppercase', color: '#27ae60', margin: 0 };
 const titleStyle: React.CSSProperties = { fontSize: 32, color: '#2c3e50', margin: '4px 0 0' };

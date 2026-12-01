@@ -202,7 +202,7 @@ export default function AdminDashboardPage() {
 
   return (
     <div style={containerStyle}>
-      <div style={wrapStyle}>
+      <div className="portal-page-width">
         <header style={headerStyle}>
           <div>
             <p style={kickerStyle}>{kicker}</p>
@@ -301,13 +301,9 @@ function NavCard({
 const containerStyle: React.CSSProperties = {
   minHeight: '70vh',
   background: '#f5f7fa',
-  padding: '32px 20px',
+  paddingBlock: 32,
 };
 
-const wrapStyle: React.CSSProperties = {
-  maxWidth: 1100,
-  margin: '0 auto',
-};
 
 const headerStyle: React.CSSProperties = {
   marginBottom: 24,

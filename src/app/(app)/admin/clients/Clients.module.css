@@ -4,10 +4,10 @@
   --rule: #d8e3ed;
   --blue: #155fba;
   min-height: 70vh;
-  padding: 18px clamp(12px, 2.5vw, 36px) 32px;
+  padding-block: 18px 32px;
   color: var(--ink);
 }
-.wrap { max-width: 1400px; min-width: 0; margin: auto; container-type: inline-size; }
+.wrap { container-type: inline-size; }
 .back, .results button { color: var(--blue); font: 600 13px/1.4 system-ui, sans-serif; }
 .back { display: inline-flex; gap: 6px; align-items: center; text-decoration: none; }
 .back:hover, .results button:hover { text-decoration: underline; }

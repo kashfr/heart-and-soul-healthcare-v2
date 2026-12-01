@@ -40,7 +40,7 @@ function HandoffsPageInner() {
 
   return (
     <div style={containerStyle}>
-      <div style={wrapStyle}>
+      <div className="portal-page-width">
         <header style={headerStyle}>
           <div>
             <p style={kickerStyle}>Cross Communication</p>
@@ -251,8 +251,7 @@ function StaffView({ highlightId }: { highlightId: string | null }) {
 }
 
 const NAVY = '#1a3a5c';
-const containerStyle: CSSProperties = { minHeight: '70vh', background: '#f5f7fa', padding: '32px 20px' };
-const wrapStyle: CSSProperties = { maxWidth: 1000, margin: '0 auto' };
+const containerStyle: CSSProperties = { minHeight: '70vh', background: '#f5f7fa', paddingBlock: 32 };
 const headerStyle: CSSProperties = { marginBottom: 20 };
 const kickerStyle: CSSProperties = { fontSize: 12, fontWeight: 700, letterSpacing: 1, textTransform: 'uppercase', color: '#27ae60', margin: 0 };
 const titleStyle: CSSProperties = { fontSize: 30, color: '#2c3e50', margin: '4px 0 0' };

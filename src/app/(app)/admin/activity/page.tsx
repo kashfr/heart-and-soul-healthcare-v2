@@ -26,7 +26,7 @@ function ActivityOverview() {
     try { activityDateBounds(from, through); } catch (err) { setError((err as Error).message); return; }
     setError(''); setRange({ from, through });
   }
-  return <main style={{ maxWidth: 1100, margin: '0 auto', padding: 24 }}>
+  return <main className="portal-page-width" style={{ paddingBlock: 24 }}>
     <h1 style={{ fontSize: 26, fontWeight: 700 }}>Client Activity</h1>
     <p style={{ margin: '10px 0 20px', color: '#64748b' }}>Review recorded changes across all clients, including changes by admins, supervisors, nurses, and assistants. Filter by staff member, client, change type, and date range to find a specific change.</p>
     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16 }}>

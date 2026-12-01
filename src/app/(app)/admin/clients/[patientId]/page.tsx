@@ -541,7 +541,7 @@ function ClientDashboardInner() {
   ].filter((s) => s === 'bad').length;
 
   return (
-    <div className={styles.page}>
+    <div className={`portal-page-width ${styles.page}`}>
       <div style={{ marginBottom: 14, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
         <Link href="/admin/clients" style={backLinkStyle}>
           <ArrowLeft size={14} /> Back to Clients

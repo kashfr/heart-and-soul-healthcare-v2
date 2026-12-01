@@ -5,7 +5,8 @@
 .heading span, .caption, .empty, .identity span, .deadline time, .reminder p { color: #4c6276; font-size: 13px; }
 .groups { display: flex; flex-wrap: wrap; gap: 6px; }
 .groups button { display: inline-flex; align-items: center; gap: 7px; padding: 8px 11px; border: 1px solid #d9e3ec; border-radius: 7px; background: #fff; color: #39536a; cursor: pointer; font: inherit; font-size: 14px; }
-.groups button[aria-pressed=true] { background: #e9f2fb; border-color: #86a9ce; color: #134e85; }
+.groups button[aria-expanded=true] { background: #e9f2fb; border-color: #86a9ce; color: #134e85; }
+.groups button[aria-expanded=true] .chevron { transform: rotate(180deg); }
 .groups strong { font-variant-numeric: tabular-nums; }
 .caption { margin: 12px 0 0; }
 .rows { list-style: none; margin: 12px 0 0; padding: 0; }
@@ -27,7 +28,7 @@
 @media (max-width: 480px) {
   .groups { gap: 4px; }
   .groups button { font-size: 13px; padding: 7px; }
-  .groups svg { display: none; }
+  .groups .categoryIcon { display: none; }
   .line { align-items: flex-start; }
 }
 .filter { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 5px 10px; }
