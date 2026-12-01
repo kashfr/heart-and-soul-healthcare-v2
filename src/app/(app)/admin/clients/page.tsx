@@ -3,11 +3,9 @@
 import { backdropDismiss } from '@/lib/backdropDismiss';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useViewAsGuard } from '@/components/ImpersonationProvider';
-import { btn, btnDanger, btnIcon, btnPrimary, btnSm } from '@/components/buttons';
-import { PHONE_QUERY, useMediaQuery } from '@/lib/useMediaQuery';
+import { btn, btnDanger, btnPrimary, btnSm } from '@/components/buttons';
 import styles from './Clients.module.css';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import {
   ArrowLeft,
   Plus,
@@ -19,7 +17,7 @@ import {
   AlertTriangle,
   Pill,
   Stethoscope,
-  ChevronRight,
+  ChevronDown,
 } from 'lucide-react';
 import { formatUSPhone } from '@/lib/phone';
 import { arrayUnion, arrayRemove, doc, updateDoc } from 'firebase/firestore';
@@ -104,7 +102,7 @@ function formatDOB(dob: string): string {
 
 /**
  * The single client roster for the whole care team — the one sidebar entry
- * for everything client-scoped. Staff see the full administrative table
+ * for everything client-scoped. Staff see the full roster
  * (record checks, add/edit modal, delete); a nurse sees only her assigned
  * clients with none of the admin actions. Every row opens the client's
  * dashboard, and the MAR/TAR pills jump straight to the monthly grids so a
@@ -112,9 +110,6 @@ function formatDOB(dob: string): string {
  * Treatments tabs used to provide.
  */
 function ClientsRosterInner() {
-  const router = useRouter();
-  // Phones get a card per client instead of the 7-column table.
-  const isPhone = useMediaQuery(PHONE_QUERY);
   const { uid, role, isViewingAs } = useEffectiveUser();
   const { blockWrite } = useViewAsGuard();
   const isNurse = role === 'nurse';
@@ -570,53 +565,39 @@ function ClientsRosterInner() {
     });
   }, [patients, query, programFilter, levelFilter, attentionOnly, findings]);
 
-  const openDashboard = (p: Patient) => {
-    if (p.id) router.push(`/admin/clients/${p.id}`);
+  const hasFilters = !!(query.trim() || programFilter || levelFilter || attentionOnly);
+  const clearFilters = () => {
+    setQuery('');
+    setProgramFilter('');
+    setLevelFilter('');
+    setAttentionOnly(false);
   };
 
-  // Pills use the /admin/mar + /admin/treatments grid routes for EVERY role
-  // (they sit outside the staff-only records layout guard, and staff can open
-  // them too): the shared grid keys its back link off the route, so arriving
-  // from these routes reads "Back to Clients" — returning whence you came —
-  // while the records-route twins keep pointing back at the order book for
-  // people who drilled in from "Manage record".
-  const marHrefFor = (p: Patient) => `/admin/mar/${p.id}`;
-  const tarHrefFor = (p: Patient) => `/admin/treatments/${p.id}`;
-
   return (
-    <div style={containerStyle} className={styles.page}>
-      <div style={wrapStyle}>
-        <div style={{ marginBottom: 16 }}>
-          <Link href="/admin" style={backLinkStyle}>
-            <ArrowLeft size={14} /> Back to Dashboard
-          </Link>
-        </div>
-
-        <header style={headerStyle}>
-          <div>
-            <h1 style={titleStyle} className={styles.title}>Clients</h1>
-            <p style={subtitleStyle}>
-              {isNurse
-                ? 'Your assigned clients. Click a client to open their dashboard, or jump straight to their MAR or TAR.'
-                : `${patients.length} client${patients.length === 1 ? '' : 's'} in the roster. Click a client to open their dashboard. Nurses pick from this list on the progress-note form (free-form names are still allowed for new clients).`}
-            </p>
+    <div className={styles.page}>
+      <div className={styles.wrap}>
+        <Link href="/admin" className={styles.back}><ArrowLeft size={14} /> Back to Dashboard</Link>
+        <header className={styles.header}>
+          <div className={styles.heading}>
+            <h1>{isNurse ? 'Assigned clients' : 'Client roster'}</h1>
+            {!loading && <span aria-label={`${patients.length} clients`}>{patients.length}</span>}
           </div>
           {canManageRoster && (
-            <button onClick={handleOpenAdd} className={`${btnPrimary} ${styles.addBtn}`}>
+            <button onClick={handleOpenAdd} className={`${btnPrimary} ${styles.add}`}>
               <Plus size={16} /> Add Patient
             </button>
           )}
         </header>
 
-        <div style={toolbarStyle}>
-          <div style={searchWrapStyle} className={styles.search}>
+        <div className={styles.toolbar}>
+          <div className={styles.search}>
             <Search size={16} color="#7f8c8d" />
             <input
               type="text"
               placeholder={isNurse ? 'Search your clients' : 'Search by name, diagnosis, DOB, or record #'}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              style={searchInputStyle}
+              aria-label="Search clients"
             />
           </div>
           {isStaff && (
@@ -652,7 +633,7 @@ function ClientsRosterInner() {
         {isStaff && checkSummary.error + checkSummary.warn > 0 && (
           <div style={checkNoteStyle}>
             <span>
-              <strong>Record checks:</strong>{' '}
+              <strong>Record checks</strong> ·{' '}
               {checkSummary.error > 0 && (
                 <span style={{ color: '#8a1c1c', fontWeight: 700 }}>
                   {checkSummary.error} need{checkSummary.error === 1 ? 's' : ''} correcting
@@ -668,13 +649,18 @@ function ClientsRosterInner() {
             <button
               type="button"
               onClick={() => setAttentionOnly((v) => !v)}
+              aria-pressed={attentionOnly}
               style={attentionBtnStyle(attentionOnly)}
             >
-              {attentionOnly ? 'Show All' : 'Show Only These'}
+              {attentionOnly ? 'Show All' : 'Show flagged'}
             </button>
           </div>
         )}
 
+        {hasFilters && <div className={styles.results}>
+          <span role="status">{filtered.length} of {patients.length} clients</span>
+          <button type="button" onClick={clearFilters}>Clear filters</button>
+        </div>}
         {loading ? (
           <div style={emptyStyle}>Loading…</div>
         ) : filtered.length === 0 ? (
@@ -682,146 +668,23 @@ function ClientsRosterInner() {
             {patients.length === 0
               ? isNurse
                 ? 'You have no assigned clients yet. Ask your supervisor to add you to a care team.'
-                : 'No clients yet. Click "Add Patient" to create your first record.'
+                : canManageRoster ? 'No clients yet. Click "Add Patient" to create your first record.' : 'No clients in your roster yet.'
               : 'No clients match that search.'}
           </div>
-        ) : isPhone ? (
-          <div className={styles.cards}>
-            {filtered.map((p) => (
-              <ClientCard
-                key={p.id}
-                patient={p}
-                findings={isStaff ? (findings.get(p.id || '') ?? []).filter((f) => f.severity !== 'info') : []}
-                marHref={marHrefFor(p)}
-                tarHref={tarHrefFor(p)}
-                onOpen={() => openDashboard(p)}
-                onEdit={canManageRoster ? () => handleEdit(p) : undefined}
-                onRemove={canRemoveClient ? () => handleRemove(p) : undefined}
-              />
-            ))}
-          </div>
         ) : (
-          <div style={tableWrapStyle}>
-            <table style={tableStyle}>
-              <thead>
-                <tr>
-                  <th style={thStyle}>Name</th>
-                  <th style={thStyle}>DOB</th>
-                  <th style={thStyle}>Age</th>
-                  <th style={thStyle}>Diagnosis</th>
-                  <th style={thStyle}>Location</th>
-                  <th style={thStyle}>Charts</th>
-                  {canManageRoster && <th style={{ ...thStyle, textAlign: 'right' }}>Actions</th>}
-                </tr>
-              </thead>
-              <tbody>
-                {filtered.map((p, i) => (
-                  <tr
-                    key={p.id}
-                    onClick={() => openDashboard(p)}
-                    style={{ ...(i % 2 === 1 ? altRowStyle : null), cursor: 'pointer' }}
-                    title={`Open ${p.name}'s dashboard`}
-                  >
-                    <td style={tdStyle}>
-                      <div style={{ fontWeight: 600, color: '#2c3e50', display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                        {/* Real link for middle-click / keyboard; the row's
-                            onClick covers the rest of the cell area. */}
-                        <Link
-                          href={`/admin/clients/${p.id}`}
-                          onClick={(e) => e.stopPropagation()}
-                          style={nameLinkStyle}
-                        >
-                          {p.name}
-                        </Link>
-                        {getProgram(p.program) && (
-                          <span
-                            style={programBadgeStyle(p.program)}
-                            title={getProgram(p.program)!.full}
-                          >
-                            {getProgram(p.program)!.label}
-                          </span>
-                        )}
-                        {getServiceLevel(p.serviceLevel)?.badge && (
-                          <span
-                            style={serviceLevelBadgeStyle(p.serviceLevel)}
-                            title={getServiceLevel(p.serviceLevel)!.full}
-                          >
-                            {getServiceLevel(p.serviceLevel)!.badge}
-                          </span>
-                        )}
-                        {p.requiresMar && <span style={marBadgeStyle} title="Requires a Medication Administration Record">MAR</span>}
-                        {p.hasFeedingTube && <span style={tubeBadgeStyle} title="Has a feeding tube (G-tube / GJ / J / NG)">FEEDING TUBE</span>}
-                        {p.hasSeizureDisorder && <span style={seizureBadgeStyle} title="Has a seizure disorder: seizure log and per-shift seizure attestation apply">SEIZURE</span>}
-                      </div>
-                      {isStaff &&
-                        (findings.get(p.id || '') ?? []).filter((f) => f.severity !== 'info').map((f) => (
-                          <div key={f.rule} style={findingStyle(f.severity)}>
-                            <AlertTriangle size={11} style={{ flexShrink: 0, marginTop: 2 }} />
-                            <span>{f.message}</span>
-                          </div>
-                        ))}
-                    </td>
-                    <td style={tdStyle}>{formatDOB(p.dob)}</td>
-                    <td style={tdStyle}>
-                      <span style={ageBadgeStyle}>{calculateAge(p.dob)}</span>
-                    </td>
-                    <td style={tdStyle}>{p.diagnosis || <span style={{ color: '#aaa' }}>—</span>}</td>
-                    <td style={tdStyle}>
-                      {p.city && p.state ? `${p.city}, ${p.state}` : <span style={{ color: '#aaa' }}>—</span>}
-                    </td>
-                    <td style={{ ...tdStyle, whiteSpace: 'nowrap' }}>
-                      <Link
-                        href={marHrefFor(p)}
-                        onClick={(e) => e.stopPropagation()}
-                        className={`${btn} ${btnSm}`}
-                        style={{ marginRight: 6 }}
-                        title={`Open ${p.name}'s monthly MAR${p.requiresMar ? '' : ' (no MAR on file)'}`}
-                      >
-                        <Pill size={12} /> MAR
-                      </Link>
-                      <Link
-                        href={tarHrefFor(p)}
-                        onClick={(e) => e.stopPropagation()}
-                        className={`${btn} ${btnSm}`}
-                        style={{ marginRight: 6 }}
-                        title={`Open ${p.name}'s monthly TAR`}
-                      >
-                        <Stethoscope size={12} /> TAR
-                      </Link>
-                    </td>
-                    {canManageRoster && (
-                      <td style={{ ...tdStyle, textAlign: 'right', whiteSpace: 'nowrap' }}>
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleEdit(p);
-                          }}
-                          className={`${btn} ${btnIcon} ${btnSm}`}
-                          aria-label={`Edit ${p.name}`}
-                          title="Edit"
-                        >
-                          <Pencil size={14} />
-                        </button>
-                        {canRemoveClient && (
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleRemove(p);
-                            }}
-                            className={`${btnDanger} ${btnIcon} ${btnSm}`}
-                            style={{ marginLeft: 6 }}
-                            aria-label={`Remove ${p.name}`}
-                            title="Remove"
-                          >
-                            <Trash2 size={14} />
-                          </button>
-                        )}
-                      </td>
-                    )}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <div className={styles.directory}>
+            <div className={styles.columnHeads} aria-hidden="true">
+              <span>Client</span><span>Program</span><span>Clinical summary</span><span>Quick access</span>
+            </div>
+            <ul className={styles.list} aria-label="Client roster">
+              {filtered.map(p => (
+                <ClientCard key={p.id} patient={p}
+                  findings={isStaff ? (findings.get(p.id || '') ?? []).filter(f => f.severity !== 'info') : []}
+                  onEdit={canManageRoster ? () => handleEdit(p) : undefined}
+                  onRemove={canRemoveClient ? () => handleRemove(p) : undefined}
+                />
+              ))}
+            </ul>
           </div>
         )}
       </div>
@@ -1333,115 +1196,77 @@ function Field({ label, children, id, error }: { label: string; children: React.
   );
 }
 
-/** One client on a phone: tap the header to open the dashboard, with the
- *  program / level / chart chips under the name, DOB and age, the diagnosis
- *  (clamped to two lines) and the city, then full-size MAR / TAR buttons and,
- *  for staff, Edit and Remove. Record-check findings show under the name as
- *  in the table. */
-function ClientCard({
-  patient: p,
-  findings,
-  marHref,
-  tarHref,
-  onOpen,
-  onEdit,
-  onRemove,
-}: {
+function ClientCard({ patient: p, findings, onEdit, onRemove }: {
   patient: Patient;
   findings: Finding[];
-  marHref: string;
-  tarHref: string;
-  onOpen: () => void;
   onEdit?: () => void;
   onRemove?: () => void;
 }) {
+  const [expanded, setExpanded] = useState(false);
   const program = getProgram(p.program);
   const level = getServiceLevel(p.serviceLevel);
+  const location = [p.city, p.state].filter(Boolean).join(', ');
+  const flags = [p.requiresMar && 'MAR required', p.hasFeedingTube && 'Feeding tube', p.hasSeizureDisorder && 'Seizure disorder'].filter(Boolean).join(' · ');
+  const dob = formatDOB(p.dob);
+  const age = calculateAge(p.dob);
+  const nameParts = p.name.trim().split(/\s+/);
+  const initials = (nameParts[0][0] || '') + (nameParts.length > 1 ? nameParts[nameParts.length - 1][0] : '');
+  const identity = [dob && `DOB ${dob}`, p.mrn && `#${p.mrn}`].filter(Boolean).join(' · ');
+  const detailsId = `roster-details-${p.id}`;
   return (
-    <article className={styles.card}>
-      <button type="button" className={styles.cardHeader} onClick={onOpen} aria-label={`Open ${p.name}`}>
-        <span>
-          <span className={styles.cardName}>{p.name}</span>
-          {(program || level?.badge || p.requiresMar || p.hasFeedingTube || p.hasSeizureDisorder) && (
-            <span className={styles.chips}>
-              {program && <span style={programBadgeStyle(p.program)} title={program.full}>{program.label}</span>}
-              {level?.badge && <span style={serviceLevelBadgeStyle(p.serviceLevel)} title={level.full}>{level.badge}</span>}
-              {p.requiresMar && <span style={marBadgeStyle} title="Requires a Medication Administration Record">MAR</span>}
-              {p.hasFeedingTube && <span style={tubeBadgeStyle} title="Has a feeding tube (G-tube / GJ / J / NG)">FEEDING TUBE</span>}
-              {p.hasSeizureDisorder && <span style={seizureBadgeStyle} title="Has a seizure disorder: seizure log and per-shift seizure attestation apply">SEIZURE</span>}
-            </span>
-          )}
-        </span>
-        <ChevronRight size={20} className={styles.chevron} aria-hidden />
-      </button>
-      <div className={styles.cardBody}>
-        {findings.map((f) => (
-          <div key={f.rule} style={{ ...findingStyle(f.severity), marginTop: 0 }}>
-            <AlertTriangle size={11} style={{ flexShrink: 0, marginTop: 2 }} />
-            <span>{f.message}</span>
-          </div>
-        ))}
-        {p.dob && (
-          <div className={styles.cardLine}>
-            <span className={styles.muted}>DOB {formatDOB(p.dob)}</span>
-            <span style={ageBadgeStyle}>{calculateAge(p.dob)}</span>
-          </div>
-        )}
-        {p.diagnosis && <div className={styles.diagnosis}>{p.diagnosis}</div>}
-        {p.city && p.state && <div className={styles.muted}>{p.city}, {p.state}</div>}
-      </div>
-      <div className={styles.cardActions}>
-        <Link href={marHref} className={btn} title={`Open ${p.name}'s monthly MAR${p.requiresMar ? '' : ' (no MAR on file)'}`}>
-          <Pill size={14} /> MAR
+    <li className={styles.entry}>
+      <div className={styles.row}>
+        <Link href={`/admin/clients/${p.id}`} className={styles.identity} title={`Open ${p.name}'s dashboard`}>
+          <span className={styles.avatar} aria-hidden="true">{initials}</span>
+          <span className={styles.lines}>
+            <strong>{p.name}</strong>
+            <small>{identity || 'Client dashboard'}</small>
+          </span>
         </Link>
-        <Link href={tarHref} className={btn} title={`Open ${p.name}'s monthly TAR`}>
-          <Stethoscope size={14} /> TAR
-        </Link>
-        {onEdit && (
-          <button type="button" onClick={onEdit} className={btn} aria-label={`Edit ${p.name}`}>
-            <Pencil size={14} /> Edit
+        <div className={styles.program}>
+          <span className={styles.programName}>{program?.label || '—'}</span>
+          <small>{level?.label || location || '—'}</small>
+        </div>
+        <div className={styles.clinical}>
+          <span>{p.diagnosis || 'No diagnosis on file'}</span>
+          <small>{flags || location || '—'}</small>
+        </div>
+        <div className={styles.actions}>
+          <Link href={`/admin/mar/${p.id}`} title={`Open ${p.name}'s MAR`}><Pill size={14} /> MAR</Link>
+          <Link href={`/admin/treatments/${p.id}`} title={`Open ${p.name}'s TAR`}><Stethoscope size={14} /> TAR</Link>
+          {onEdit && <button type="button" onClick={onEdit} aria-label={`Edit ${p.name}`} title="Edit client"><Pencil size={14} /></button>}
+          <button type="button" aria-expanded={expanded} aria-controls={detailsId}
+            aria-label={`${expanded ? 'Hide' : 'Show'} details for ${p.name}${findings.length ? `, ${findings.length} record checks` : ''}`}
+            className={findings.length ? styles.checkButton : undefined}
+            onClick={() => setExpanded(!expanded)}>
+            {findings.length > 0 && <><AlertTriangle size={13} />{findings.length} {findings.length === 1 ? 'check' : 'checks'}</>}
+            {findings.length === 0 && 'Details'}<ChevronDown size={14} />
           </button>
-        )}
-        {onRemove && (
-          <button type="button" onClick={onRemove} className={btnDanger} aria-label={`Remove ${p.name}`}>
-            <Trash2 size={14} /> Remove
-          </button>
-        )}
+        </div>
       </div>
-    </article>
+      <div className={styles.detail} id={detailsId} hidden={!expanded}>
+        {expanded && <>
+          <strong>{p.name}</strong>
+          <dl>
+            <div><dt>Client record</dt><dd>{[identity, age].filter(Boolean).join(' · ') || '—'}</dd></div>
+            <div><dt>Program &amp; service</dt><dd>{[program?.label, level?.label].filter(Boolean).join(' · ') || '—'}</dd></div>
+            <div><dt>Location</dt><dd>{location || '—'}</dd></div>
+            <div><dt>Diagnosis</dt><dd>{p.diagnosis || 'No diagnosis on file'}</dd></div>
+            {flags && <div><dt>Care flags</dt><dd>{flags}</dd></div>}
+          </dl>
+          {findings.map(f => <div style={findingStyle(f.severity)} key={f.rule}><AlertTriangle size={13} />{f.message}</div>)}
+          {onRemove && <button type="button" onClick={onRemove} className={`${btnDanger} ${btnSm}`} aria-label={`Remove ${p.name}`}>
+            <Trash2 size={14} /> Remove client
+          </button>}
+        </>}
+      </div>
+    </li>
   );
 }
 
 const saveErrorStyle: React.CSSProperties = { marginTop: 16, padding: '10px 12px', borderRadius: 8, background: '#fdecea', border: '1px solid #f3b6b0', color: '#b3261e', fontSize: 13, fontWeight: 600 };
 
-const containerStyle: React.CSSProperties = { minHeight: '70vh', background: '#f5f7fa', padding: '32px 20px' };
-const wrapStyle: React.CSSProperties = { maxWidth: 1180, margin: '0 auto' };
-const backLinkStyle: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 6, color: '#27ae60', textDecoration: 'none', fontSize: 13, fontWeight: 600 };
-const headerStyle: React.CSSProperties = { display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16, marginBottom: 20, flexWrap: 'wrap' };
-const titleStyle: React.CSSProperties = { fontSize: 26, color: '#2c3e50', margin: 0 };
-const subtitleStyle: React.CSSProperties = { fontSize: 13, color: '#7f8c8d', margin: '6px 0 0', maxWidth: 700 };
-const toolbarStyle: React.CSSProperties = { display: 'flex', gap: 10, marginBottom: 14, flexWrap: 'wrap' };
-const searchWrapStyle: React.CSSProperties = { flex: 1, background: 'white', border: '1px solid #e5e7eb', borderRadius: 8, padding: '8px 12px', display: 'flex', gap: 8, alignItems: 'center', minWidth: 220 };
-const searchInputStyle: React.CSSProperties = { flex: 1, border: 'none', outline: 'none', fontSize: 14, background: 'transparent', fontFamily: 'inherit' };
 const emptyStyle: React.CSSProperties = { textAlign: 'center', padding: '48px 20px', background: 'white', borderRadius: 10, color: '#7f8c8d', fontSize: 14, border: '1px solid #e5e7eb' };
-const tableWrapStyle: React.CSSProperties = { background: 'white', borderRadius: 10, border: '1px solid #e5e7eb', overflowX: 'auto' };
-const tableStyle: React.CSSProperties = { width: '100%', borderCollapse: 'collapse', fontSize: 14 };
-const thStyle: React.CSSProperties = { textAlign: 'left', padding: '12px 14px', borderBottom: '1px solid #e5e7eb', color: '#5c6b7a', fontWeight: 700, fontSize: 12, textTransform: 'uppercase', letterSpacing: 0.5 };
-const tdStyle: React.CSSProperties = { padding: '12px 14px', borderBottom: '1px solid #f1f3f5', color: '#2c3e50' };
-const altRowStyle: React.CSSProperties = { background: '#fafbfc' };
-// The client's name is the row's real link (middle-click, keyboard, SEO of
-// muscle memory); underline on none so it reads as a table cell, not a link
-// farm. Row hover affordance comes from the row cursor + title.
-const nameLinkStyle: React.CSSProperties = { color: '#2c3e50', textDecoration: 'none', fontWeight: 600 };
-// Quick-open pills to the monthly grids — the two-click charting path that
-// used to be the Medications/Treatments sidebar tabs.
-// whiteSpace: nowrap is load-bearing — without it "23 yrs" wraps into a
-// squished two-line circle when the Age column gets tight.
-const ageBadgeStyle: React.CSSProperties = {
-  display: 'inline-block', background: '#e7f6ec', color: '#1e7a3d',
-  fontSize: 11.5, fontWeight: 700, padding: '3px 10px', borderRadius: 999,
-  whiteSpace: 'nowrap', lineHeight: 1.4,
-};
 const modalBackdropStyle: React.CSSProperties = { position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: 16 };
 const modalStyle: React.CSSProperties = { background: 'white', borderRadius: 10, width: '100%', maxWidth: 640, maxHeight: '90vh', overflowY: 'auto', boxShadow: '0 12px 40px rgba(0,0,0,0.25)' };
 const modalHeaderStyle: React.CSSProperties = { display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '16px 20px', borderBottom: '1px solid #f1f3f5' };
@@ -1455,9 +1280,6 @@ const textareaStyle: React.CSSProperties = { ...inputStyle, minHeight: 60, resiz
 const clinicalBusyStyle: React.CSSProperties = { background: '#f5f7fa', color: '#9aa4ae', cursor: 'wait' };
 const clinicalLoadingNoteStyle: React.CSSProperties = { fontSize: 12.5, color: '#7f8c8d', fontStyle: 'italic', marginBottom: 12 };
 const requiresMarRowStyle: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12, cursor: 'pointer' };
-const marBadgeStyle: React.CSSProperties = { display: 'inline-block', background: '#eef4fb', color: '#1a3a5c', fontSize: 10, fontWeight: 700, padding: '2px 6px', borderRadius: 999, letterSpacing: 0.4, border: '1px solid #c8def5' };
-const seizureBadgeStyle: React.CSSProperties = { display: 'inline-block', background: '#ede9fe', color: '#4c1d95', fontSize: 10, fontWeight: 700, padding: '2px 6px', borderRadius: 999, letterSpacing: 0.4, border: '1px solid #ddd6fe', whiteSpace: 'nowrap' };
-const tubeBadgeStyle: React.CSSProperties = { display: 'inline-block', background: '#fdf3e7', color: '#7a4a12', fontSize: 10, fontWeight: 700, padding: '2px 6px', borderRadius: 999, letterSpacing: 0.4, border: '1px solid #f0d9b8', whiteSpace: 'nowrap' };
 // Same as inputStyle but with the custom chevron-down used everywhere else on
 // the site. Suppresses the macOS native double-arrow ⇅ for visual consistency.
 const selectStyle: React.CSSProperties = {
@@ -1478,9 +1300,7 @@ const selectStyle: React.CSSProperties = {
 };
 const filterSelectStyle: React.CSSProperties = {
   ...selectStyle,
-  width: 'auto',
-  minWidth: 170,
-  flexShrink: 0,
+  width: '100%',
 };
 const checkNoteStyle: React.CSSProperties = {
   background: '#fff8e6',
@@ -1520,38 +1340,6 @@ function findingStyle(sev: string): React.CSSProperties {
     lineHeight: 1.35,
     fontWeight: 500,
     color: sev === 'error' ? '#8a1c1c' : '#7a5a12',
-  };
-}
-/** Service-level chip, colored from the catalog like the program chip. */
-function serviceLevelBadgeStyle(id: string | undefined): React.CSSProperties {
-  const s = getServiceLevel(id);
-  return {
-    display: 'inline-block',
-    background: s?.bg ?? '#eee',
-    color: s?.fg ?? '#444',
-    border: `1px solid ${s?.border ?? '#ddd'}`,
-    fontSize: 10,
-    fontWeight: 700,
-    padding: '2px 6px',
-    borderRadius: 999,
-    letterSpacing: 0.4,
-    whiteSpace: 'nowrap',
-  };
-}
-/** Program chip, colored from the catalog so a new program needs no CSS here. */
-function programBadgeStyle(id: string | undefined): React.CSSProperties {
-  const p = getProgram(id);
-  return {
-    display: 'inline-block',
-    background: p?.bg ?? '#eee',
-    color: p?.fg ?? '#444',
-    border: `1px solid ${p?.border ?? '#ddd'}`,
-    fontSize: 10,
-    fontWeight: 700,
-    padding: '2px 6px',
-    borderRadius: 999,
-    letterSpacing: 0.4,
-    whiteSpace: 'nowrap',
   };
 }
 const fieldHintStyle: React.CSSProperties = {

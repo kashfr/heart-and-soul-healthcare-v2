@@ -193,3 +193,20 @@ describe('ClientsRosterPage edit modal — clinical sub-record loading', () => {
     expect(screen.getByLabelText('Allergies / adverse reactions')).toBeDisabled();
   });
 });
+
+it('keeps chart shortcuts on the compact row and reveals the full record on demand', async () => {
+  const longDiagnosis = 'Example diagnosis with an extended history. '.repeat(15).trim();
+  mockPatients.getPatients.mockResolvedValue([{ ...zzTestClient, diagnosis: longDiagnosis, hasFeedingTube: true }]);
+  render(<ClientsRosterPage />);
+  const details = await screen.findByRole('button', { name: /Show details for ZZ Test Client/ });
+  expect(details).toHaveAttribute('aria-expanded', 'false');
+  expect(screen.getByRole('link', { name: 'MAR', exact: true })).toHaveAttribute('href', '/admin/mar/zz-test-client');
+  expect(screen.getByRole('link', { name: 'TAR', exact: true })).toHaveAttribute('href', '/admin/treatments/zz-test-client');
+  fireEvent.click(details);
+  const panel = document.getElementById(details.getAttribute('aria-controls')!)!;
+  expect(panel).toBeVisible();
+  expect(panel).toHaveTextContent(longDiagnosis);
+  expect(panel).toHaveTextContent('Feeding tube');
+  fireEvent.click(details);
+  expect(panel).not.toBeVisible();
+});
