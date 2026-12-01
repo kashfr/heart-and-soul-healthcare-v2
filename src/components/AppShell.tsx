@@ -769,6 +769,15 @@ export function AppShell({ children }: { children: ReactNode }) {
           flex: 1;
           padding: 0;
         }
+        /* Portal lists and dashboards share the client roster's content edges. */
+        .app-shell-content .portal-page-width {
+          --portal-gutter: clamp(12px, 2.5vw, 36px);
+          box-sizing: border-box;
+          width: calc(100% - 2 * var(--portal-gutter));
+          max-width: 1400px;
+          min-width: 0;
+          margin-inline: auto;
+        }
         .app-shell-icon-btn {
           background: transparent;
           border: none;
@@ -847,6 +856,10 @@ export function AppShell({ children }: { children: ReactNode }) {
           }
         }
 
+        @media (max-width: 480px) {
+          .app-shell-topbar { padding-inline: 12px; gap: 8px; }
+          .app-shell-topbar .user-menu-name { display: none; }
+        }
         /* Mobile: sidebar becomes an overlay drawer sliding in from the left */
         @media (max-width: 899px) {
           .app-shell-sidebar {

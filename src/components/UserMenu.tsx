@@ -41,12 +41,13 @@ export default function UserMenu() {
     <div ref={ref} style={{ position: 'relative', display: 'inline-flex' }}>
       <button
         onClick={() => setOpen((o) => !o)}
+        aria-label={`Account menu for ${displayName}`}
         aria-haspopup="menu"
         aria-expanded={open}
         style={triggerStyle}
       >
         <span style={avatarStyle}>{initials}</span>
-        <span style={{ fontWeight: 600 }}>{displayName}</span>
+        <span className="user-menu-name" style={{ fontWeight: 600 }}>{displayName}</span>
         <ChevronDown size={14} style={{ transform: open ? 'rotate(180deg)' : 'none', transition: 'transform 0.15s' }} />
       </button>
 

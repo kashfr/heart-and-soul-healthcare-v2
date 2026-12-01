@@ -2,8 +2,8 @@
 
 import { backdropDismiss } from '@/lib/backdropDismiss';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { btn, btnDanger, btnIcon, btnPrimary, btnSm } from '@/components/buttons';
-import { Search, X, RefreshCw, Plus, Pencil, Trash2, Mail, Phone, ChevronRight } from 'lucide-react';
+import { btn, btnDanger, btnPrimary, btnSm } from '@/components/buttons';
+import { Search, X, RefreshCw, Plus, Pencil, Trash2, Mail, Phone, ChevronDown } from 'lucide-react';
 import styles from './Agencies.module.css';
 import { authedFetch } from '@/lib/authedFetch';
 import { formatUSPhone, isValidUSPhone } from '@/lib/phone';
@@ -100,42 +100,24 @@ export default function AgenciesPage() {
   };
 
   return (
-    <div style={containerStyle} className={styles.page}>
-      <div style={wrapStyle}>
-        <header style={headerStyle} className={styles.header}>
-          <div>
-            <p style={kickerStyle}>Admin</p>
-            <h1 style={titleStyle} className={styles.title}>Agencies</h1>
-            <p style={subtitleStyle}>
-              Partner agencies you share referrals with. Saved here so the share box can autocomplete
-              instead of retyping.
-            </p>
-          </div>
-          <div style={{ display: 'flex', gap: 8 }} className={styles.actions}>
-            <button onClick={load} className={btn} title="Refresh">
-              <RefreshCw size={15} /> Refresh
-            </button>
-            <button onClick={() => setEditing('new')} className={btnPrimary}>
-              <Plus size={15} /> Add Agency
-            </button>
-          </div>
+    <div className={styles.page}>
+      <div className={`portal-page-width ${styles.directory}`}>
+        <header className={styles.header}>
+          <h1>Agencies</h1>
+          <button onClick={() => setEditing('new')} className={btnPrimary}>
+            <Plus size={16} /> Add Agency
+          </button>
         </header>
-
-        <div style={{ marginBottom: 14 }}>
-          <div style={searchWrapStyle} className={styles.search}>
-            <Search size={15} style={{ color: '#94a3b8', flexShrink: 0 }} />
-            <input
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              placeholder="Search agency, email, contact…"
-              style={searchInputStyle}
-            />
-            {q && (
-              <button onClick={() => setQ('')} style={searchClearStyle} aria-label="Clear search">
-                <X size={14} />
-              </button>
-            )}
+        <div className={styles.toolbar}>
+          <div className={styles.search}>
+            <Search size={16} aria-hidden />
+            <input value={q} onChange={(e) => setQ(e.target.value)}
+              aria-label="Search agencies" placeholder="Search by agency, contact, email, phone or county" />
+            {q && <button onClick={() => setQ('')} aria-label="Clear search"><X size={16} /></button>}
           </div>
+          <button onClick={load} className={btn} aria-label="Refresh agencies" title="Refresh agencies">
+            <RefreshCw size={16} />
+          </button>
         </div>
 
         {loading ? (
@@ -152,52 +134,11 @@ export default function AgenciesPage() {
             {q ? 'No agencies match your search.' : 'No partner agencies yet. Add one, or share a referral and it will be saved here automatically.'}
           </div>
         ) : (
-          <>
-          <div className={styles.cards}>
-            {filtered.map((a) => (
-              <AgencyCard key={a.id} agency={a} onOpen={() => setEditing(a)} onRemove={() => remove(a)} />
+          <ul className={styles.list} aria-label="Partner agencies">
+            {filtered.map((agency) => (
+              <AgencyRow key={agency.id} agency={agency} onEdit={() => setEditing(agency)} onRemove={() => remove(agency)} />
             ))}
-          </div>
-          <div style={tableWrapStyle} className={styles.table}>
-            <table style={tableStyle}>
-              <thead>
-                <tr>
-                  <th style={thStyle}>Agency</th>
-                  <th style={thStyle}>Email</th>
-                  <th style={thStyle}>Phone</th>
-                  <th style={thStyle}>Contact</th>
-                  <th style={{ ...thStyle, textAlign: 'right' }}>Shares</th>
-                  <th style={thStyle}>Last Shared</th>
-                  <th style={{ ...thStyle, width: 90 }} />
-                </tr>
-              </thead>
-              <tbody>
-                {filtered.map((a) => (
-                  <tr key={a.id} style={{ verticalAlign: 'top' }}>
-                    <td style={{ ...tdStyle, fontWeight: 600, color: '#2c3e50' }}>
-                      {a.name}
-                      <ServesLine agency={a} />
-                      {a.notes && <div style={notesStyle}>{a.notes}</div>}
-                    </td>
-                    <td style={tdStyle}>
-                      <a href={`mailto:${a.email}`} style={linkStyle}><Mail size={13} /> {a.email}</a>
-                    </td>
-                    <td style={{ ...tdStyle, whiteSpace: 'nowrap' }}>
-                      {a.phone ? <a href={`tel:${a.phone}`} style={linkStyle}><Phone size={13} /> {formatUSPhone(a.phone)}</a> : <span style={{ color: '#9ca3af' }}>—</span>}
-                    </td>
-                    <td style={tdStyle}>{a.contactName || <span style={{ color: '#9ca3af' }}>—</span>}</td>
-                    <td style={{ ...tdStyle, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{a.shareCount}</td>
-                    <td style={{ ...tdStyle, whiteSpace: 'nowrap' }}>{formatDate(a.lastSharedAt)}</td>
-                    <td style={{ ...tdStyle, whiteSpace: 'nowrap' }}>
-                      <button onClick={() => setEditing(a)} className={`${btn} ${btnIcon} ${btnSm}`} title="Edit" aria-label={`Edit ${a.name}`}><Pencil size={15} /></button>
-                      <button onClick={() => remove(a)} className={`${btnDanger} ${btnIcon} ${btnSm}`} style={{ marginLeft: 6 }} title="Remove" aria-label={`Remove ${a.name}`}><Trash2 size={15} /></button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          </>
+          </ul>
         )}
       </div>
 
@@ -212,32 +153,53 @@ export default function AgenciesPage() {
   );
 }
 
-/** One agency on a phone: tap the header to open its details (the edit
- *  form), tap the email or phone to write or call, and full-size Edit and
- *  Remove buttons instead of the table's tiny icons. */
-function AgencyCard({ agency: a, onOpen, onRemove }: { agency: PartnerAgency; onOpen: () => void; onRemove: () => void }) {
+function AgencyRow({ agency, onEdit, onRemove }: { agency: PartnerAgency; onEdit: () => void; onRemove: () => void }) {
+  const [expanded, setExpanded] = useState(false);
+  const counties = agency.counties ?? [];
+  const services = (agency.services ?? []).map(key => SERVICE_SHORT[key]);
+  const coverage = [...services, counties.length ? countyCountLabel(counties.length) : 'No counties on file'].join(' · ');
+  const detailsId = `agency-details-${agency.id}`;
   return (
-    <article className={styles.card}>
-      <button type="button" className={styles.cardHeader} onClick={onOpen} aria-label={`Open ${a.name}`}>
-        <span className={styles.cardName}>{a.name}</span>
-        <ChevronRight size={20} className={styles.chevron} aria-hidden />
-      </button>
-      <div className={styles.cardBody}>
-        <ServesLine agency={a} />
-        <a href={`mailto:${a.email}`} className={styles.contactLink}><Mail size={16} /> {a.email}</a>
-        {a.phone && <a href={`tel:${a.phone}`} className={styles.contactLink}><Phone size={16} /> {formatUSPhone(a.phone)}</a>}
-        <div className={styles.meta}>
-          <span className={styles.metaLabel}>Contact</span><span>{a.contactName || '—'}</span>
-          <span className={styles.metaLabel}>Shares</span><span>{a.shareCount}</span>
-          <span className={styles.metaLabel}>Last shared</span><span>{formatDate(a.lastSharedAt)}</span>
+    <li>
+      <div className={styles.row}>
+        <button className={styles.identity} onClick={onEdit} aria-label={`Edit ${agency.name}`} title={agency.name}>
+          <strong>{agency.name}</strong>
+          <small>{coverage}</small>
+        </button>
+        <div className={styles.contact}>
+          {agency.email && <a href={`mailto:${agency.email}`} aria-label={`Email ${agency.name}`} title={agency.email}>
+            <Mail size={15} /><span>{agency.email}</span>
+          </a>}
+          {agency.phone && <a href={`tel:${agency.phone}`} aria-label={`Call ${agency.name}`} title={formatUSPhone(agency.phone)}>
+            <Phone size={15} /><span>{formatUSPhone(agency.phone)}</span>
+          </a>}
         </div>
-        {a.notes && <div className={styles.cardNotes}>{a.notes}</div>}
+        <div className={styles.shares}>
+          <span>{agency.shareCount} {agency.shareCount === 1 ? 'share' : 'shares'}</span>
+          <small>{agency.lastSharedAt ? formatDate(agency.lastSharedAt) : 'Never shared'}</small>
+        </div>
+        <button className={styles.toggle} onClick={() => setExpanded(!expanded)} aria-expanded={expanded}
+          aria-controls={detailsId} aria-label={`Details for ${agency.name}`}>
+          <span>Details</span><ChevronDown size={16} />
+        </button>
       </div>
-      <div className={styles.cardActions}>
-        <button type="button" onClick={onOpen} className={`${btn} ${btnSm}`}><Pencil size={15} /> Edit</button>
-        <button type="button" onClick={onRemove} className={`${btnDanger} ${btnSm}`} aria-label={`Remove ${a.name}`}><Trash2 size={15} /> Remove</button>
+      <div id={detailsId} hidden={!expanded} className={styles.details}>
+        <strong>{agency.name}</strong>
+        <dl>
+          <dt>Contact</dt><dd>{agency.contactName || '—'}</dd>
+          <dt>Email</dt><dd>{agency.email ? <a href={`mailto:${agency.email}`}>{agency.email}</a> : '—'}</dd>
+          <dt>Phone</dt><dd>{agency.phone ? <a href={`tel:${agency.phone}`}>{formatUSPhone(agency.phone)}</a> : '—'}</dd>
+          <dt>Services</dt><dd>{services.join(', ') || '—'}</dd>
+          <dt>Counties</dt><dd>{counties.join(', ') || 'None on file'}</dd>
+          <dt>Shares</dt><dd>{agency.shareCount}{agency.lastSharedAt && ` · Last shared ${formatDate(agency.lastSharedAt)}`}</dd>
+          {agency.notes && <><dt>Notes</dt><dd>{agency.notes}</dd></>}
+        </dl>
+        <div className={styles.actions}>
+          <button onClick={onEdit} className={`${btn} ${btnSm}`}><Pencil size={14} /> Edit agency</button>
+          <button onClick={onRemove} className={`${btnDanger} ${btnSm}`}><Trash2 size={14} /> Remove</button>
+        </div>
       </div>
-    </article>
+    </li>
   );
 }
 
@@ -245,35 +207,6 @@ function AgencyCard({ agency: a, onOpen, onRemove }: { agency: PartnerAgency; on
  *  two never disagree on how coverage is counted. */
 function countyCountLabel(n: number): string {
   return `${n} ${n === 1 ? 'county' : 'counties'}`;
-}
-
-// Compact "what this agency serves" line under the name: service badges, a
-// county counter, then a sample of the counties themselves. A subtle nudge shows
-// when nothing is on file yet, since the smart-match can only rank agencies
-// whose coverage we know.
-function ServesLine({ agency }: { agency: PartnerAgency }) {
-  const counties = agency.counties ?? [];
-  const services = agency.services ?? [];
-  if (counties.length === 0 && services.length === 0) {
-    return <div style={{ fontWeight: 400, fontSize: 12, color: '#b45309', marginTop: 3 }}>No service area on file</div>;
-  }
-  // The counter carries the total, so the sample doesn't repeat it as "+16".
-  const sample =
-    counties.length <= 3 ? counties.join(', ') : `${counties.slice(0, 3).join(', ')}…`;
-  return (
-    <div style={servesLineStyle} title={counties.join(', ')}>
-      {services.map((s) => (
-        <span key={s} style={serviceBadgeStyle}>{SERVICE_SHORT[s]}</span>
-      ))}
-      {/* Zero counties is worth flagging: county coverage is the hard
-          constraint in the referral smart-match, so an agency without it can
-          never be suggested. */}
-      <span style={counties.length > 0 ? countyCountBadgeStyle : noCountyBadgeStyle}>
-        {counties.length > 0 ? `${counties.length} ${counties.length === 1 ? 'County' : 'Counties'}` : 'No Counties'}
-      </span>
-      {sample && <span style={{ fontWeight: 400 }}>{sample}</span>}
-    </div>
-  );
 }
 
 function AgencyForm({
@@ -473,39 +406,7 @@ function Field({
   );
 }
 
-const containerStyle: React.CSSProperties = { minHeight: '70vh', background: '#f5f7fa', padding: '32px 20px' };
-const wrapStyle: React.CSSProperties = { maxWidth: 1100, margin: '0 auto' };
-const headerStyle: React.CSSProperties = { marginBottom: 20, display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 };
-const kickerStyle: React.CSSProperties = { fontSize: 12, fontWeight: 700, letterSpacing: 1, textTransform: 'uppercase', color: '#27ae60', margin: 0 };
-const titleStyle: React.CSSProperties = { fontSize: 32, color: '#2c3e50', margin: '4px 0 0' };
-const subtitleStyle: React.CSSProperties = { color: '#7f8c8d', fontSize: 15, marginTop: 6, maxWidth: 620 };
-const searchWrapStyle: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 8, background: 'white', border: '1px solid #d1d5db', borderRadius: 8, padding: '7px 12px', maxWidth: 360 };
-const searchInputStyle: React.CSSProperties = { border: 'none', outline: 'none', fontSize: 14, flex: 1, fontFamily: 'inherit', color: '#111827' };
-const searchClearStyle: React.CSSProperties = { background: 'transparent', border: 'none', color: '#94a3b8', cursor: 'pointer', display: 'inline-flex' };
 const emptyStyle: React.CSSProperties = { textAlign: 'center', padding: '60px 24px', background: 'white', border: '1px solid #e5e7eb', borderRadius: 10, color: '#5c6b7a', fontSize: 14 };
-const tableWrapStyle: React.CSSProperties = { background: 'white', border: '1px solid #e5e7eb', borderRadius: 10, overflow: 'hidden' };
-const tableStyle: React.CSSProperties = { width: '100%', borderCollapse: 'collapse', fontSize: 14 };
-const thStyle: React.CSSProperties = { textAlign: 'left', padding: '12px 16px', fontSize: 12, fontWeight: 700, color: '#5c6b7a', textTransform: 'uppercase', letterSpacing: 0.4, borderBottom: '1px solid #e5e7eb', background: '#f9fafb' };
-const tdStyle: React.CSSProperties = { padding: '12px 16px', borderBottom: '1px solid #f1f5f9', color: '#374151' };
-const notesStyle: React.CSSProperties = { fontWeight: 400, fontSize: 12.5, color: '#7f8c8d', marginTop: 3, whiteSpace: 'pre-wrap' };
-const servesLineStyle: React.CSSProperties = {
-  display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 6,
-  marginTop: 4, fontSize: 12, color: '#5c6b7a',
-};
-const serviceBadgeStyle: React.CSSProperties = {
-  background: '#e7f6ec', color: '#1e7a3d', padding: '1px 7px', borderRadius: 999,
-  fontSize: 10.5, fontWeight: 700, whiteSpace: 'nowrap',
-};
-// County counter. Blue to tie it to the county chips in the edit form, and
-// visually distinct from the green service badges beside it.
-const countyCountBadgeStyle: React.CSSProperties = {
-  background: '#eef5ff', color: '#1a3a5c', padding: '1px 7px', borderRadius: 999,
-  fontSize: 10.5, fontWeight: 700, whiteSpace: 'nowrap',
-};
-const noCountyBadgeStyle: React.CSSProperties = {
-  ...countyCountBadgeStyle,
-  background: '#fef6e7', color: '#b45309',
-};
 const fieldLabelRowStyle: React.CSSProperties = {
   display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8,
   fontSize: 12, color: '#5c6b7a', marginBottom: 4, fontWeight: 600,
@@ -525,7 +426,6 @@ const chipRemoveStyle: React.CSSProperties = {
   display: 'inline-flex', alignItems: 'center', justifyContent: 'center', background: 'transparent',
   border: 'none', color: '#5c7aa3', cursor: 'pointer', padding: 0,
 };
-const linkStyle: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 5, color: '#1a3a5c', textDecoration: 'none' };
 const backdropStyle: React.CSSProperties = { position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.45)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 };
 const modalStyle: React.CSSProperties = { background: 'white', borderRadius: 12, width: '100%', maxWidth: 520, maxHeight: '88vh', display: 'flex', flexDirection: 'column', boxShadow: '0 20px 60px rgba(0,0,0,0.25)' };
 const modalHeaderStyle: React.CSSProperties = { display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '16px 20px', borderBottom: '1px solid #e5e7eb' };

@@ -1,81 +1,47 @@
-/* Phone layout for the Agencies page. The 7-column table can't fit a phone
-   (its wrapper clips overflow, which hid every column past Email, including
-   Edit and Remove), so below the breakpoint each agency renders as a card
-   and the table is hidden. Desktop is unchanged. */
+.page { padding-block: 22px 32px; color: #18324a; }
+.directory { container-type: inline-size; }
+.header, .toolbar, .search, .contact a, .toggle, .actions { display: flex; align-items: center; gap: 8px; }
+.header { justify-content: space-between; margin-bottom: 14px; }
+.header h1 { margin: 0; font: 400 clamp(28px, 3vw, 40px)/1.1 Georgia, serif; letter-spacing: -.035em; }
+.toolbar { margin-bottom: 12px; }
+.search { flex: 1; min-width: 0; padding-inline: 12px; background: white; border: 1px solid #cbd8e4; border-radius: 7px; color: #50677b; }
+.search:focus-within { outline: 2px solid #155fba; }
+.search input { min-width: 0; flex: 1; height: 40px; border: none; outline: none; background: transparent; font: inherit; font-size: 14px; }
+.search button, .identity, .toggle { border: none; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.search button { display: grid; place-items: center; min-height: 38px; }
 
-.cards { display: none; }
-
-.header { flex-wrap: wrap; }
-.actions { flex-wrap: wrap; }
+.list { margin: 0; padding: 0; list-style: none; border: 1px solid #d8e3ed; border-radius: 10px; background: white; }
+.list li + li { border-top: 1px solid #d8e3ed; }
+.row { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) 95px auto; align-items: center; gap: 16px; padding: 7px 14px; min-height: 60px; }
+.list li:hover { background: #f7fafc; border-radius: inherit; }
+.identity { min-width: 0; padding: 0; text-align: left; }
+.identity strong, .identity small, .contact a span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.identity strong { font-size: 15px; line-height: 21px; }
+.identity:hover strong, .contact a:hover { color: #155fba; text-decoration: underline; }
+.row small { display: block; color: #50677b; font-size: 12px; line-height: 18px; }
+.contact { min-width: 0; }
+.contact a { width: fit-content; max-width: 100%; color: #245b84; font-size: 13px; line-height: 20px; text-decoration: none; }
+.contact svg { flex: none; }
+.shares { font-size: 13px; font-variant-numeric: tabular-nums; }
+.toggle { justify-content: center; min-height: 40px; padding: 0 6px; color: #245b84; font-size: 13px; font-weight: 600; }
+.toggle[aria-expanded=true] svg { transform: rotate(180deg); }
+.details { padding: 12px 16px 16px; background: #f5f9fc; border-top: 1px solid #d8e3ed; overflow-wrap: anywhere; }
+.list li:last-child .details { border-radius: 0 0 10px 10px; }
+.details dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 5px 16px; margin: 8px 0 12px; font-size: 13px; }
+.details dt { color: #50677b; }
+.details dd { margin: 0; white-space: pre-wrap; }
+.details a { color: #155fba; }
 .formRow { flex-wrap: wrap; }
-.formRow > * { min-width: 200px; }
+.formRow > * { min-width: min(200px, 100%); }
+.modalBody { overflow-y: auto; flex: 1; min-height: 0; }
 
+@container (max-width: 650px) {
+  .shares { display: none; }
+  .row { grid-template-columns: minmax(0, 1fr) auto auto; gap: 4px; padding: 5px 8px 5px 12px; }
+  .contact { display: flex; }
+  .contact a, .toggle { width: 38px; min-height: 44px; justify-content: center; }
+  .contact a span, .toggle span { display: none; }
+}
 @media (max-width: 760px) {
-  .page { padding: 20px 14px !important; }
-  .title { font-size: 26px !important; }
-  .table { display: none; }
-  .cards { display: flex; flex-direction: column; gap: 12px; }
-  .search { max-width: none !important; }
-  /* 16px keeps iOS Safari from zooming the page when a field is tapped. */
   .page input, .page textarea, .page select { font-size: 16px !important; }
 }
-
-.card {
-  background: white;
-  border: 1px solid #e5e7eb;
-  border-radius: 12px;
-  overflow: hidden;
-}
-
-/* The whole header is the tap target that opens the agency's details. */
-.cardHeader {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 10px;
-  width: 100%;
-  padding: 14px 16px 10px;
-  background: transparent;
-  border: none;
-  text-align: left;
-  font: inherit;
-  cursor: pointer;
-  color: inherit;
-}
-.cardHeader:focus-visible { outline: 2px solid #2563eb; outline-offset: -2px; }
-
-.cardName { font-size: 17px; font-weight: 700; color: #2c3e50; line-height: 1.3; }
-.chevron { color: #94a3b8; flex-shrink: 0; margin-top: 2px; }
-
-.cardBody { padding: 0 16px 12px; display: flex; flex-direction: column; gap: 8px; }
-
-.contactLink {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 40px;
-  padding: 0 12px;
-  border: 1px solid #e5e7eb;
-  border-radius: 8px;
-  color: #1a3a5c;
-  text-decoration: none;
-  font-size: 15px;
-  word-break: break-all;
-}
-
-.meta { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; font-size: 14px; color: #374151; }
-.metaLabel { color: #7f8c8d; }
-
-.cardNotes { font-size: 14px; color: #5c6b7a; white-space: pre-wrap; }
-
-.cardActions {
-  display: flex;
-  gap: 8px;
-  padding: 10px 16px 14px;
-  border-top: 1px solid #f1f5f9;
-}
-.cardActions > * { flex: 1; justify-content: center; min-height: 40px; }
-
-/* Long forms (many counties) used to push the footer off a phone screen
-   with no way to scroll to it. */
-.modalBody { overflow-y: auto; flex: 1; min-height: 0; }

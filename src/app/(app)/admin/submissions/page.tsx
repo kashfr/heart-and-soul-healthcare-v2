@@ -1225,7 +1225,7 @@ export default function SubmissionsPage() {
     sortParam === key ? (dirParam === 'asc' ? ' ↑' : ' ↓') : '';
 
   return (
-    <div className={styles.container}>
+    <div className={`portal-page-width ${styles.container}`}>
       <div className={styles.wrap}>
         {draftSavedToast && (
           <div
@@ -1902,22 +1902,25 @@ export default function SubmissionsPage() {
           </div>
         ) : (
           <>
-            <div style={tableWrapStyle}>
+            <div className={styles.results}>
               <table style={tableStyle} className={styles.table}>
                 <thead>
                   <tr>
                     <th style={{ ...thStyle, width: 40 }}>
-                      <input
-                        type="checkbox"
-                        checked={allOnPageSelected}
-                        disabled={isViewingAs}
-                        ref={(el) => {
-                          if (el) el.indeterminate = someOnPageSelected;
-                        }}
-                        onChange={toggleAllOnPage}
-                        aria-label="Select all on this page"
-                        style={checkboxStyle}
-                      />
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={allOnPageSelected}
+                          disabled={isViewingAs}
+                          ref={(el) => {
+                            if (el) el.indeterminate = someOnPageSelected;
+                          }}
+                          onChange={toggleAllOnPage}
+                          aria-label="Select all on this page"
+                          style={checkboxStyle}
+                        />
+                        <span className={styles.compactLabel}>Select all on this page</span>
+                      </label>
                     </th>
                     <th
                       style={{ ...thStyle, width: 48, textAlign: 'right', color: '#94a3b8' }}
@@ -2147,6 +2150,7 @@ export default function SubmissionsPage() {
                                   {partial && <span style={{ color: '#94a3b8', fontSize: 11 }}> of {qtyView === 'units' ? fmtUnits(segmentsToUnits(segmentsById.get(s.id) ?? [])) : fmtH(total)}</span>}
                                 </>
                               )}
+                              {h != null && <small className={styles.compactLabel}> {QTY_VIEW_LABEL[qtyView].toLowerCase()}</small>}
                               {h != null && showDollars && (
                                 <div style={{ fontSize: 11.5, color: '#166534', fontWeight: 600 }} title={rateHint(s)}>{rowDollarText(s)}</div>
                               )}
@@ -2847,10 +2851,6 @@ const emptyTitleStyle: React.CSSProperties = {
 const emptySubStyle: React.CSSProperties = {
   fontSize: 14,
   color: '#7f8c8d',
-};
-
-const tableWrapStyle: React.CSSProperties = {
-  overflowX: 'auto',
 };
 
 const tableStyle: React.CSSProperties = {

@@ -379,7 +379,7 @@ export default function ReferralsPage() {
 
   return (
     <div style={containerStyle}>
-      <div style={wrapStyle}>
+      <div className="portal-page-width">
         <header style={headerStyle}>
           <div>
             <p style={kickerStyle}>Admin</p>
@@ -389,7 +389,7 @@ export default function ReferralsPage() {
               log here, through your intake pipeline.
             </p>
           </div>
-          <div style={{ display: 'flex', gap: 8, flexShrink: 0, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <button onClick={() => setLoggingCall(true)} className={btnPrimary}>
               <PhoneCall size={15} /> Log Phone Referral
             </button>
@@ -581,10 +581,10 @@ export default function ReferralsPage() {
 const containerStyle: React.CSSProperties = {
   minHeight: '70vh',
   background: '#f5f7fa',
-  padding: '32px 20px',
+  paddingBlock: 32,
 };
-const wrapStyle: React.CSSProperties = { maxWidth: 1280, margin: '0 auto' };
 const headerStyle: React.CSSProperties = {
+  flexWrap: 'wrap',
   marginBottom: 20,
   display: 'flex',
   alignItems: 'flex-start',
