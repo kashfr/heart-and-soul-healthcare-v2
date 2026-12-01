@@ -1,10 +1,14 @@
 'use client';
 
 import { backdropDismiss } from '@/lib/backdropDismiss';
+import { withSelectChevron } from '@/lib/selectChevron';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { btn, btnDanger, btnPrimary, btnSm } from '@/components/buttons';
 import {
   Plus,
+  ChevronDown,
+  ArrowUp,
+  ArrowDown,
   Mail,
   Copy,
   CheckCircle2,
@@ -23,6 +27,7 @@ import {
   type StaffSortKey,
   type StaffSortDir,
 } from './staffListView';
+import styles from './StaffDirectory.module.css';
 import { useAuth, useEffectiveUser } from '@/components/AuthProvider';
 import { useViewAs } from '@/components/ImpersonationProvider';
 import type { Role } from '@/lib/auth';
@@ -221,15 +226,10 @@ export default function AdminUsersPage() {
   };
 
   return (
-    <div style={containerStyle}>
-      <div style={wrapStyle}>
-        <header style={headerStyle}>
-          <div>
-            <h1 style={titleStyle}>Staff & Roles</h1>
-            <p style={subtitleStyle}>
-              Invite admins, supervisors, and nurses. Click any row to edit a staff member, deactivate access, or resend a password-reset link.
-            </p>
-          </div>
+    <div className={styles.page}>
+      <div className={styles.wrap}>
+        <header className={styles.header}>
+          <h1>Staff &amp; Roles</h1>
           <button onClick={() => setAddOpen(true)} className={btnPrimary}>
             <Plus size={16} /> Add Staff
           </button>
@@ -238,20 +238,34 @@ export default function AdminUsersPage() {
         {previewError && <div role="alert" style={errorStyle}>{previewError}</div>}
 
         {!loading && !listError && staff.length > 0 && (
-          <div style={filterBarStyle}>
-            <div style={searchWrapStyle}>
-              <Search size={14} style={searchIconStyle} aria-hidden />
+          <div className={styles.toolbar}>
+            <div className={styles.search}>
+              <Search size={16} aria-hidden />
               <input
                 type="search"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Search name, email, phone, role, credential…"
-                style={searchInputStyle}
                 aria-label="Search staff"
               />
             </div>
+            <div className={styles.sort}>
+              <label htmlFor="staff-sort">Sort by</label>
+              <select id="staff-sort" style={withSelectChevron({})} value={sortKey} onChange={(event) => {
+                setSortKey(event.target.value as StaffSortKey);
+                setSortDir('asc');
+              }}>
+                {(['name', 'email', 'phone', 'role', 'credential', 'status'] as const).map((key) => (
+                  <option key={key} value={key}>{key[0].toUpperCase() + key.slice(1)}</option>
+                ))}
+              </select>
+              <button type="button" aria-label={sortDir === 'asc' ? 'Sort descending' : 'Sort ascending'}
+                onClick={() => handleSort(sortKey)}>
+                {sortDir === 'asc' ? <ArrowUp size={16} /> : <ArrowDown size={16} />}
+              </button>
+            </div>
             {query.trim() !== '' && (
-              <span style={matchCountStyle}>
+              <span className={styles.matchCount} role="status">
                 {active.length + deactivated.length === 1
                   ? '1 match'
                   : `${active.length + deactivated.length} matches`}
@@ -293,7 +307,7 @@ export default function AdminUsersPage() {
           <section style={{ marginTop: 28 }}>
             <h2 style={sectionHeadingStyle}>Deactivated</h2>
             <p style={{ fontSize: 12, color: '#7f8c8d', margin: '0 0 10px' }}>
-              These accounts can&apos;t sign in. Their past progress notes and audit history are preserved. Click a row to reactivate.
+              These accounts can&apos;t sign in. Their past progress notes and audit history are preserved.
             </p>
             <StaffTable
               rows={deactivated}
@@ -354,64 +368,37 @@ function StaffTable({
   onViewAs?: (s: StaffRow) => void;
   muted?: boolean;
 }) {
-  // Active column shows its direction; the rest carry a faint ↕ so every
-  // header reads as clickable, not just the one currently sorted.
+  const [expandedUid, setExpandedUid] = useState<string | null>(null);
   const sortableTh = (key: StaffSortKey, label: string) => (
-    <th
-      style={sortableThStyle}
-      onClick={() => onSort(key)}
-      aria-sort={sortKey === key ? (sortDir === 'asc' ? 'ascending' : 'descending') : undefined}
-      title={`Sort by ${label.toLowerCase()}`}
-    >
-      {label}
-      {sortKey === key ? (
-        <span aria-hidden> {sortDir === 'asc' ? '↑' : '↓'}</span>
-      ) : (
-        <span aria-hidden style={{ color: '#c3ccd6' }}> ↕</span>
-      )}
+    <th scope="col" aria-sort={sortKey === key ? (sortDir === 'asc' ? 'ascending' : 'descending') : undefined}>
+      <button type="button" onClick={() => onSort(key)} title={`Sort by ${key}`}>
+        {label} {sortKey === key && <span aria-hidden>{sortDir === 'asc' ? '↑' : '↓'}</span>}
+      </button>
     </th>
   );
   return (
-    <div style={tableWrapStyle}>
-      <table style={tableStyle}>
+    <div className={styles.directory}>
+      <table className={styles.table} aria-label={muted ? 'Deactivated staff' : 'Current staff'}>
         <thead>
           <tr>
-            {sortableTh('name', 'Name')}
-            {sortableTh('email', 'Email')}
-            {sortableTh('phone', 'Phone')}
-            {sortableTh('role', 'Role')}
-            {sortableTh('credential', 'Credential')}
+            {sortableTh('name', 'Staff member')}
+            {sortableTh('email', 'Contact')}
             {sortableTh('status', 'Status')}
-            <th style={{ ...thStyle, textAlign: 'right', width: 60 }}></th>
+            <th scope="col">Actions</th>
           </tr>
         </thead>
         <tbody>
-          {rows.map((s, i) => {
+          {rows.map((s) => {
             const isSelf = s.uid === currentUserUid;
             const isLockedForSupervisor = callerRole === 'supervisor' && s.role === 'admin';
-            const rowStyle: React.CSSProperties = {
-              ...(i % 2 === 1 ? altRowStyle : {}),
-              ...(muted ? { opacity: 0.7 } : {}),
-              cursor: isLockedForSupervisor ? 'not-allowed' : 'pointer',
-            };
+            const expanded = expandedUid === s.uid;
+            const staffName = s.displayName || s.email || 'staff member';
+            const role = ROLE_OPTIONS.find((option) => option.value === s.role)?.label;
             return (
-              <tr
-                key={s.uid}
-                style={rowStyle}
-                title={isLockedForSupervisor ? 'Admin accounts can only be managed by another admin.' : undefined}
-                onClick={() => {
-                  if (isLockedForSupervisor) return;
-                  onEdit(s);
-                }}
-                onMouseEnter={(e) => {
-                  if (!isLockedForSupervisor) e.currentTarget.style.background = '#f1f5f9';
-                }}
-                onMouseLeave={(e) =>
-                  (e.currentTarget.style.background = i % 2 === 1 ? '#fafbfc' : 'white')
-                }
-              >
-                <td style={tdStyle}>
-                  <div style={{ fontWeight: 600, color: '#2c3e50' }}>
+              <tr key={s.uid} data-expanded={expanded} data-editable={!isLockedForSupervisor}
+                onClick={() => { if (!isLockedForSupervisor) onEdit(s); }}>
+                <td className={styles.identity}>
+                  <div className={styles.name}>
                     {s.displayName || '—'}
                     {isSelf && <span style={selfBadgeStyle}>You</span>}
                     {s.isTestAccount && (
@@ -436,19 +423,20 @@ function StaffTable({
                       </span>
                     )}
                   </div>
+                  <div className={styles.role}>{[role, s.credential].filter(Boolean).join(' · ') || '—'}</div>
                   {s.emailChangeRequest && (
                     <div style={emailReqChipStyle} title={`Requested new email: ${s.emailChangeRequest.newEmail}`}>
                       <Mail size={11} /> Email Change Requested
                     </div>
                   )}
                 </td>
-                <td style={tdStyle}>{s.email || '—'}</td>
-                <td style={tdStyle}>
+                <td className={styles.contact} id={`staff-contact-${s.uid}`}>
+                  <div>{s.email || '—'}</div>
                   {s.phone ? (
                     <a
                       href={`tel:${s.phone.replace(/\D/g, '')}`}
                       onClick={(e) => e.stopPropagation()}
-                      style={phoneLinkStyle}
+                      className={styles.phone}
                       title={`Call ${s.displayName || 'this staff member'}`}
                     >
                       {s.phone}
@@ -457,11 +445,7 @@ function StaffTable({
                     <span style={{ color: '#aaa' }}>—</span>
                   )}
                 </td>
-                <td style={tdStyle}>
-                  <span style={roleBadgeStyle(s.role)}>{s.role || '—'}</span>
-                </td>
-                <td style={tdStyle}>{s.credential || <span style={{ color: '#aaa' }}>—</span>}</td>
-                <td style={tdStyle}>
+                <td className={styles.status}>
                   {(() => {
                     if (!s.active) {
                       return (
@@ -494,18 +478,28 @@ function StaffTable({
                       </span>
                     );
                   })()}
+                  <button type="button" className={styles.details} aria-expanded={expanded}
+                    aria-label={`${expanded ? 'Hide' : 'Show'} details for ${staffName}`}
+                    aria-controls={`staff-contact-${s.uid} staff-actions-${s.uid}`}
+                    onClick={(event) => { event.stopPropagation(); setExpandedUid(expanded ? null : s.uid); }}>
+                    Details <ChevronDown size={14} aria-hidden />
+                  </button>
                 </td>
-                <td style={{ ...tdStyle, textAlign: 'right', color: '#94a3b8' }}>
-                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
-                    {/* Edit affordance first (the whole row is clickable to edit),
-                        then the View as action sits at the right edge. */}
-                    {isLockedForSupervisor ? <Lock size={14} /> : <Pencil size={14} />}
+                <td className={styles.actions} id={`staff-actions-${s.uid}`}>
+                  <div>
+                    {isLockedForSupervisor ? (
+                      <span className={styles.locked}><Lock size={13} /> Admin only</span>
+                    ) : (
+                      <button type="button" aria-label={`Edit ${staffName}`}
+                        onClick={(event) => { event.stopPropagation(); onEdit(s); }}>
+                        <Pencil size={14} /> Edit
+                      </button>
+                    )}
                     {/* View as: admin-only, never on self or another admin. Read-only. */}
                     {onViewAs && !isSelf && s.role !== 'admin' && s.active && (
                       <button
                         type="button"
                         onClick={(e) => { e.stopPropagation(); onViewAs(s); }}
-                        className={`${btn} ${btnSm}`}
                         title={`See the portal exactly as ${s.displayName || 'this staff member'} (read-only)`}
                       >
                         <Eye size={13} />
@@ -1238,27 +1232,8 @@ function Field({
 
 // --- styles ---
 
-const containerStyle: React.CSSProperties = { minHeight: '70vh', background: '#f5f7fa', padding: '32px 20px' };
-const wrapStyle: React.CSSProperties = { maxWidth: 1100, margin: '0 auto' };
-const headerStyle: React.CSSProperties = { display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16, marginBottom: 20, flexWrap: 'wrap' };
-const titleStyle: React.CSSProperties = { fontSize: 26, color: '#2c3e50', margin: 0 };
-const subtitleStyle: React.CSSProperties = { fontSize: 13, color: '#7f8c8d', margin: '6px 0 0', maxWidth: 700 };
 const directoryUnavailableStyle: React.CSSProperties = { padding: 18, background: 'white', border: '1px solid #d7e1ea', borderLeft: '3px solid #a36517', borderRadius: 8, color: '#31485b', fontSize: 14 };
 const emptyStyle: React.CSSProperties = { textAlign: 'center', padding: '48px 20px', background: 'white', borderRadius: 10, color: '#7f8c8d', fontSize: 14, border: '1px solid #e5e7eb' };
-const tableWrapStyle: React.CSSProperties = { background: 'white', borderRadius: 10, border: '1px solid #e5e7eb', overflowX: 'auto' };
-const tableStyle: React.CSSProperties = { width: '100%', borderCollapse: 'collapse', fontSize: 14 };
-const thStyle: React.CSSProperties = { textAlign: 'left', padding: '12px 14px', borderBottom: '1px solid #e5e7eb', color: '#5c6b7a', fontWeight: 700, fontSize: 12, textTransform: 'uppercase', letterSpacing: 0.5 };
-const sortableThStyle: React.CSSProperties = { ...thStyle, cursor: 'pointer', userSelect: 'none', whiteSpace: 'nowrap' };
-// Search bar matches the Submissions screen's filter bar so the two admin
-// tables share one visual language.
-const filterBarStyle: React.CSSProperties = { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginBottom: 10 };
-const searchWrapStyle: React.CSSProperties = { position: 'relative', flex: '1 1 260px', minWidth: 220, maxWidth: 420 };
-const searchIconStyle: React.CSSProperties = { position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: '#7f8c8d', pointerEvents: 'none' };
-const searchInputStyle: React.CSSProperties = { width: '100%', padding: '8px 10px 8px 30px', border: '1px solid #dfe5ec', borderRadius: 6, fontSize: 14, fontFamily: 'inherit', background: 'white' };
-const matchCountStyle: React.CSSProperties = { fontSize: 12, color: '#7f8c8d', whiteSpace: 'nowrap' };
-const tdStyle: React.CSSProperties = { padding: '12px 14px', borderBottom: '1px solid #f1f3f5', color: '#2c3e50' };
-const phoneLinkStyle: React.CSSProperties = { color: '#1a73e8', textDecoration: 'none', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' };
-const altRowStyle: React.CSSProperties = { background: '#fafbfc' };
 const sectionHeadingStyle: React.CSSProperties = { fontSize: 14, color: '#2c3e50', margin: '0 0 4px', textTransform: 'uppercase', letterSpacing: 0.5 };
 const statusBadgeStyle: React.CSSProperties = { display: 'inline-block', padding: '2px 8px', fontSize: 11, fontWeight: 700, borderRadius: 999, textTransform: 'uppercase', letterSpacing: 0.4 };
 const selfBadgeStyle: React.CSSProperties = { marginLeft: 8, fontSize: 10, padding: '2px 6px', borderRadius: 999, background: '#eef5ff', color: '#1a3a5c', fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.4 };
@@ -1295,23 +1270,3 @@ const claimBoxStyle: React.CSSProperties = { background: '#eef5ff', border: '1px
 const emailSuccessBoxStyle: React.CSSProperties = { background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 8, padding: 12, marginBottom: 14, display: 'flex', gap: 10, alignItems: 'flex-start' };
 const emailFailBoxStyle: React.CSSProperties = { background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 8, padding: 12, marginBottom: 14, display: 'flex', gap: 10, alignItems: 'flex-start' };
 const metaBoxStyle: React.CSSProperties = { background: '#f8fafc', border: '1px solid #e5e7eb', borderRadius: 8, padding: 12 };
-
-function roleBadgeStyle(role: Role | null): React.CSSProperties {
-  const map: Record<string, { bg: string; fg: string }> = {
-    admin: { bg: '#fef3c7', fg: '#78350f' },
-    supervisor: { bg: '#e0e7ff', fg: '#3730a3' },
-    nurse: { bg: '#e8f4e8', fg: '#166534' },
-  };
-  const c = (role && map[role]) || { bg: '#f1f5f9', fg: '#64748b' };
-  return {
-    display: 'inline-block',
-    padding: '2px 10px',
-    fontSize: 11,
-    fontWeight: 700,
-    borderRadius: 999,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-    background: c.bg,
-    color: c.fg,
-  };
-}
