@@ -2,7 +2,7 @@
 
 import { useCallback, useMemo, useState, useEffect, useRef, Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
-import { ViewAsWriteBlock } from '@/components/ImpersonationProvider';
+import { useViewAs, ViewAsWriteBlock } from '@/components/ImpersonationProvider';
 import { useForm } from 'react-hook-form';
 import { Check, AlertTriangle, Loader2 } from 'lucide-react';
 import { getPatients, getPatientClinical, type Patient } from '@/lib/patients';
@@ -12,7 +12,6 @@ import {
   stripInapplicableQeprFields,
   QEPR_NARRATIVE_FIELDS,
 } from '@/lib/programDocRequirements';
-import { computeAgeString } from '@/lib/age';
 import { findNameCandidates, type RosterPatientLite, type MatchCandidate } from '@/lib/levenshtein';
 import { saveSubmission, getSubmission, updateSubmission, submissionExists, findDuplicateSubmission, computeSubmissionChanges, type ProgressNoteFormData, type DuplicateMatch } from '@/lib/submissions';
 import { formatDateUS } from '@/lib/dateFormat';
@@ -30,6 +29,8 @@ import { useSettings } from '@/components/SettingsProvider';
 import { setRadio, radioState, clearRadioStorage } from './components/DeselectableRadio';
 import type { FormValues } from './types';
 import styles from './page.module.css';
+import NurseNotePreview from './NurseNotePreview';
+import { rosterNoteFields } from './rosterNoteFields';
 import FormPageOne from './components/FormPageOne';
 import FormPageTwo from './components/FormPageTwo';
 import FormPageThree from './components/FormPageThree';
@@ -859,18 +860,8 @@ function ProgressNotePageInner() {
     const target = patients.find((p) => p.id === prefillPatientId);
     if (!target) return;
     prefillDoneRef.current = true;
-    setValue('q3_clientName', target.name);
-    setValue('q4_dateofBirth', target.dob);
-    // Age does NOT derive automatically — FormPageOne recalcs only on manual
-    // DOB/date-of-service input events, and with patientId set those fields
-    // are read-only. Compute it here like the roster confirm modal does.
-    setValue('q5_ageYears', computeAgeString(target.dob, String(getValues('q6_dateofService') || '') || undefined));
-    setValue('q10_primaryDiagnosis', target.diagnosis || '');
-    setValue('q200_addr_line1', target.street || '');
-    setValue('q200_city', target.city || '');
-    setValue('q200_state', target.state || '');
-    setValue('q200_postal', target.zip || '');
-    setValue('patientId', target.id || '');
+    const fields = rosterNoteFields(target, String(getValues('q6_dateofService') || '') || undefined);
+    for (const [key, value] of Object.entries(fields)) setValue(key, value);
     setInitialClientName(target.name);
   }, [prefillPatientId, patients, isEditMode, autoResume, getValues, setValue]);
 
@@ -3382,12 +3373,23 @@ function ProgressNotePageInner() {
   );
 }
 
+function ProgressNoteContent() {
+  const { hydrated, viewingAs } = useViewAs();
+  const { profile } = useAuth();
+  const params = useSearchParams();
+  const patientId = params.get('patient');
+  if (!hydrated) return null;
+  if (viewingAs?.role === 'nurse' && profile?.role === 'admin' && profile.active !== false &&
+      patientId && Array.from(params.keys()).every(key => key === 'patient')) {
+    return <NurseNotePreview key={JSON.stringify([patientId, viewingAs.uid])} patientId={patientId} nurse={viewingAs} />;
+  }
+  return <ViewAsWriteBlock><ProgressNotePageInner /></ViewAsWriteBlock>;
+}
+
 export default function ProgressNotePage() {
   return (
     <Suspense fallback={<div style={{ textAlign: 'center', padding: '40px 20px' }}><p>Loading...</p></div>}>
-      <ViewAsWriteBlock>
-        <ProgressNotePageInner />
-      </ViewAsWriteBlock>
+      <ProgressNoteContent />
     </Suspense>
   );
 }

@@ -1,75 +1,120 @@
-/* Phone layout for the client dashboard. The page is styled inline, so the
-   few things a phone needs to change (padding, how the header actions stack,
-   the tab strip's scroll cue, input sizing) live here as overrides. Desktop
-   is unchanged: nothing outside the media queries alters layout. */
-
 .page {
+  --record-ink: #18324a;
+  --record-blue: #155fba;
+  --record-line: #d8e3ed;
+  container-type: inline-size;
+  box-sizing: border-box;
+  max-width: 1460px;
   min-width: 0;
+  margin: auto;
+  padding: 18px clamp(14px, 2.6vw, 40px) 32px;
 }
-
-/* The tab strip scrolls sideways; the fade on its right edge shows there are
-   more tabs when the strip is wider than the screen (data-more is kept in
-   sync from a scroll listener in page.tsx). */
-.tabsWrap {
-  position: relative;
+.identity, .actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.identity { gap: 12px; }
+.identityText { flex: 1 1 190px; min-width: 0; }
+.identityText h1, .attention h2, .recordOverview h2 {
+  margin: 0;
+  color: var(--record-ink);
+  font-family: Georgia, serif;
+  font-weight: 400;
+  letter-spacing: -.035em;
+  line-height: 1.15;
 }
-.tabsFade {
-  display: none;
+.identityText h1 { font-size: clamp(32px, 3vw, 43px); overflow-wrap: anywhere; }
+.avatar { display: grid; place-items: center; flex: 0 0 50px; height: 50px; border-radius: 12px; background: #e6f1ff; color: #195a9e; font: 23px Georgia, serif; }
+.actions a { min-height: 34px; padding: 6px 10px; font-size: 13px; }
+.actions .newNote { background: var(--record-blue); border-color: var(--record-blue); color: white; }
+.actions .newNote:hover { background: #104f99; }
+.profileDetails[open] { padding: 10px 14px; border: 1px solid var(--record-line); background: white; border-radius: 8px; }
+.tabsWrap { position: relative; margin: 6px 0 16px; }
+.tabs { display: flex; gap: 18px; overflow-x: auto; border-bottom: 1px solid var(--record-line); }
+.tabs button { display: inline-flex; gap: 6px; align-items: center; flex: none; background: transparent; color: #51697f; border: 0; border-bottom: 2px solid transparent; cursor: pointer; font: 600 13px/1.4 system-ui, sans-serif; padding: 10px 1px; white-space: nowrap; }
+.tabs button[aria-selected='true'] { color: var(--record-blue); border-color: var(--record-blue); }
+.tabs button:focus-visible { outline: 2px solid var(--record-blue); outline-offset: -2px; }
+.tabsWrap[data-more='true'] .tabsFade { position: absolute; inset: 0 0 1px auto; width: 24px; pointer-events: none; background: linear-gradient(to right, transparent, #f5f7fa); }
+.overviewLayout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(200px, 27%); gap: 16px; align-items: start; margin-bottom: 16px; }
+.recordOverview, .attention { min-width: 0; }
+.recordOverview { background: white; border: 1px solid var(--record-line); border-radius: 12px; padding: 16px; }
+.recordOverview h2, .attention h2 { font-size: 25px; margin-bottom: 12px; }
+.metric { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 2px 7px; padding: 7px 0; border-top: 1px solid var(--record-line); }
+.metricLabel { font-size: 13px; color: var(--record-ink); }
+.metricValue { font-size: 17px; font-weight: 700; color: var(--record-ink); }
+.metricDetail { grid-column: 1 / -1; font-size: 12px; color: #51697f; }
+.documentLink { border: 0; background: transparent; padding: 7px 0 0; display: inline-flex; gap: 6px; align-items: center; font: inherit; font-size: 13px; color: var(--record-blue); cursor: pointer; }
+.documentLink:hover { text-decoration: underline; }
+@container (max-width: 660px) {
+  .overviewLayout { grid-template-columns: minmax(0,1fr); gap: 12px; }
+  .actions { width: 100%; }
 }
-
-@media (max-width: 760px) {
-  .page {
-    padding: 14px 12px !important;
-  }
-  .headerCard {
-    padding: 14px !important;
-  }
-  /* The action buttons take their own full-width row under the name. */
-  .actions {
-    width: 100%;
-  }
-  .actions > * {
-    flex: 1 1 calc(50% - 4px);
-  }
-  .tabs {
-    gap: 2px !important;
-    scrollbar-width: none;
-    scroll-padding-inline: 12px;
-  }
-  .tabs::-webkit-scrollbar {
-    display: none;
-  }
-  .tabs > [role='tab'] {
-    padding-left: 12px !important;
-    padding-right: 12px !important;
-  }
-  .tabsWrap[data-more='true'] .tabsFade {
-    display: block;
-    position: absolute;
-    top: 0;
-    right: 0;
-    bottom: 1px;
-    width: 44px;
-    pointer-events: none;
-    background: linear-gradient(to right, rgba(245, 247, 250, 0), #f5f7fa 65%);
-  }
-  /* 16px keeps iOS Safari from zooming the page when a field is tapped. */
-  .page input,
-  .page textarea,
-  .page select {
-    font-size: 16px !important;
-  }
+@media(max-width: 760px) {
+  .page input, .page textarea, .page select { font-size: 16px !important; }
 }
-
+.allergies {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  background: #fff7f5;
+  border: 1px solid #edcfcd;
+  border-radius: 7px;
+  color: #72312f;
+  padding: 7px 10px;
+  margin-top: 10px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.profileDetails { margin-top: 8px; }
+.profileDetails summary { width: fit-content; padding: 4px 0; color: #185487; cursor: pointer; font-size: 13px; font-weight: 650; }
+.attention { background: white; padding: 16px; border: 1px solid #d5e2ec; border-radius: 12px; margin: 0; }
+.visitPair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); background: #f3f8fc; border-radius: 8px; border: 1px solid #dbe6ef; margin-bottom: 12px; }
+.visitPair > div { display: grid; align-content: start; gap: 3px; padding: 10px 12px; overflow-wrap: anywhere; }
+.visitPair > div + div { border-left: 1px solid #dbe6ef; }
+.visitPair h3 { margin: 0; font: 700 11px/1.4 system-ui, sans-serif; letter-spacing: .07em; text-transform: uppercase; color: #006e77; }
+.visitPair strong { color: #173b59; font-size: 15px; }
+.visitPair span { font-size: 13px; color: #50697b; }
+.visitPair button, .visitPair a { color: #15528a; font-size: 13px; text-decoration: underline; background: transparent; border: 0; padding: 3px 0; justify-self: start; cursor: pointer; }
 @media (max-width: 480px) {
-  .actions {
-    flex-direction: column;
-  }
-  .actions > * {
-    width: 100%;
-  }
-  /* Two tiles per row instead of four single tiles stacked. */
-  .tileGrid {
-    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-  }
+  .attention { padding: 12px; }
+  .visitPair { grid-template-columns: 1fr; }
+  .visitPair > div + div { border-left: 0; border-top: 1px solid #dbe6ef; }
+}
+
+.contacts { margin-bottom: 12px; padding: 10px 14px; border: 1px solid var(--record-line); border-radius: 10px; background: white; }
+.contacts h2 { display: inline-block; margin: 0 18px 0 0; color: var(--record-ink); font-size: 15px; }
+.contactChoices { display: inline-flex; flex-wrap: wrap; gap: 4px; vertical-align: middle; }
+.contactChoices button { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 5px 9px; border: 0; border-radius: 6px; background: transparent; color: #165888; line-height: 1.3; font-family: inherit; font-size: 13px; font-weight: 600; cursor: pointer; text-align: left; }
+.contactChoices button:hover, .contactChoices button[aria-expanded='true'] { background: #eaf3fc; }
+.contactChoices button[aria-expanded='true'] svg:last-child { transform: rotate(180deg); }
+.contactChoices svg { flex-shrink: 0; }
+@container (max-width: 680px) {
+  .contactChoices { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); margin-top: 4px; }
+  .contactChoices button { padding-inline: 2px; }
+}
+
+.handoffList { list-style: none; margin: 0; padding: 0; }
+.handoffList li { border-top: 1px solid var(--record-line, #d8e3ed); }
+.handoffSummary { display: grid; grid-template-columns: 16px minmax(0,1fr); align-items: center; gap: 8px; padding: 8px 3px; cursor: pointer; list-style: none; }
+.handoffSummary::-webkit-details-marker { display: none; }
+.handoffSummary:hover { background: #f4f8fc; }
+.handoffSummary > svg { color: #315e84; }
+details[open] > .handoffSummary > svg { transform: rotate(90deg); }
+.handoffMeta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 8px; font-size: 12px; color: #536a7f; }
+.handoffMeta strong { font-size: 13px; color: var(--record-ink); }
+.handoffExcerpt { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13px; color: #354e63; }
+details[open] > .handoffSummary .handoffExcerpt { display: none; }
+.handoffBody { padding: 0 4px 10px 27px; }
+
+.followUps { margin: 0 0 12px; }
+.followUps h3 { display: flex; align-items: center; gap: 6px; margin: 0; padding: 6px 2px; font-size: 13px; color: #774711; }
+.followUps ul { list-style: none; margin: 0; padding: 0; }
+.followUps li { border-top: 1px solid var(--record-line); }
+.followUps button { display: grid; grid-template-columns: minmax(104px, 21%) minmax(0, 1fr) 16px; align-items: baseline; gap: 10px; width: 100%; min-height: 38px; padding: 7px 5px; border: 0; border-radius: 4px; background: transparent; color: var(--record-ink); text-align: left; font: inherit; font-size: 13px; cursor: pointer; }
+.followUps button strong, .followUps button > svg { color: var(--record-blue); }
+.followUps button > svg { align-self: center; }
+.followUps button:hover, .followUps button:focus-visible { background: #eff6fc; }
+.followUps button:focus-visible { outline: 2px solid var(--record-blue); }
+.findings { display: grid; gap: 2px; line-height: 1.4; }
+@container (max-width: 520px) {
+  .followUps button { grid-template-columns: minmax(0, 1fr) 16px; gap: 2px 8px; }
+  .findings { grid-area: 2 / 1; }
+  .followUps button > svg { grid-area: 1 / 2 / 3; }
 }

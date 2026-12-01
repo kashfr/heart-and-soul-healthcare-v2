@@ -8,7 +8,9 @@ import dynamic from 'next/dynamic';
 import { useParams, usePathname, useRouter, useSearchParams } from 'next/navigation';
 import {
   ArrowLeft,
+  ChevronRight,
   MapPin,
+  Pencil,
   MessagesSquare,
   Pill,
   FileText,
@@ -44,10 +46,8 @@ import MedErrorsSection from './MedErrorsSection';
 import SeizureLogSection from './SeizureLogSection';
 import CarePlanSection from './CarePlanSection';
 import HoursSection from './HoursSection';
-import DayProgramSection from './DayProgramSection';
-import PhysiciansSection from './PhysiciansSection';
-import GuardianSection from './GuardianSection';
-import SupportCoordinatorSection from './SupportCoordinatorSection';
+import CareContacts from './CareContacts';
+import AssignedNursePreview from './AssignedNursePreview';
 import ServicePlanSection from './ServicePlanSection';
 import CommunicationsLog from '@/components/CommunicationsLog';
 import { SERVICE_PLAN_DOC_CATEGORY, SERVICE_PLAN_MAX_DAYS } from '@/lib/servicePlanShared';
@@ -63,6 +63,7 @@ import {
   documentCurrency,
   largestGapDays,
   latestCompletedVisitISO,
+  lastDocumentedVisit,
   marComplianceStats,
   notesInWindow,
   overdueVisits,
@@ -190,6 +191,7 @@ function ClientDashboardInner() {
   // Assistant Client Access) maintains the record like staff; the rules stop
   // her short of deleting, and clinical charting stays with clinicians.
   const { grant: assistantGrant } = useAssistantGrant();
+  const canEditClient = role === 'admin' || role === 'supervisor' || (role === 'va' && !!assistantGrant?.editInfo);
   const coreStaff = realRole === 'admin' || realRole === 'supervisor';
   const realStaff = coreStaff || (realRole === 'va' && !!assistantGrant?.editInfo);
   // Hours: the owner and a granted assistant (who transcribes the letters);
@@ -484,67 +486,46 @@ function ClientDashboardInner() {
   // Survey-readiness tab label wears the count of red signals so problems
   // are visible from every tab.
   const overdueList = useMemo(() => overdueVisits(visits, today), [visits, today]);
-  const nextVisits = useMemo(() => upcomingVisits(visits, today, 3), [visits, today]);
-  const alerts: Array<{ text: string; go: () => void }> = [];
-  if (overdueList.length > 0) {
-    alerts.push({
-      text: `${overdueList.length} visit${overdueList.length === 1 ? '' : 's'} past date, not completed`,
-      go: () => setTab('schedule'),
-    });
-  }
+  const nextVisit = useMemo(() => upcomingVisits(visits, today, 1)[0], [visits, today]);
+  const documentedVisit = useMemo(() => lastDocumentedVisit(notes, visits, today), [notes, visits, today]);
+  // Each row opens one destination. Keep every finding visible, including
+  // distinct issues that happen to share the same destination.
+  const marFindings: string[] = [];
+  const scheduleFindings: string[] = [];
+  const documentFindings: string[] = [];
+  const servicePlanFindings: string[] = [];
   if (mar30.undocumented > 0) {
-    alerts.push({
-      text: `${mar30.undocumented} scheduled dose${mar30.undocumented === 1 ? '' : 's'} undocumented (30d)`,
-      go: () => router.push(marHref),
-    });
+    marFindings.push(`${mar30.undocumented} scheduled dose${mar30.undocumented === 1 ? '' : 's'} undocumented in the past 30 days`);
   }
   if (mar30.prnPendingResult > 0) {
-    alerts.push({
-      text: `${mar30.prnPendingResult} PRN result${mar30.prnPendingResult === 1 ? '' : 's'} pending`,
-      go: () => router.push(marHref),
-    });
+    marFindings.push(`${mar30.prnPendingResult} PRN result${mar30.prnPendingResult === 1 ? '' : 's'} pending`);
   }
   if (physicianPendingCount > 0) {
-    alerts.push({
-      text: `${physicianPendingCount} medication order${physicianPendingCount === 1 ? '' : 's'} missing ordering physician`,
-      go: () => router.push(marHref),
-    });
+    marFindings.push(`${physicianPendingCount} medication order${physicianPendingCount === 1 ? '' : 's'} missing an ordering physician`);
   }
   if (staleOrderCount > 0) {
-    alerts.push({
-      text: `${staleOrderCount} medication order${staleOrderCount === 1 ? '' : 's'} older than 12 months (renewal needed)`,
-      go: () => router.push(marHref),
-    });
+    marFindings.push(`${staleOrderCount} medication order${staleOrderCount === 1 ? '' : 's'} older than 12 months (renewal needed)`);
   }
-  if (pendingVerbalCount > 0) {
-    alerts.push({
-      text: `${pendingVerbalCount} verbal order${pendingVerbalCount === 1 ? '' : 's'} awaiting the physician's signature`,
-      go: () => router.push('/admin/verbal-orders'),
-    });
+  if (overdueList.length > 0) {
+    scheduleFindings.push(`${overdueList.length} visit${overdueList.length === 1 ? '' : 's'} past due without a completion record`);
   }
-  if (adverseSignal === 'bad') {
-    alerts.push({ text: 'Adverse reaction without physician notification', go: () => setTab('readiness') });
-  }
-  if (supCurrency.status === 'bad') {
-    alerts.push({ text: 'Supervisory visit overdue', go: () => setTab('schedule') });
-  } else if (supCurrency.status === 'none') {
-    alerts.push({ text: 'No supervisory visit on record', go: () => setTab('schedule') });
-  }
-  if (rnCurrency.status === 'bad') {
-    alerts.push({ text: 'RN oversight overdue', go: () => setTab('documents') });
-  } else if (rnCurrency.status === 'none') {
-    alerts.push({ text: 'No RN oversight on file', go: () => setTab('documents') });
-  }
-  if (pocCurrency.status === 'bad') {
-    alerts.push({ text: 'Plan of care out of date', go: () => setTab('documents') });
-  } else if (pocCurrency.status === 'none') {
-    alerts.push({ text: 'No plan of care on file', go: () => setTab('documents') });
-  }
-  if (servicePlanCurrency.status === 'bad') {
-    alerts.push({ text: 'Service plan review overdue', go: () => setTab('serviceplan') });
-  } else if (servicePlanCurrency.status === 'none') {
-    alerts.push({ text: 'No service plan on file', go: () => setTab('serviceplan') });
-  }
+  if (supCurrency.status === 'bad') scheduleFindings.push('Supervisory visit overdue');
+  if (supCurrency.status === 'none') scheduleFindings.push('No supervisory visit on record');
+  if (rnCurrency.status === 'bad') documentFindings.push('RN oversight overdue');
+  if (rnCurrency.status === 'none') documentFindings.push('No RN oversight on file');
+  if (pocCurrency.status === 'bad') documentFindings.push('Plan of care out of date');
+  if (pocCurrency.status === 'none') documentFindings.push('No plan of care on file');
+  if (servicePlanCurrency.status === 'bad') servicePlanFindings.push('Service plan review overdue');
+  if (servicePlanCurrency.status === 'none') servicePlanFindings.push('No service plan on file');
+
+  const followUps = [
+    { label: 'Survey readiness', findings: adverseSignal === 'bad' ? ['Adverse reaction without documented physician notification'] : [], go: () => setTab('readiness') },
+    { label: 'Medication record', findings: marFindings, go: () => router.push(marHref) },
+    { label: 'Verbal orders', findings: pendingVerbalCount ? [`${pendingVerbalCount} verbal order${pendingVerbalCount === 1 ? '' : 's'} awaiting the physician’s signature`] : [], go: () => router.push('/admin/verbal-orders') },
+    { label: 'Schedule', findings: scheduleFindings, go: () => setTab('schedule') },
+    { label: 'Documents', findings: documentFindings, go: () => setTab('documents') },
+    { label: 'Service plan', findings: servicePlanFindings, go: () => setTab('serviceplan') },
+  ].filter(group => group.findings.length > 0);
   const readinessBadge = [
     timelinessSignal,
     gapSignal,
@@ -560,11 +541,13 @@ function ClientDashboardInner() {
   ].filter((s) => s === 'bad').length;
 
   return (
-    <div style={containerStyle} className={styles.page}>
-      <div style={{ marginBottom: 14 }}>
+    <div className={styles.page}>
+      <div style={{ marginBottom: 14, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
         <Link href="/admin/clients" style={backLinkStyle}>
           <ArrowLeft size={14} /> Back to Clients
         </Link>
+        {patient && !loading && realRole === 'admin' && !isViewingAs &&
+          <AssignedNursePreview key={patientId} assignedIds={patient.assignedNurseIds} />}
       </div>
 
       {loading ? (
@@ -584,58 +567,23 @@ function ClientDashboardInner() {
       ) : (
         <>
           {/* Identity header */}
-          <header style={headerCardStyle} className={styles.headerCard}>
-            <div style={{ display: 'flex', alignItems: 'flex-start', gap: 14, flexWrap: 'wrap' }}>
-              <div style={avatarStyle}>{initialsOf(patient.name)}</div>
-              <div style={{ flex: '1 1 220px', minWidth: 0 }}>
-                <h1 style={titleStyle}>{patient.name}</h1>
+          <header>
+            <div className={styles.identity}>
+              <div className={styles.avatar} aria-hidden="true">{initialsOf(patient.name)}</div>
+              <div className={styles.identityText}>
+                <h1>{patient.name}</h1>
                 <div style={identityLineStyle}>
                   {age !== null ? `${age} yrs · ` : ''}
                   {patient.dob ? `DOB ${fmtDate(patient.dob)}` : ''}
                   {patient.mrn ? ` · Record #${patient.mrn}` : ''}
                   {clinical?.sex ? ` · ${clinical.sex}` : ''}
                 </div>
-                {/* Read from the existing protected clinical profile, never the
-                    broadly readable client directory. Hide in VA previews too. */}
-                {clinical && role !== 'va' && (
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginTop: 8, fontSize: 14 }}>
-                    <span style={{ color: '#64748b' }}>Medicaid ID:</span>
-                    <strong style={{ color: NAVY, fontVariantNumeric: 'tabular-nums', overflowWrap: 'anywhere' }}>
-                      {clinical.medicaidId?.trim() || 'Not on file'}
-                    </strong>
-                    {clinical.medicaidId?.trim() && (
-                      <button
-                        type="button"
-                        aria-label="Copy Medicaid ID"
-                        title="Copy Medicaid ID"
-                        className={`${btn} ${btnSm}`}
-                        onClick={async () => {
-                          try {
-                            await navigator.clipboard.writeText(clinical.medicaidId!.trim());
-                            showToast('Medicaid ID copied');
-                          } catch {
-                            showToast('Could not copy. Select the Medicaid ID and copy it manually.');
-                          }
-                        }}
-                      >
-                        <Copy size={13} aria-hidden="true" /> Copy
-                      </button>
-                    )}
-                  </div>
-                )}
-                {address && (
-                  <div style={addressLineStyle}>
-                    <MapPin size={13} style={{ flexShrink: 0, marginTop: 2 }} /> {address}
-                  </div>
-                )}
               </div>
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }} className={styles.actions}>
-                {/* Hidden during view-as: the note form blocks the session
-                    anyway (ViewAsWriteBlock), so don't offer a dead door. */}
-                <Link href={`/progress-note?patient=${patientId}`} className={btn}>
+              <div className={styles.actions}>
+                <Link href={`/progress-note?patient=${patientId}`} className={`${btnPrimary} ${styles.newNote}`}>
                   <FileText size={15} /> New Progress Note
                 </Link>
-                <Link href={marHref} className={btnPrimary}>
+                <Link href={marHref} className={btn}>
                   <Pill size={15} /> Open MAR
                 </Link>
                 {!isNurse && (
@@ -643,42 +591,92 @@ function ClientDashboardInner() {
                     <ClipboardList size={15} /> Manage Record
                   </Link>
                 )}
+                {canEditClient && (
+                  <Link
+                    href={{ pathname: '/admin/clients', query: {
+                      edit: patientId, from: 'dashboard', ...(tab === 'overview' ? {} : { tab }),
+                    } }}
+                    replace
+                    prefetch={false}
+                    className={btn}
+                  >
+                    <Pencil size={15} /> Edit Client
+                  </Link>
+                )}
               </div>
             </div>
-            <div style={headerGridStyle}>
-              <HeaderField label="Diagnosis" value={patient.diagnosis} />
-              <HeaderField label="Allergies" value={clinical?.allergies} highlight />
-              <HeaderField
-                label="Attending physician"
-                value={[clinical?.physicianName, clinical?.physicianPhone, clinical?.physicianFax ? `fax ${formatUSFaxNumber(clinical.physicianFax)}` : ''].filter(Boolean).join(' · ')}
-              />
-              <HeaderField label="Diet / special instructions" value={clinical?.diet} />
-              <HeaderField
-                label="Vitals baselines"
-                value={
-                  clinical?.vitalsBaselines && describeBaselines(clinical.vitalsBaselines)
-                    ? `${describeBaselines(clinical.vitalsBaselines)}${clinical.vitalsBaselinesNote ? ` (${clinical.vitalsBaselinesNote})` : ''}`
-                    : 'None set; age-based ranges apply'
-                }
-              />
+            <div className={styles.allergies}><strong>Allergies</strong>
+              <span>{clinical ? clinical.allergies?.trim() || 'Not documented' : 'Record unavailable'}</span>
             </div>
-            {team.length > 0 && (
-              <div style={teamRowStyle}>
-                <span style={teamLabelStyle}>Care team:</span>
-                {team.map((m) => (
-                  <span key={m.uid} style={teamChipStyle} title={m.name}>
-                    <span style={teamInitialsStyle}>{initialsOf(m.name)}</span>
-                    {m.name}
-                    {m.credential ? `, ${m.credential}` : ''}
-                  </span>
-                ))}
+            <details key={patientId} className={styles.profileDetails}>
+              <summary>Clinical profile &amp; care team</summary>
+              {/* Read from the existing protected clinical profile, never the
+                  broadly readable client directory. Hide in VA previews too. */}
+              {clinical && role !== 'va' && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginTop: 8, fontSize: 14 }}>
+                  <span style={{ color: '#64748b' }}>Medicaid ID:</span>
+                  <strong style={{ color: NAVY, fontVariantNumeric: 'tabular-nums', overflowWrap: 'anywhere' }}>
+                    {clinical.medicaidId?.trim() || 'Not on file'}
+                  </strong>
+                  {clinical.medicaidId?.trim() && (
+                    <button
+                      type="button"
+                      aria-label="Copy Medicaid ID"
+                      title="Copy Medicaid ID"
+                      className={`${btn} ${btnSm}`}
+                      onClick={async () => {
+                        try {
+                          await navigator.clipboard.writeText(clinical.medicaidId!.trim());
+                          showToast('Medicaid ID copied');
+                        } catch {
+                          showToast('Could not copy. Select the Medicaid ID and copy it manually.');
+                        }
+                      }}
+                    >
+                      <Copy size={13} aria-hidden="true" /> Copy
+                    </button>
+                  )}
+                </div>
+              )}
+              {address && (
+                <div style={addressLineStyle}>
+                  <MapPin size={13} style={{ flexShrink: 0, marginTop: 2 }} /> {address}
+                </div>
+              )}
+              <div style={headerGridStyle}>
+                <HeaderField label="Diagnosis" value={patient.diagnosis} />
+                <HeaderField
+                  label="Attending physician"
+                  value={[clinical?.physicianName, clinical?.physicianPhone, clinical?.physicianFax ? `fax ${formatUSFaxNumber(clinical.physicianFax)}` : ''].filter(Boolean).join(' · ')}
+                />
+                <HeaderField label="Diet / special instructions" value={clinical?.diet} />
+                <HeaderField
+                  label="Vitals baselines"
+                  value={
+                    clinical?.vitalsBaselines && describeBaselines(clinical.vitalsBaselines)
+                      ? `${describeBaselines(clinical.vitalsBaselines)}${clinical.vitalsBaselinesNote ? ` (${clinical.vitalsBaselinesNote})` : ''}`
+                      : 'None set; age-based ranges apply'
+                  }
+                />
               </div>
-            )}
+              {team.length > 0 && (
+                <div style={teamRowStyle}>
+                  <span style={teamLabelStyle}>Care team:</span>
+                  {team.map((m) => (
+                    <span key={m.uid} style={teamChipStyle} title={m.name}>
+                      <span style={teamInitialsStyle}>{initialsOf(m.name)}</span>
+                      {m.name}
+                      {m.credential ? `, ${m.credential}` : ''}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </details>
           </header>
 
           {/* Tab bar */}
           <div className={styles.tabsWrap} data-more={tabsMore ? 'true' : 'false'}>
-          <div ref={tabBarRef} style={tabBarStyle} className={styles.tabs} role="tablist" aria-label="Dashboard sections">
+          <div ref={tabBarRef} className={styles.tabs} role="tablist" aria-label="Dashboard sections">
             {TABS.filter((t) => ((t.key !== 'careplan' && t.key !== 'communications') || !isNurse) && (t.key !== 'hours' || showHoursTab) && (t.key !== 'activity' || showActivityTab)).map((t) => (
               <button
                 key={t.key}
@@ -686,7 +684,6 @@ function ClientDashboardInner() {
                 role="tab"
                 aria-selected={tab === t.key}
                 onClick={() => setTab(t.key)}
-                style={{ ...tabBtnStyle, ...(tab === t.key ? tabBtnActiveStyle : null) }}
               >
                 {t.label}
                 {t.key === 'readiness' && readinessBadge > 0 && <span style={tabBadgeStyle}>{readinessBadge}</span>}
@@ -698,103 +695,75 @@ function ClientDashboardInner() {
 
           {tab === 'overview' && (
             <>
-              {/* Alert strip: every red condition anywhere on the dashboard,
-                  each jumping to where it lives. */}
-              {alerts.length > 0 ? (
-                <div style={alertStripStyle}>
-                  {alerts.map((a, i) => (
-                    <button key={i} type="button" onClick={a.go} style={alertItemStyle}>
-                      <AlertTriangle size={13} style={{ flexShrink: 0 }} /> {a.text}
-                    </button>
-                  ))}
-                </div>
-              ) : (
-                <div style={allClearStyle}>Nothing needs attention right now.</div>
-              )}
+              <CareContacts key={patientId} patientId={patientId} canEdit={realStaff && !isNurse}
+                actorName={profile?.displayName || user?.email || ''} onToast={showToast} />
+              <div className={styles.overviewLayout}>
+                <section className={styles.attention} aria-labelledby="needs-attention">
+                  <h2 id="needs-attention">Needs attention</h2>
+                  <div className={styles.visitPair}>
+                    <div><h3>Last documented visit</h3>
+                      {documentedVisit ? <>
+                        <strong>{fmtDate(documentedVisit.date)} {fmtTime(documentedVisit.time)}</strong>
+                        <span>{documentedVisit.nurse}</span>
+                        {documentedVisit.noteId ? role !== 'va' && <Link href={`/admin/submissions/${documentedVisit.noteId}`}>Open visit note →</Link>
+                          : <button onClick={() => setTab('schedule')}>View schedule →</button>}
+                      </> : <span>No visit documented in this record.</span>}
+                    </div>
+                    <div><h3>Next scheduled visit</h3>
+                      {nextVisit ? <><strong>{fmtDate(nextVisit.date)} {fmtTime(nextVisit.startTime)}</strong>
+                        <span>{[nextVisit.type === 'supervisory' ? 'Supervisory visit' : 'Shift', nextVisit.nurseName].filter(Boolean).join(' · ')}</span></> :
+                        <span>No upcoming visit on file.</span>}
+                      <button onClick={() => setTab('schedule')}>View schedule →</button>
+                    </div>
+                  </div>
+                  {followUps.length > 0 && (
+                    <section className={styles.followUps} aria-labelledby="follow-up-heading">
+                      <h3 id="follow-up-heading"><AlertTriangle size={14} aria-hidden="true" /> Follow-up needed</h3>
+                      <ul>
+                        {followUps.map(({ label, findings, go }) => (
+                          <li key={label}>
+                            <button type="button" onClick={go}>
+                              <strong>{label}</strong>
+                              <span className={styles.findings}>{findings.map(finding => <span key={finding}>{finding}</span>)}</span>
+                              <ChevronRight size={16} aria-hidden="true" />
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    </section>
+                  )}
+                  <HandoffBoardSection
+                    key={`ho-${patientId}`}
+                    patientId={patientId}
+                    actor={{ uid: user?.uid || '', name: profile?.displayName || user?.email || '' }}
+                    recipientPickerTeam={coreStaff && !isViewingAs ? patient?.assignedNurseIds : undefined}
+                    readerId={isNurse ? uid || '' : undefined}
+                    canPost={coreStaff || (realRole === 'nurse' && canUploadDocs)}
+                    onToast={showToast}
+                  />
+                </section>
 
-          {/* Stat tiles */}
-          <div style={tileGridStyle} className={styles.tileGrid}>
-            <StatTile
-              label="Last Visit"
-              value={lastVisit ? (daysSinceVisit === 0 ? 'Today' : `${daysSinceVisit}d ago`) : 'None yet'}
-              sub={lastVisit ? fmtDate(lastVisit) : 'No notes documented'}
-            />
-            <StatTile label="Visits This Month" value={String(visitsThisMonth)} sub={monthLabel(today.slice(0, 7))} />
-            <StatTile
-              label="Active Medications"
-              value={String(activeOrders.length)}
-              sub={prnCount > 0 ? `${prnCount} PRN` : activeOrders.length > 0 ? 'All scheduled' : 'None on file'}
-            />
-            <StatTile
-              label="MAR Compliance (30d)"
-              value={mar30.pctGiven === null ? '—' : `${mar30.pctGiven}%`}
-              sub={mar30.expected === 0 ? 'No scheduled doses due' : `${mar30.given}/${mar30.expected} scheduled doses given`}
-            />
-          </div>
+                <aside className={styles.recordOverview} aria-labelledby="record-overview">
+                  <h2 id="record-overview">Record overview</h2>
+                  <div>
+                    <StatTile label="Visits This Month" value={String(visitsThisMonth)} sub={monthLabel(today.slice(0, 7))} />
+                    <StatTile
+                      label="Active Medications"
+                      value={String(activeOrders.length)}
+                      sub={prnCount > 0 ? `${prnCount} PRN` : activeOrders.length > 0 ? 'All scheduled' : 'None on file'}
+                    />
+                    <StatTile
+                      label="MAR Compliance (30d)"
+                      value={mar30.pctGiven === null ? '—' : `${mar30.pctGiven}%`}
+                      sub={mar30.expected === 0 ? 'No scheduled doses due' : `${mar30.given}/${mar30.expected} scheduled doses given`}
+                    />
+                  </div>
+                  <button className={styles.documentLink} type="button" onClick={() => setTab('documents')}>
+                    <FolderOpen size={15} /> View documents
+                  </button>
+                </aside>
+              </div>
 
-              {/* Next visits, compact — the full calendar lives on Schedule */}
-              <section style={sectionCardStyle}>
-                <div style={{ ...sectionTitleStyle, marginBottom: 12 }}>
-                  <CalendarClock size={16} /> Next Visits
-                </div>
-                {nextVisits.length === 0 ? (
-                  <div style={emptyInlineStyle}>No upcoming visits scheduled.</div>
-                ) : (
-                  <ul style={miniVisitListStyle}>
-                    {nextVisits.map((v) => (
-                      <li key={v.id} style={miniVisitRowStyle}>
-                        <span style={{ fontWeight: 700, color: '#1a3a5c', minWidth: 96, flexShrink: 0 }}>{fmtDate(v.date)}</span>
-                        <span style={{ color: '#2c3e50', minWidth: 0 }}>
-                          {v.type === 'supervisory' ? 'Supervisory Visit' : 'Shift'}
-                          {v.startTime ? ` · ${fmtTime(v.startTime)}` : ''}
-                          {v.nurseName ? ` · ${v.nurseName}` : ''}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                <button type="button" onClick={() => setTab('schedule')} style={jumpLinkStyle}>
-                  Full Schedule
-                </button>
-              </section>
-
-              {/* Day program: where the client spends the day and who to call
-                  there. */}
-              <DayProgramSection
-                key={`dp-${patientId}`}
-                patientId={patientId}
-                canEdit={realStaff}
-                actorName={profile?.displayName || user?.email || ''}
-                onToast={showToast}
-              />
-              {/* Physicians: every doctor with phone and fax (reference
-                  directory; the attending on the clinical profile drives
-                  verbal orders and PPOT). */}
-              <PhysiciansSection
-                key={`ph-${patientId}`}
-                patientId={patientId}
-                canEdit={realStaff}
-                actorName={profile?.displayName || user?.email || ''}
-                onToast={showToast}
-              />
-              {/* Guardian and responsible parties: who signs consents and
-                  releases, plus payee/conservator contacts. */}
-              <GuardianSection
-                key={`gd-${patientId}`}
-                patientId={patientId}
-                canEdit={realStaff}
-                actorName={profile?.displayName || user?.email || ''}
-                onToast={showToast}
-              />
-              {/* Support coordinator: who writes the ISP and handles
-                  authorizations and the annual meeting. */}
-              <SupportCoordinatorSection
-                key={`sc-${patientId}`}
-                patientId={patientId}
-                canEdit={realStaff}
-                actorName={profile?.displayName || user?.email || ''}
-                onToast={showToast}
-              />
               {/* Quick notes — the lightweight jot-it-down sibling of the
                   progress note (author/time auto-captured, immutable). Keyed
                   by patient so NOTHING (esp. an open modal with typed text)
@@ -803,17 +772,6 @@ function ClientDashboardInner() {
                 key={patientId}
                 patientId={patientId}
                 actor={{ uid: user?.uid || '', name: profile?.displayName || user?.email || '' }}
-                onToast={showToast}
-              />
-              {/* Handoff board: nurse-to-nurse messages on this client, with
-                  read receipts. Posting is for core staff or an assigned nurse
-                  (the API re-checks); acknowledging is the real user's own action. */}
-              <HandoffBoardSection
-                key={`ho-${patientId}`}
-                patientId={patientId}
-                actor={{ uid: user?.uid || '', name: profile?.displayName || user?.email || '' }}
-                recipientPickerTeam={coreStaff && !isViewingAs ? patient?.assignedNurseIds : undefined}
-                canPost={coreStaff || (realRole === 'nurse' && canUploadDocs)}
                 onToast={showToast}
               />
               {/* Verbal orders: telephone orders and their signature status. Taking
@@ -1207,10 +1165,10 @@ function HeaderField({ label, value, highlight }: { label: string; value?: strin
 
 function StatTile({ label, value, sub }: { label: string; value: string; sub?: string }) {
   return (
-    <div style={tileStyle}>
-      <div style={tileLabelStyle}>{label}</div>
-      <div style={tileValueStyle}>{value}</div>
-      {sub && <div style={tileSubStyle}>{sub}</div>}
+    <div className={styles.metric}>
+      <div className={styles.metricLabel}>{label}</div>
+      <div className={styles.metricValue}>{value}</div>
+      {sub && <div className={styles.metricDetail}>{sub}</div>}
     </div>
   );
 }
@@ -1257,12 +1215,8 @@ function ReadinessCard({
 }
 
 const NAVY = '#1a3a5c';
-const containerStyle: React.CSSProperties = { maxWidth: 1080, margin: '0 auto', padding: 20 };
-const backLinkStyle: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 6, color: '#0e7c4a', fontSize: 13.5, fontWeight: 600, textDecoration: 'none' };
+const backLinkStyle: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 6, color: '#185487', fontSize: 13.5, fontWeight: 600, textDecoration: 'none' };
 const emptyCardStyle: React.CSSProperties = { padding: '32px 16px', textAlign: 'center', color: '#7f8c8d', fontSize: 14, background: 'white', border: '1px solid #e5e7eb', borderRadius: 12 };
-const headerCardStyle: React.CSSProperties = { background: 'white', border: '1px solid #e5e7eb', borderRadius: 12, padding: 18, marginBottom: 14 };
-const avatarStyle: React.CSSProperties = { width: 52, height: 52, borderRadius: 14, background: '#e8eef4', color: NAVY, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontWeight: 800, fontSize: 18, flexShrink: 0 };
-const titleStyle: React.CSSProperties = { fontSize: 22, color: '#1f2937', margin: 0, lineHeight: 1.2 };
 const identityLineStyle: React.CSSProperties = { fontSize: 13.5, color: '#5c6b7a', marginTop: 4, overflowWrap: 'anywhere' };
 const addressLineStyle: React.CSSProperties = { display: 'flex', alignItems: 'flex-start', gap: 5, fontSize: 13, color: '#5c6b7a', marginTop: 4, overflowWrap: 'anywhere' };
 const headerGridStyle: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 200px), 1fr))', gap: 12, marginTop: 14, paddingTop: 14, borderTop: '1px solid #f1f3f5' };
@@ -1272,64 +1226,8 @@ const teamRowStyle: React.CSSProperties = { display: 'flex', alignItems: 'center
 const teamLabelStyle: React.CSSProperties = { fontSize: 12, fontWeight: 700, color: '#8a949e', textTransform: 'uppercase', letterSpacing: 0.4 };
 const teamChipStyle: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 6, maxWidth: '100%', overflowWrap: 'anywhere', background: '#f8fafc', border: '1px solid #e5e7eb', borderRadius: 999, padding: '3px 10px 3px 4px', fontSize: 12.5, color: '#2c3e50', fontWeight: 600 };
 const teamInitialsStyle: React.CSSProperties = { width: 22, height: 22, borderRadius: 999, background: '#e8eef4', color: NAVY, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 10, fontWeight: 800 };
-const tileGridStyle: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 200px), 1fr))', gap: 12, marginBottom: 14 };
-const tileStyle: React.CSSProperties = { background: 'white', border: '1px solid #e5e7eb', borderRadius: 12, padding: '14px 16px', minWidth: 0 };
-const tileLabelStyle: React.CSSProperties = { fontSize: 11.5, fontWeight: 700, color: '#8a949e', textTransform: 'uppercase', letterSpacing: 0.4 };
-const tileValueStyle: React.CSSProperties = { fontSize: 24, fontWeight: 800, color: '#1f2937', marginTop: 4, lineHeight: 1.1 };
-const tileSubStyle: React.CSSProperties = { fontSize: 12.5, color: '#7f8c8d', marginTop: 3 };
 const sectionCardStyle: React.CSSProperties = { background: 'white', border: '1px solid #e5e7eb', borderRadius: 12, padding: 18, marginBottom: 14 };
-// Folder-style tabs: the active tab is a raised white card that fuses with
-// the page below (its bottom border goes white over the bar's rule line);
-// inactive tabs sit muted behind it. Every border property is LONGHAND in
-// both states — mixing a border shorthand with a longhand override makes
-// React drop/re-add properties across rerenders (dev warning + real styling
-// bugs), so the keys stay constant and only their values change.
-const TAB_EDGE = '#d0d7de';
-const tabBarStyle: React.CSSProperties = { display: 'flex', alignItems: 'flex-end', gap: 4, margin: '4px 0 16px', overflowX: 'auto', borderBottomWidth: 1, borderBottomStyle: 'solid', borderBottomColor: TAB_EDGE, paddingTop: 2 };
-const tabBtnStyle: React.CSSProperties = {
-  display: 'inline-flex',
-  alignItems: 'center',
-  gap: 6,
-  background: '#e8edf2',
-  color: '#5c6b7a',
-  padding: '9px 16px',
-  fontSize: 13.5,
-  fontWeight: 600,
-  cursor: 'pointer',
-  fontFamily: 'inherit',
-  whiteSpace: 'nowrap',
-  borderTopLeftRadius: 10,
-  borderTopRightRadius: 10,
-  marginBottom: -1,
-  borderTopWidth: 1,
-  borderTopStyle: 'solid',
-  borderTopColor: TAB_EDGE,
-  borderLeftWidth: 1,
-  borderLeftStyle: 'solid',
-  borderLeftColor: TAB_EDGE,
-  borderRightWidth: 1,
-  borderRightStyle: 'solid',
-  borderRightColor: TAB_EDGE,
-  borderBottomWidth: 1,
-  borderBottomStyle: 'solid',
-  borderBottomColor: TAB_EDGE,
-};
-const tabBtnActiveStyle: React.CSSProperties = {
-  background: 'white',
-  color: '#1a3a5c',
-  fontWeight: 700,
-  borderTopColor: '#1a3a5c',
-  borderTopWidth: 3,
-  paddingTop: 7,
-  borderBottomColor: 'white',
-};
 const tabBadgeStyle: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', justifyContent: 'center', minWidth: 17, height: 17, padding: '0 4px', borderRadius: 999, background: '#b3261e', color: 'white', fontSize: 10.5, fontWeight: 700 };
-const alertStripStyle: React.CSSProperties = { display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 14 };
-const alertItemStyle: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 6, background: '#fdeaea', color: '#b3261e', border: '1px solid #f3c1bd', borderRadius: 999, padding: '6px 13px', fontSize: 12.5, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' };
-const allClearStyle: React.CSSProperties = { background: '#e8f4e8', color: '#1e5c1e', borderRadius: 8, padding: '8px 13px', fontSize: 12.5, fontWeight: 600, marginBottom: 14 };
-const miniVisitListStyle: React.CSSProperties = { listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 6 };
-const miniVisitRowStyle: React.CSSProperties = { display: 'flex', alignItems: 'baseline', gap: 10, padding: '7px 10px', background: '#f8fafc', borderRadius: 8, fontSize: 13 };
-const jumpLinkStyle: React.CSSProperties = { background: 'transparent', border: 'none', color: '#1a3a5c', fontSize: 12.5, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', padding: '8px 2px 0', textDecoration: 'underline' };
 const sectionTitleStyle: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 8, fontSize: 15, fontWeight: 700, color: NAVY };
 const sectionSubStyle: React.CSSProperties = { fontSize: 12.5, color: '#7f8c8d', margin: '6px 0 12px', lineHeight: 1.5 };
 const readinessGridStyle: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 230px), 1fr))', gap: 10 };

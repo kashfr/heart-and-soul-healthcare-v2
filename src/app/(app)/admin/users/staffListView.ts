@@ -15,7 +15,7 @@ export interface StaffListItem {
   role: string | null;
   credential: string | null;
   active: boolean;
-  hasSignedIn: boolean;
+  hasSignedIn: boolean | null;
 }
 
 /** Case-insensitive substring match across the visible columns. A digits-only
@@ -30,10 +30,6 @@ export function staffMatchesQuery(s: StaffListItem, query: string): boolean {
   return qDigits.length > 0 && (s.phone || '').replace(/\D/g, '').includes(qDigits);
 }
 
-// Status ranks Active → Pending → Deactivated so an ascending sort reads
-// healthiest-first. Within one table only two of the three occur (the page
-// splits active from deactivated), but ranking all three keeps the
-// comparator table-agnostic.
 function sortValue(s: StaffListItem, key: StaffSortKey): string | number {
   switch (key) {
     case 'name':
@@ -47,7 +43,9 @@ function sortValue(s: StaffListItem, key: StaffSortKey): string | number {
     case 'credential':
       return s.credential || '';
     case 'status':
-      return !s.active ? 2 : s.hasSignedIn ? 0 : 1;
+      if (!s.active) return 3;
+      if (s.hasSignedIn == null) return 2;
+      return s.hasSignedIn ? 0 : 1;
   }
 }
 
