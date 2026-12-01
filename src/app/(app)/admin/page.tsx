@@ -8,6 +8,7 @@ import { loadDraft, subscribePendingDupCount, type NoteDraft } from '@/lib/draft
 import { subscribeMyOpenClarifications } from '@/lib/clarifications';
 import type { Role } from '@/lib/auth';
 import { canAuthorSupervisoryVisit } from '@/lib/supervisoryVisit';
+import SupervisorFollowUp from '@/components/SupervisorFollowUp';
 import HandoffInbox, { HandoffInboxTitle } from '@/components/HandoffInbox';
 
 interface Card {
@@ -211,6 +212,8 @@ export default function AdminDashboardPage() {
             </p>
           </div>
         </header>
+
+        {(role === 'admin' || role === 'supervisor') && <SupervisorFollowUp key={effectiveUid} />}
 
         {pendingDup > 0 && (
           <Link href="/admin/in-progress" style={{ textDecoration: 'none' }}>
