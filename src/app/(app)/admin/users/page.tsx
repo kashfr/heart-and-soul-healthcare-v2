@@ -227,7 +227,7 @@ export default function AdminUsersPage() {
 
   return (
     <div className={styles.page}>
-      <div className={styles.wrap}>
+      <div className={`portal-page-width ${styles.wrap}`}>
         <header className={styles.header}>
           <h1>Staff &amp; Roles</h1>
           <button onClick={() => setAddOpen(true)} className={btnPrimary}>

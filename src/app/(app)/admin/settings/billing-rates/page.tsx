@@ -108,7 +108,7 @@ function BillingRatesInner() {
   }, []);
 
   return (
-    <div style={pageStyle}>
+    <div className="portal-page-width" style={{ paddingBlock: '24px 60px' }}>
       <Link href="/admin/settings" style={backLinkStyle}>
         <ArrowLeft size={14} /> Back to Settings
       </Link>
@@ -329,7 +329,6 @@ function RateForm({ existing, uid, onCancel, onSaved }: {
   );
 }
 
-const pageStyle: CSSProperties = { maxWidth: 1100, margin: '0 auto', padding: '24px 20px 60px' };
 const backLinkStyle: CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 6, color: NAVY, fontSize: 13, fontWeight: 600, textDecoration: 'none', marginBottom: 12 };
 const headerStyle: CSSProperties = { display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap', marginBottom: 16 };
 const titleStyle: CSSProperties = { display: 'flex', alignItems: 'center', gap: 8, fontSize: 22, color: '#2c3e50', margin: 0 };

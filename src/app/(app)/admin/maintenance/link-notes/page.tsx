@@ -74,12 +74,6 @@ interface DuplicateAuditResult {
   groups: DuplicateGroup[];
 }
 
-const wrapStyle: React.CSSProperties = {
-  padding: 24,
-  maxWidth: 960,
-  margin: '0 auto',
-};
-
 const headerStyle: React.CSSProperties = {
   display: 'flex',
   alignItems: 'flex-start',
@@ -293,7 +287,7 @@ export default function LinkNotesPage() {
   // than seeing an empty page.
   if (profile && profile.role !== 'admin') {
     return (
-      <div style={wrapStyle}>
+      <div className="portal-page-width" style={{ paddingBlock: 24 }}>
         <h1 style={titleStyle}>Maintenance</h1>
         <p style={subStyle}>
           This page is admin-only.{' '}
@@ -306,7 +300,7 @@ export default function LinkNotesPage() {
   }
 
   return (
-    <div style={wrapStyle}>
+    <div className="portal-page-width" style={{ paddingBlock: 24 }}>
       <div style={headerStyle}>
         <div>
           <h1 style={titleStyle}>Link Unmatched Progress Notes</h1>

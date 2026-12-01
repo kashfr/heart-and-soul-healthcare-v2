@@ -589,7 +589,7 @@ function ClientsRosterInner() {
 
   return (
     <div className={styles.page}>
-      <div className={styles.wrap}>
+      <div className={`portal-page-width ${styles.wrap}`}>
         <Link href="/admin" className={styles.back}><ArrowLeft size={14} /> Back to Dashboard</Link>
         <header className={styles.header}>
           <div className={styles.heading}>

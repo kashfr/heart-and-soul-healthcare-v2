@@ -216,7 +216,7 @@ export default function AdminSettingsPage() {
   if (!ready) {
     return (
       <div style={containerStyle}>
-        <div style={wrapStyle}>
+        <div className="portal-page-width">
           <p style={{ color: '#7f8c8d' }}>Loading settings…</p>
         </div>
       </div>
@@ -225,7 +225,7 @@ export default function AdminSettingsPage() {
   if (role !== 'admin') {
     return (
       <div style={containerStyle}>
-        <div style={wrapStyle}>
+        <div className="portal-page-width">
           <p style={{ color: '#7f8c8d' }}>Admin only.</p>
         </div>
       </div>
@@ -545,7 +545,7 @@ export default function AdminSettingsPage() {
 
   return (
     <div style={containerStyle}>
-      <div style={wrapStyle}>
+      <div className="portal-page-width">
         <div style={{ marginBottom: 16 }}>
           <Link href="/admin" style={backLinkStyle}>
             <ArrowLeft size={14} /> Back to Dashboard
@@ -1902,9 +1902,8 @@ function Toggle({
 const containerStyle: React.CSSProperties = {
   minHeight: '70vh',
   background: '#f5f7fa',
-  padding: '32px 20px',
+  paddingBlock: 32,
 };
-const wrapStyle: React.CSSProperties = { maxWidth: 900, margin: '0 auto' };
 const backLinkStyle: React.CSSProperties = {
   display: 'inline-flex',
   alignItems: 'center',
