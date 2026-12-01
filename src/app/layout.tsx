@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { AuthProvider } from "@/components/AuthProvider";
 import { ImpersonationProvider } from "@/components/ImpersonationProvider";
 import SiteAnalytics from "@/components/SiteAnalytics";
+import VisitTracker from "@/components/VisitTracker";
 import ConfirmHost from "@/components/ConfirmHost";
 import "./globals.css";
 
@@ -88,6 +89,9 @@ export default function RootLayout({
         {/* Google Analytics, scoped to public marketing pages only — it must
             never load on PHI routes (GA is not a HIPAA-covered service). */}
         <SiteAnalytics />
+        {/* First-party "how they found us" trail for referrals. Public pages
+            only, kept in the visitor's browser until they submit a referral. */}
+        <VisitTracker />
         <ImpersonationProvider>
           <AuthProvider>{children}</AuthProvider>
         </ImpersonationProvider>

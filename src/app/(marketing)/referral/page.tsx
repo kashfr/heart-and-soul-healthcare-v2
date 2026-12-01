@@ -48,6 +48,7 @@ import { collection, addDoc, serverTimestamp } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import HighAcuityNursePrompt from './HighAcuityNursePrompt';
 import { processReferralSubmission } from '@/app/actions';
+import { readVisitAttribution } from '@/components/VisitTracker';
 import { ScrollReveal } from '@/components/animations';
 import { motion, AnimatePresence } from 'framer-motion';
 import styles from './page.module.css';
@@ -215,6 +216,11 @@ export default function ReferralPage() {
   // motion (smooth, or instant under prefers-reduced-motion), so no behavior
   // is forced here.
   const formCardRef = useRef<HTMLFormElement>(null);
+  // When the form was opened, for the "time on form" figure sent with the referral.
+  const openedAtRef = useRef<number | null>(null);
+  useEffect(() => {
+    openedAtRef.current = Date.now();
+  }, []);
   const prevStepRef = useRef(step);
   useEffect(() => {
     if (prevStepRef.current !== step) {
@@ -741,7 +747,8 @@ export default function ReferralPage() {
       });
 
       // 2. Send Email Notification & Add to CRM
-      const result = await processReferralSubmission(submissionData);
+      const formSeconds = openedAtRef.current ? Math.round((Date.now() - openedAtRef.current) / 1000) : null;
+      const result = await processReferralSubmission(submissionData, readVisitAttribution(formSeconds));
       if (result && result.success === false) {
         // Server-side refusal (the same screen the form runs). Show the
         // reason instead of the generic error.

@@ -36,6 +36,7 @@ import {
   type Referral, type ReferralActivity, type ReferralActivityType,
   type ReferralStage, type StaffOption, type ReferralShare, type ShareStatus,
 } from './types';
+import { attributionRows } from '@/lib/visitAttribution';
 
 interface Props {
   referral: Referral;
@@ -328,6 +329,22 @@ export default function ReferralDetail({
               ))}
             </tbody>
           </table>
+
+          {referral.attribution && (
+            <>
+              <div style={sectionTitleStyle}>How They Found Us</div>
+              <table style={detailTableStyle}>
+                <tbody>
+                  {attributionRows(referral.attribution, formatDateTime).map((row) => (
+                    <tr key={row.label}>
+                      <td style={detailLabelStyle}>{row.label}</td>
+                      <td style={detailValueStyle}>{row.value}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </>
+          )}
 
           {patientId && (
             <div style={clientNoteStyle}>

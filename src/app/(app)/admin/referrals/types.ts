@@ -12,6 +12,7 @@ import {
 import { assessReferralFit } from '@/lib/referralFit';
 import type { IntakeSettings } from '@/lib/settings';
 import type { PhoneIntake } from '@/lib/phoneReferralShared';
+import type { VisitAttribution } from '@/lib/visitAttribution';
 
 export type ReferralSource = 'gapp-website' | 'hs-website' | 'phone';
 export type ReferralStatus = 'new' | 'contacted' | 'archived';
@@ -105,6 +106,8 @@ export interface Referral {
   phoneIntake?: PhoneIntake | null;
   /** A website referral's answers as sent (from 10/2026), for screened edits. */
   intakeAnswers?: unknown;
+  /** How the submitter reached the site (website referrals from 12/2026). */
+  attribution?: VisitAttribution | null;
 }
 
 /**
