@@ -22,6 +22,7 @@ import { getPatients, getPatientClinical, type Patient } from '@/lib/patients';
 import { baselinesToNoteFields } from '@/lib/vitalsBaselines';
 import { isBpRoutinelyRequired } from '@/lib/vitalRanges';
 import { computeAgeString } from '@/lib/age';
+import { todayEasternISO } from '@/lib/documentDate';
 import { formatDateUS } from '@/lib/dateFormat';
 import {
   saveSubmission,
@@ -633,9 +634,13 @@ function OversightNotePageInner() {
     // The printed location is the dropdown answer, or the typed place for "Other".
     if (values.ov_locationChoice !== OVERSIGHT_LOCATION_OTHER) values.ov_locationOther = '';
     values.ov_location = locationFromChoice(String(values.ov_locationChoice || ''), String(values.ov_locationOther || ''));
-    // The signature is applied at the end of the visit; stamp the signed date
-    // from the visit date so the signature block never renders "Date Signed: --".
-    values.q62_shiftEndDate = String(values.q6_dateofService || '');
+    // Older unsigned-date drafts must capture a dated signature before filing.
+    // Amendments retain the original date unless a fresh signature is drawn.
+    if (!isEditMode && values.q61_signature && !values.q62_shiftEndDate) {
+      setFieldErrors({ q61_signature: 'Clear the saved signature and sign again to record the signing date.' });
+      escortToField('q61_signature');
+      return;
+    }
 
     const issues = getOversightIncomplete(values as Record<string, string>);
     if (issues.length > 0) {
@@ -1470,10 +1475,12 @@ function OversightNotePageInner() {
                     initialSignature={initialSignature}
                     onChange={(dataUrl) => {
                       setValue('q61_signature', dataUrl);
+                      setValue('q62_shiftEndDate', dataUrl ? todayEasternISO() : '');
                       if (dataUrl) clearFieldError('q61_signature');
                     }}
                   />
                 </div>
+                {watch('q62_shiftEndDate') && <p>Date signed · {formatDateUS(String(watch('q62_shiftEndDate')))}</p>}
                 <FieldError message={fe('q61_signature')} />
                 <div className={styles.signaturePadControls}>
                   <button

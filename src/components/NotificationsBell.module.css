@@ -31,3 +31,6 @@
     overscroll-behavior: contain;
   }
 }
+
+.preview { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: #edf6f7; padding: 10px 14px; color: #184b52; font-size: 14px; }
+.preview small { display: block; margin-top: 2px; font-size: 12px; }

@@ -19,6 +19,16 @@ answers with the deployed commit, the Cloud Build id, and when the image was
 built. Compare `shortCommit` with the merge commit on `main`. Cloud Build
 usually finishes within a few minutes of the merge.
 
+## Monthly oversight reminder routing
+
+The supervisor dashboard and morning reminder job read the same server-only Firestore document,
+`oversightReminderSettings/routing`. Its `clients` map contains client IDs as keys and arrays of
+staff UIDs as values. An explicit list limits that client's reminders to eligible recipients on
+the list. Other clients use their assigned RNs, then active RN supervisors for shared coverage.
+For a new environment, initialize and verify this document before enabling the job. A missing or
+invalid routing document stops oversight delivery. The signed-in dashboard can preview the
+selected recipients' bells without sending a notification.
+
 ## After merging a PR that touched these files
 
 **`firestore.rules`**

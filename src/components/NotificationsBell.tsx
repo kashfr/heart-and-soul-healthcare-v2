@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { Timestamp } from 'firebase/firestore';
 import { useRouter } from 'next/navigation';
 import { Bell, CheckCheck, X } from 'lucide-react';
 import { useAuth } from '@/components/AuthProvider';
@@ -12,6 +13,7 @@ import {
   subscribeNotifications,
   type PortalNotification,
 } from '@/lib/notifications';
+import type { OversightBellPreview } from './OversightBellPreview';
 import styles from './NotificationsBell.module.css';
 
 function ago(n: PortalNotification): string {
@@ -34,11 +36,16 @@ function ago(n: PortalNotification): string {
  * Everything here is behind the login, so
  * the text may name clients — the off-portal SMS/email deliberately don't.
  */
-export default function NotificationsBell() {
+export default function NotificationsBell({ preview, onEndPreview }: {
+  preview?: OversightBellPreview;
+  onEndPreview?: () => void;
+} = {}) {
   const { user } = useAuth();
   const router = useRouter();
-  const [items, setItems] = useState<PortalNotification[]>([]);
-  const [open, setOpen] = useState(false);
+  const [items, setItems] = useState<PortalNotification[]>(() => preview?.reminders.map(({ id, href, text }) => ({
+    id, href, text, userId: preview.recipient.id, kind: 'monthly-oversight', readAt: null,
+  })) || []);
+  const [open, setOpen] = useState(!!preview);
   // Dismissed rows disappear at once; the snapshot confirms a moment later.
   // A failed write brings the row back with a short message.
   const [hidden, setHidden] = useState<Set<string>>(() => new Set());
@@ -46,19 +53,22 @@ export default function NotificationsBell() {
   const wrapRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (!user?.uid) return;
+    if (preview || !user?.uid) return;
     return subscribeNotifications(user.uid, setItems);
-  }, [user?.uid]);
+  }, [user?.uid, preview]);
 
   // Close on outside click.
   useEffect(() => {
     if (!open) return;
     const onDown = (e: MouseEvent) => {
-      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) setOpen(false);
+      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
+        setOpen(false);
+        if (preview) onEndPreview?.();
+      }
     };
     document.addEventListener('mousedown', onDown);
     return () => document.removeEventListener('mousedown', onDown);
-  }, [open]);
+  }, [open, preview, onEndPreview]);
 
   if (!user) return null;
   const shown = items.filter((n) => !(n.id && hidden.has(n.id)));
@@ -69,6 +79,7 @@ export default function NotificationsBell() {
     const ids = ns.map((n) => n.id).filter((id): id is string => !!id);
     setDismissError(false);
     setHidden((prev) => new Set([...prev, ...ids]));
+    if (preview) return;
     write().catch((err) => {
       console.error('Dismissing notifications failed:', err);
       setHidden((prev) => {
@@ -85,9 +96,19 @@ export default function NotificationsBell() {
     hide(read, () => dismissReadNotifications(read));
   };
 
-  const openItem = (n: PortalNotification) => {
+  const markAllRead = () => {
+    if (preview) setItems(previous => previous.map(n => ({ ...n, readAt: n.readAt || Timestamp.now() })));
+    else void markAllNotificationsRead(shown);
+  };
+
+  const close = () => {
     setOpen(false);
-    if (n.id && !n.readAt) void markNotificationRead(n.id);
+    if (preview) onEndPreview?.();
+  };
+
+  const openItem = (n: PortalNotification) => {
+    close();
+    if (!preview && n.id && !n.readAt) void markNotificationRead(n.id);
     if (n.href) router.push(n.href);
   };
 
@@ -95,7 +116,8 @@ export default function NotificationsBell() {
     <div ref={wrapRef} style={{ position: 'relative' }}>
       <button
         type="button"
-        onClick={() => setOpen((o) => !o)}
+        onClick={() => open ? close() : setOpen(true)}
+        aria-expanded={open}
         aria-label={unread > 0 ? `Notifications, ${unread} unread` : 'Notifications'}
         style={bellBtnStyle}
       >
@@ -105,11 +127,15 @@ export default function NotificationsBell() {
 
       {open && (
         <div className={styles.panel} role="menu" aria-label="Notifications">
+          {preview && <div className={styles.preview}>
+            <div><strong>{preview.recipient.name}</strong><small>Bell preview · Selected oversight reminders</small></div>
+            <button type="button" onClick={close} style={headBtnStyle} autoFocus>Exit preview</button>
+          </div>}
           <div style={panelHeadStyle}>
             <span style={{ fontWeight: 700, fontSize: 13.5, color: '#1f2937' }}>Notifications</span>
             <span style={headActionsStyle}>
               {unread > 0 && (
-                <button type="button" style={headBtnStyle} onClick={() => void markAllNotificationsRead(shown)}>
+                <button type="button" style={headBtnStyle} onClick={markAllRead}>
                   <CheckCheck size={13} /> Mark All Read
                 </button>
               )}

@@ -32,6 +32,7 @@ import { useViewAs } from './ImpersonationProvider';
 import { useSettings } from './SettingsProvider';
 import UserMenu from './UserMenu';
 import NotificationsBell from './NotificationsBell';
+import { OpenOversightBellPreview, type OversightBellPreview } from './OversightBellPreview';
 import ClarificationGate from './ClarificationGate';
 import CorrectionsBlockGate from './CorrectionsBlockGate';
 import AnnouncementGate from './AnnouncementGate';
@@ -194,6 +195,10 @@ export function AppShell({ children }: { children: ReactNode }) {
   const { settings: appSettings } = useSettings();
   const pathname = usePathname();
   const router = useRouter();
+  const [bellPreview, setBellPreview] = useState<OversightBellPreview | null>(null);
+  const canPreviewBell = pathname === '/admin' && (role === 'admin' || role === 'supervisor');
+  const activePreview = canPreviewBell ? bellPreview : null;
+  useEffect(() => setBellPreview(null), [pathname, effectiveUid]);
   const [mobileOpen, setMobileOpen] = useState(false);
   // Read preferences after hydration so server and client markup agree.
   const [collapsed, setCollapsed] = useState(false);
@@ -569,11 +574,16 @@ export function AppShell({ children }: { children: ReactNode }) {
           </button>
           <div className="app-shell-title">{currentTitle}</div>
           <div style={{ flex: 1 }} />
-          <NotificationsBell />
+          <NotificationsBell key={activePreview ? 'preview-' + activePreview.recipient.id : 'live'}
+            preview={activePreview || undefined} onEndPreview={() => setBellPreview(null)} />
           <UserMenu />
         </header>
 
-        <main className="app-shell-content">{children}</main>
+        <main className="app-shell-content">
+          <OpenOversightBellPreview.Provider value={canPreviewBell ? setBellPreview : null}>
+            {children}
+          </OpenOversightBellPreview.Provider>
+        </main>
       </div>
       </div>
 

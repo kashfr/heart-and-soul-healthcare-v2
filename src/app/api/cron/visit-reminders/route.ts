@@ -6,6 +6,7 @@ import { sendVisitNotice } from '@/lib/emails/visitNotice';
 import { createPortalNotification } from '@/lib/notificationsServer';
 import { recordCommunication } from '@/lib/communicationsServer';
 import { sweepServicePlanReminders } from '@/lib/servicePlanRemindersServer';
+import { sendOversightBells } from '@/lib/supervisorFollowUpServer';
 import { sweepSupervisoryVisits } from '@/lib/supervisorySchedulingServer';
 import {
   needsMorningNudge,
@@ -201,8 +202,19 @@ export async function GET(request: Request) {
       }
     }
 
+    let oversightBells: number | { error: string } | null = null;
+    if (window === 'morning') {
+      try {
+        oversightBells = await sendOversightBells(agencyDateISO(0));
+      } catch (err) {
+        console.error('Monthly oversight reminder sweep failed:', err);
+        oversightBells = { error: 'Monthly oversight reminders failed.' };
+      }
+    }
+
     return NextResponse.json({
       ok: true,
+      oversightBells,
       servicePlans,
       supervisoryVisits,
       window,
