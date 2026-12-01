@@ -40,7 +40,7 @@ async function readOversight(today: string) {
   const [selected, reports, patients, users, forms, notes, authorizations] = await Promise.all([
     selectedOversightRecipients(),
     db.collection('reportedOversightVisits').get(),
-    db.collection('patients').select('name', 'serviceLevel', 'serviceStartedOn', 'assignedNurseIds', 'active', 'archived', 'isTestAccount').get(),
+    db.collection('patients').select('name', 'program', 'serviceLevel', 'serviceStartedOn', 'assignedNurseIds', 'active', 'archived', 'isTestAccount').get(),
     db.collection('users').select('displayName', 'name', 'role', 'credential', 'active', 'isTestAccount').get(),
     db.collection('patientDocuments').where('category', '==', 'RN Oversight').select('patientId', 'docDate', 'archived').get(),
     db.collection('progressNotes').where('noteType', '==', 'rn-oversight-visit').select('patientId', 'q6_dateofService', 'archivedAt', 'status').get(),
@@ -50,7 +50,7 @@ async function readOversight(today: string) {
     id: d.id, name: d.get('displayName') || d.get('name') || 'Unnamed staff member', role: d.get('role'), credential: String(d.get('credential') || '').toUpperCase(),
   })).sort((a, b) => a.name.localeCompare(b.name));
   const clients = patients.docs.filter(d => d.get('name') && d.get('active') !== false && !d.get('archived') && !d.get('isTestAccount') && !(d.get('serviceStartedOn') > today)).map(d => ({
-    id: d.id, name: String(d.get('name')), serviceLevel: String(d.get('serviceLevel') || ''), started: String(d.get('serviceStartedOn') || ''),
+    id: d.id, name: String(d.get('name')), program: d.get('program'), serviceLevel: String(d.get('serviceLevel') || ''), started: String(d.get('serviceStartedOn') || ''),
     team: Array.isArray(d.get('assignedNurseIds')) ? d.get('assignedNurseIds') as string[] : [],
   }));
   const byForm = groupByClient(forms.docs.filter(d => !d.get('archived')));

@@ -52,10 +52,13 @@ vi.mock('@/lib/patientDocuments', () => mockDocuments);
 
 vi.mock('@/components/SignatureCanvas', () => ({
   __esModule: true,
-  default: () => null,
+  default: ({ onChange }: { onChange: (value: string) => void }) =>
+    <button type="button" onClick={() => onChange('data:image/png;base64,sample')}>Draw signature</button>,
 }));
 
 import OversightNotePage from './page';
+import { todayEasternISO } from '@/lib/documentDate';
+import { formatDateUS } from '@/lib/dateFormat';
 
 const rnProfile = { displayName: 'Souz Payne', credential: 'RN' };
 
@@ -93,6 +96,16 @@ describe('OversightNotePage', () => {
     await waitFor(() => {
       expect(screen.getByLabelText(/RN name/i)).toHaveValue('Souz Payne');
     });
+  });
+
+  it('dates a late signature on the day it is drawn and preserves the earlier visit date', async () => {
+    render(<OversightNotePage />);
+    await screen.findByRole('option', { name: /Nate Example/ });
+    const visitDate = screen.getByLabelText(/Date of visit/);
+    fireEvent.change(visitDate, { target: { value: '2020-03-14' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Draw signature' }));
+    expect(screen.getByText('Date signed · ' + formatDateUS(todayEasternISO()))).toBeInTheDocument();
+    expect(visitDate).toHaveValue('2020-03-14');
   });
 
   it('asks for vitals, the same block as the shift note', () => {

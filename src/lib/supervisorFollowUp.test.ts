@@ -32,6 +32,10 @@ describe('monthly RN oversight follow-up', () => {
     expect(oversightReminders(old, [], [], staff, '2026-11-30')).toEqual([]);
     expect(oversightReminders({ ...client, started: '2026-12-01' }, [], [], staff, '2026-11-30')).toEqual([]);
   });
+  it('includes a NOW/COMP client whose staffing level has not yet been entered', () => {
+    const unclassified = { ...client, program: 'now-comp', serviceLevel: '' };
+    expect(oversightReminders(unclassified, ['2026-10-14'], [], staff, '2026-11-30')).toHaveLength(1);
+  });
   it('handles leap months and explicit RN oversight authorizations for other staffing models', () => {
     const daily = { ...client, serviceLevel: 'skilled-nursing-shifts', started: '2028-01-01' };
     expect(oversightReminders(daily, [], [], staff, '2028-02-29')).toEqual([]);

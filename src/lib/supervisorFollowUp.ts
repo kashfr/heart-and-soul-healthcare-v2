@@ -38,7 +38,7 @@ export interface OversightReminder {
 }
 
 export function oversightReminders(
-  client: { id: string; name: string; serviceLevel: string; started: string; team: string[] },
+  client: { id: string; name: string; program?: string; serviceLevel: string; started: string; team: string[] },
   evidenceDates: string[],
   monthlyAuthorizations: { from: string; to: string }[],
   people: FollowUpPerson[],
@@ -79,7 +79,7 @@ export function oversightReminders(
     }
     if (started > due || dates.some(date => date.startsWith(month))) continue;
     const authorized = monthlyAuthorizations.some(a => a.from <= due && a.to >= month + '-01');
-    if (!authorized && !['rn-oversight', 'rn-lpn-daily'].includes(client.serviceLevel)) continue;
+    if (!authorized && client.program !== 'now-comp' && !['rn-oversight', 'rn-lpn-daily'].includes(client.serviceLevel)) continue;
     if (month === thisMonth && Number(today.slice(8)) <= RN_VISIT_NUDGE_DAY) continue;
     const stage = due < today ? 'overdue' : addDaysISO(today, 2) >= due ? 'urgent' : 'upcoming';
     const status = due === today ? 'Due today' : stage === 'overdue' ? 'Overdue' : stage === 'urgent' ? 'Month closing' : 'Due this month';
