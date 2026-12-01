@@ -58,6 +58,11 @@
   font-size: 13px;
   overflow-wrap: anywhere;
 }
+/* Keep the label whole: with overflow-wrap: anywhere on the box, a long list
+   squeezed the flex label to one character wide and split "Allergies" across
+   lines. The list takes the remaining width instead. */
+.allergies > strong { flex: none; white-space: nowrap; }
+.allergies > span { flex: 1; min-width: 0; }
 .profileDetails { margin-top: 8px; }
 .profileDetails summary { width: fit-content; padding: 4px 0; color: #185487; cursor: pointer; font-size: 13px; font-weight: 650; }
 .attention { background: white; padding: 16px; border: 1px solid #d5e2ec; border-radius: 12px; margin: 0; }
