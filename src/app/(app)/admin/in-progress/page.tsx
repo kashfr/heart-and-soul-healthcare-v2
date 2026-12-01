@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState, type CSSProperties } from 'react';
+import styles from './InProgress.module.css';
 import { btn, btnDanger, btnPrimary, btnSm } from '@/components/buttons';
 import {
   AlertTriangle,
@@ -194,7 +195,7 @@ export default function InProgressPage() {
   }, [buildRows]);
 
   return (
-    <div style={{ maxWidth: 980, margin: '0 auto', padding: 20 }}>
+    <div className="portal-page-width" style={{ paddingBlock: 20 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 4 }}>
         <h1 style={{ fontSize: 22, fontWeight: 700, color: '#1f2937', margin: 0 }}>
           In-Progress Notes
@@ -226,13 +227,13 @@ export default function InProgressPage() {
             <div key={id} style={cardStyle}>
               <button
                 onClick={() => setExpanded(isOpen ? null : id)}
-                style={rowHeaderStyle}
+                className={styles.rowHeader}
                 aria-expanded={isOpen}
               >
                 <span style={{ display: 'inline-flex', alignItems: 'center', color: '#6b7280' }}>
                   {isOpen ? <ChevronDown size={18} /> : <ChevronRight size={18} />}
                 </span>
-                <div style={{ flex: 1, textAlign: 'left', minWidth: 0 }}>
+                <div className={styles.noteInfo}>
                   <div style={{ fontWeight: 600, color: '#1f2937' }}>
                     {draft.clientName || '(no client name yet)'}
                   </div>
@@ -241,34 +242,36 @@ export default function InProgressPage() {
                     {draft.currentPage} ({NOTE_TAB_NAMES[draft.currentPage] ?? ''})
                   </div>
                 </div>
-                <div
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 4,
-                    fontSize: 12,
-                    color: '#9ca3af',
-                    whiteSpace: 'nowrap',
-                  }}
-                >
-                  <Clock size={12} /> {relativeTime(draft.updatedAt)}
-                </div>
-                {pendingApproval && (
-                  <span style={badgeApproval}>
-                    <ShieldAlert size={13} /> Needs Your Approval
-                  </span>
-                )}
-                <span style={ready ? badgeReady : badgeNeeds}>
-                  {ready ? (
-                    <>
-                      <CheckCircle2 size={13} /> Ready
-                    </>
-                  ) : (
-                    <>
-                      <AlertTriangle size={13} /> {issues.length} to Fix
-                    </>
+                <div className={styles.status}>
+                  <div
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 4,
+                      fontSize: 12,
+                      color: '#596779',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    <Clock size={12} /> {relativeTime(draft.updatedAt)}
+                  </div>
+                  {pendingApproval && (
+                    <span style={badgeApproval}>
+                      <ShieldAlert size={13} /> Needs Your Approval
+                    </span>
                   )}
-                </span>
+                  <span style={ready ? badgeReady : badgeNeeds}>
+                    {ready ? (
+                      <>
+                        <CheckCircle2 size={13} /> Ready
+                      </>
+                    ) : (
+                      <>
+                        <AlertTriangle size={13} /> {issues.length} to Fix
+                      </>
+                    )}
+                  </span>
+                </div>
               </button>
 
               {isOpen && (
@@ -501,18 +504,6 @@ const cardStyle: CSSProperties = {
   fontSize: 14,
   color: '#374151',
   overflow: 'hidden',
-};
-
-const rowHeaderStyle: CSSProperties = {
-  width: '100%',
-  display: 'flex',
-  alignItems: 'center',
-  gap: 12,
-  padding: '14px 16px',
-  background: 'transparent',
-  border: 'none',
-  cursor: 'pointer',
-  textAlign: 'left',
 };
 
 const liveIndicatorStyle: CSSProperties = {

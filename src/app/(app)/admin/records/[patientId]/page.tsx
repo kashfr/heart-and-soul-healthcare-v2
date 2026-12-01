@@ -355,7 +355,7 @@ export default function RecordDetailPage() {
 
   return (
     <div style={containerStyle}>
-      <div style={wrapStyle}>
+      <div className="portal-page-width">
         <div style={{ marginBottom: 16 }}>
           {/* The Records roster merged into the Clients tab; this order book
               is reached from the client dashboard's "Manage record" button,
@@ -375,11 +375,11 @@ export default function RecordDetailPage() {
                 care-team-gated sub-record. Edited via the Clients roster's
                 edit modal (the ?edit deep link below). */}
             <header style={headerCardStyle}>
-              <div style={{ display: 'flex', alignItems: 'flex-start', gap: 14 }}>
+              <div style={{ display: 'flex', alignItems: 'flex-start', flexWrap: 'wrap', gap: 14 }}>
                 <div style={headerIconStyle}>
                   <Pill size={22} />
                 </div>
-                <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ flex: '1 1 180px', minWidth: 0, overflowWrap: 'anywhere' }}>
                   <h1 style={titleStyle}>{patient.name}</h1>
                   <div style={headerMetaStyle}>
                     {patient.dob ? `DOB ${formatDate(patient.dob)}` : ''}
@@ -387,7 +387,7 @@ export default function RecordDetailPage() {
                     {patient.mrn ? ` · Record #${patient.mrn}` : ''}
                   </div>
                 </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexShrink: 0, flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, maxWidth: '100%', flexWrap: 'wrap' }}>
                   <Link href={`/admin/records/${patientId}/mar`} className={btn} style={{ flexShrink: 0 }}>
                     <CalendarDays size={14} /> Monthly MAR
                   </Link>
@@ -1065,8 +1065,7 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
   );
 }
 
-const containerStyle: React.CSSProperties = { minHeight: '70vh', background: '#f5f7fa', padding: '32px 20px' };
-const wrapStyle: React.CSSProperties = { maxWidth: 1100, margin: '0 auto' };
+const containerStyle: React.CSSProperties = { minHeight: '70vh', background: '#f5f7fa', paddingBlock: 32 };
 const backLinkStyle: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 6, color: '#27ae60', textDecoration: 'none', fontSize: 13, fontWeight: 600 };
 const headerCardStyle: React.CSSProperties = { background: 'white', border: '1px solid #e5e7eb', borderRadius: 10, padding: 20, marginBottom: 20 };
 const headerIconStyle: React.CSSProperties = { width: 46, height: 46, borderRadius: 10, background: '#eef5ff', color: '#1a3a5c', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 };
