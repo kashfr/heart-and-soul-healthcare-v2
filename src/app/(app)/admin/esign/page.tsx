@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { btn, btnDanger, btnSm } from '@/components/buttons';
-import { AlertTriangle, ArchiveRestore, CheckCircle2, Clock, Eye, EyeOff, ExternalLink, PenLine, RefreshCw, Search, Upload, X, XCircle } from 'lucide-react';
+import { AlertTriangle, ArchiveRestore, CheckCircle2, Clock, Eye, EyeOff, ExternalLink, PenLine, Search, Upload, X, XCircle } from 'lucide-react';
 import PdfPreviewModal from '@/components/PdfPreviewModal';
 import { authedFetch } from '@/lib/authedFetch';
 import { useEffectiveUser } from '@/components/AuthProvider';
@@ -230,9 +230,6 @@ export default function EsignPage() {
               {canFiles ? ' When a packet is complete, attach the signed PDF from PandaDoc here.' : ''}
             </p>
           </div>
-          <button onClick={load} className={btn} title="Refresh">
-            <RefreshCw size={15} /> Refresh
-          </button>
         </header>
 
         {!configured && (
@@ -264,7 +261,10 @@ export default function EsignPage() {
         {loading && packets.length === 0 ? (
           <div style={emptyStyle}>Loading…</div>
         ) : error ? (
-          <div style={{ ...emptyStyle, color: '#b3261e' }}>{error}</div>
+          <div style={{ ...emptyStyle, color: '#b3261e' }}>
+            <p role="alert">{error}</p>
+            <button type="button" onClick={load} className={btn}>Retry</button>
+          </div>
         ) : shown.length === 0 ? (
           <div style={emptyStyle}>{q ? 'No packets match your search.' : removedCount > 0 ? 'Nothing on the list. Removed packets are hidden.' : 'No packets yet. They appear here as soon as one is sent from PandaDoc.'}</div>
         ) : (

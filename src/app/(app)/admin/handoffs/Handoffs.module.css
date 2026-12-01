@@ -1,0 +1,99 @@
+.panel {
+  container-type: inline-size;
+  background: white;
+  border: 1px solid #d5dfe6;
+  border-radius: 10px;
+  padding: 0 clamp(12px, 2vw, 22px) 12px;
+  margin-bottom: 16px;
+  color: #213b50;
+}
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 14px 0;
+}
+.toolbar h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 17px;
+}
+.filters {
+  display: inline-flex;
+  max-width: 100%;
+  padding: 2px;
+  background: #eff3f5;
+  border-radius: 7px;
+}
+.filters button {
+  background: transparent;
+  border: 0;
+  border-radius: 5px;
+  color: #43596b;
+  padding: 8px 12px;
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+.filters button[aria-pressed=true] {
+  background: #23465d;
+  color: white;
+}
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.labels, .entry {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1.15fr);
+  gap: 10px clamp(12px, 2vw, 28px);
+}
+.labels {
+  padding: 8px 0;
+  color: #526878;
+  font-size: 12px;
+  font-weight: 600;
+}
+.entry, .history {
+  padding: 14px 0;
+  border-top: 1px solid #dbe3e9;
+  overflow-wrap: anywhere;
+}
+.entry[data-highlight=true], .history[data-highlight=true] {
+  outline: 2px solid #28669a;
+  outline-offset: 2px;
+  background: #f2f8fc;
+}
+.identity, .receipts {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: 3px;
+}
+.identity a { color: #184d73; font-weight: 700; }
+.meta, .recipient {
+  color: #475c6c;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.message {
+  white-space: pre-wrap;
+  font-size: 15px;
+  line-height: 1.5;
+  color: #1c3446;
+}
+.note { display: inline-block; margin-top: 4px; font-size: 13px; text-decoration: underline; color: #205879; }
+.receipts strong { font-size: 13px; }
+.recipient svg { display: inline; vertical-align: -2px; margin-right: 4px; }
+@container (max-width: 620px) {
+  .labels { display: none; }
+  .entry { grid-template-columns: 1fr; }
+  .receipts { display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 12px; }
+  .identity { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+  .identity a { width: 100%; }
+}

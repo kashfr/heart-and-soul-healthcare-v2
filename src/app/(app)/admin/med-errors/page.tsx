@@ -4,7 +4,7 @@ import { Suspense, useCallback, useEffect, useMemo, useState, type CSSProperties
 import { btn, btnPrimary, btnSm } from '@/components/buttons';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { AlertTriangle, Check, Clock, Download, Plus, RefreshCw, ShieldAlert, X } from 'lucide-react';
+import { AlertTriangle, Check, Clock, Download, Plus, ShieldAlert, X } from 'lucide-react';
 import { useAuth, useEffectiveUser } from '@/components/AuthProvider';
 import { useSettings } from '@/components/SettingsProvider';
 import { fetchMedErrorPdf, getAllMedErrors, getMyMedErrors, markIncidentReportFiled, reviewMedErrorReport, type MedErrorReport } from '@/lib/medErrors';
@@ -126,7 +126,6 @@ function Inner() {
             <span style={{ display: 'inline-flex', gap: 6 }}>
               <button type="button" style={filter === 'open' ? filterActiveStyle : filterBtnStyle} onClick={() => setFilter('open')}>Awaiting Review</button>
               <button type="button" style={filter === 'all' ? filterActiveStyle : filterBtnStyle} onClick={() => setFilter('all')}>All</button>
-              <button type="button" style={filterBtnStyle} onClick={reload} title="Refresh"><RefreshCw size={13} /></button>
             </span>
           </div>
           {reports === null ? (

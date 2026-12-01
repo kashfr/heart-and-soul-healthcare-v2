@@ -14,9 +14,10 @@ import { CSS } from '@dnd-kit/utilities';
 import { Phone, Mail, ChevronRight, ChevronDown } from 'lucide-react';
 import {
   orderBetween, formatRelative, initials,
-  REFERRAL_STAGES, STAGE_ACCENT, STAGE_DESCRIPTION, STAGE_LABEL, SOURCE_LABEL,
+  REFERRAL_STAGES, STAGE_DESCRIPTION, STAGE_LABEL, SOURCE_LABEL,
   type Referral, type ReferralStage,
 } from './types';
+import styles from './Referrals.module.css';
 import { compareInStage } from './types';
 import ShareBadge from './ShareBadge';
 import FitBadge from './FitBadge';
@@ -159,7 +160,7 @@ export default function ReferralBoard({ referrals, onOpen, onMove }: Props) {
       onDragEnd={handleDragEnd}
       onDragCancel={handleDragCancel}
     >
-      <div style={boardStyle}>
+      <div className={styles.board}>
         {REFERRAL_STAGES.map((stage) => (
           <Column
             key={stage}
@@ -191,44 +192,27 @@ function Column({
 }) {
   const { setNodeRef } = useDroppable({ id: stage });
   return (
-    <section style={columnStyle}>
+    <section className={styles.stage}>
       <button
         type="button"
         onClick={onToggle}
-        style={{ ...columnHeaderStyle, borderTopColor: STAGE_ACCENT[stage] }}
+        className={styles.stageHeader}
         aria-expanded={!collapsed}
         title={collapsed ? `Expand ${STAGE_LABEL[stage]}` : STAGE_DESCRIPTION[stage]}
       >
-        <span style={chevronStyle}>
-          {collapsed ? <ChevronRight size={16} /> : <ChevronDown size={16} />}
-        </span>
-        <span style={{ ...columnDot, background: STAGE_ACCENT[stage] }} aria-hidden />
-        <span style={columnTitleStyle}>{STAGE_LABEL[stage]}</span>
-        <span style={columnCountStyle}>{cards.length}</span>
+        <strong>{STAGE_LABEL[stage]}</strong>
+        <span>{cards.length}</span>
+        {collapsed ? <ChevronRight size={16} /> : <ChevronDown size={16} />}
       </button>
-      <div
-        ref={setNodeRef}
-        style={{
-          ...columnBodyStyle,
-          ...(collapsed ? collapsedBodyStyle : null),
-          background: isOver ? '#eef5ff' : 'transparent',
-          outline: isOver ? '2px dashed #b6cdf0' : '2px dashed transparent',
-        }}
-      >
-        {collapsed ? (
-          <div style={collapsedHintStyle}>
-            {cards.length === 0
-              ? 'Empty — click to expand'
-              : `${cards.length} referral${cards.length === 1 ? '' : 's'} — click to expand`}
-          </div>
-        ) : (
+      <div ref={setNodeRef} className={styles.stageBody} data-over={isOver}>
+        {!collapsed && (
           <>
             <SortableContext items={cards.map((c) => c.id)} strategy={verticalListSortingStrategy}>
               {cards.map((card) => (
                 <SortableCard key={card.id} referral={card} onOpen={onOpen} />
               ))}
             </SortableContext>
-            {cards.length === 0 && <div style={emptyColStyle}>No Referrals</div>}
+            {cards.length === 0 && <p className={styles.empty}>No referrals</p>}
           </>
         )}
       </div>
@@ -259,9 +243,11 @@ function SortableCard({
       role="button"
       tabIndex={0}
       onKeyDown={(e) => {
-        if (e.key === 'Enter') {
+        if (e.key === 'Enter' && !isDragging) {
           e.preventDefault();
           onOpen(referral);
+        } else {
+          listeners?.onKeyDown?.(e);
         }
       }}
       aria-label={`Open referral from ${referral.clientName || 'unknown'}`}
@@ -273,222 +259,33 @@ function SortableCard({
 
 function CardView({ referral, dragging }: { referral: Referral; dragging?: boolean }) {
   return (
-    <div style={{ ...cardStyle, ...(dragging ? cardDraggingStyle : {}) }}>
-      <div style={cardTopStyle}>
-        <span style={cardNameStyle}>{referral.clientName || 'Referral'}</span>
-        <span style={cardSourceBadge}>{SOURCE_LABEL[referral.source] ?? referral.source}</span>
+    <div className={styles.card} data-dragging={dragging}>
+      <div className={styles.source}>
+        <span>{SOURCE_LABEL[referral.source] ?? referral.source}</span>
+        <span>{formatRelative(referral.submittedAt)}</span>
       </div>
-      {referral.program && <div style={cardProgramStyle}>{referral.program}</div>}
-      <div style={cardMetaRowStyle}>
-        <span style={cardContactStyle}>
-          {referral.clientPhone ? (
-            <><Phone size={12} /> {referral.clientPhone}</>
-          ) : referral.clientEmail ? (
-            <><Mail size={12} /> {referral.clientEmail}</>
-          ) : (
-            referral.county || '—'
-          )}
-        </span>
-      </div>
-      <div style={cardFooterStyle}>
-        <span style={cardFooterLeftStyle}>
-          <span style={cardDateStyle}>{formatRelative(referral.submittedAt)}</span>
-          <FitBadge referral={referral} />
-          <PartnerMatchBadge referral={referral} />
-          <ShareBadge summary={referral.shareSummary} />
-          <ProviderListBadge referral={referral} />
-        </span>
+      <strong className={styles.name}>
+        {referral.clientName || 'Referral'}
         {referral.assigneeName && (
-          <span style={avatarStyle} title={`Assigned to ${referral.assigneeName}`}>
+          <span className={styles.assignee} title={`Assigned to ${referral.assigneeName}`} aria-label={`Assigned to ${referral.assigneeName}`}>
             {initials(referral.assigneeName)}
           </span>
         )}
+      </strong>
+      {referral.program && <span>{referral.program}</span>}
+      <div className={styles.contact}>
+        {referral.clientPhone ? (
+          <><Phone size={13} /> {referral.clientPhone}</>
+        ) : referral.clientEmail ? (
+          <><Mail size={13} /> {referral.clientEmail}</>
+        ) : referral.county || '—'}
+      </div>
+      <div className={styles.badges}>
+        <FitBadge referral={referral} />
+        <PartnerMatchBadge referral={referral} />
+        <ShareBadge summary={referral.shareSummary} />
+        <ProviderListBadge referral={referral} />
       </div>
     </div>
   );
 }
-
-const boardStyle: React.CSSProperties = {
-  display: 'flex',
-  gap: 14,
-  overflowX: 'auto',
-  paddingBottom: 12,
-  alignItems: 'flex-start',
-};
-const columnStyle: React.CSSProperties = {
-  flex: '0 0 290px',
-  width: 290,
-  display: 'flex',
-  flexDirection: 'column',
-  background: '#eef1f5',
-  borderRadius: 12,
-  maxHeight: 'calc(100vh - 230px)',
-};
-const columnHeaderStyle: React.CSSProperties = {
-  display: 'flex',
-  alignItems: 'center',
-  gap: 8,
-  padding: '12px 14px',
-  border: 'none',
-  borderTop: '3px solid',
-  borderTopLeftRadius: 12,
-  borderTopRightRadius: 12,
-  background: '#fff',
-  width: '100%',
-  textAlign: 'left',
-  cursor: 'pointer',
-  fontFamily: 'inherit',
-};
-// Matches the site's collapsible-section chevrons (RevisionHistory, In Progress):
-// a plain leading chevron, spaced by the header's gap, muted grey, no margin tricks.
-const chevronStyle: React.CSSProperties = {
-  display: 'inline-flex',
-  alignItems: 'center',
-  color: '#6b7280',
-  flexShrink: 0,
-};
-const collapsedBodyStyle: React.CSSProperties = {
-  flex: 'none',
-  minHeight: 40,
-};
-const collapsedHintStyle: React.CSSProperties = {
-  fontSize: 12,
-  color: '#94a3b8',
-  textAlign: 'center',
-  padding: '10px 6px',
-};
-const columnDot: React.CSSProperties = {
-  width: 9,
-  height: 9,
-  borderRadius: 999,
-  flexShrink: 0,
-};
-const columnTitleStyle: React.CSSProperties = {
-  fontSize: 13,
-  fontWeight: 700,
-  color: '#2c3e50',
-  textTransform: 'uppercase',
-  letterSpacing: 0.4,
-};
-const columnCountStyle: React.CSSProperties = {
-  marginLeft: 'auto',
-  fontSize: 12,
-  fontWeight: 700,
-  color: '#5c6b7a',
-  background: '#eef1f5',
-  borderRadius: 999,
-  minWidth: 22,
-  height: 20,
-  display: 'inline-flex',
-  alignItems: 'center',
-  justifyContent: 'center',
-  padding: '0 7px',
-};
-const columnBodyStyle: React.CSSProperties = {
-  display: 'flex',
-  flexDirection: 'column',
-  gap: 9,
-  padding: 9,
-  overflowY: 'auto',
-  flex: 1,
-  borderRadius: 12,
-  outlineOffset: -4,
-  minHeight: 80,
-};
-const emptyColStyle: React.CSSProperties = {
-  fontSize: 12.5,
-  color: '#9ca3af',
-  textAlign: 'center',
-  padding: '18px 0',
-};
-const cardStyle: React.CSSProperties = {
-  background: 'white',
-  border: '1px solid #e5e7eb',
-  borderRadius: 10,
-  padding: 12,
-  boxShadow: '0 1px 2px rgba(0,0,0,0.05)',
-  cursor: 'pointer',
-  display: 'flex',
-  flexDirection: 'column',
-  gap: 6,
-};
-const cardDraggingStyle: React.CSSProperties = {
-  boxShadow: '0 12px 28px rgba(0,0,0,0.22)',
-  transform: 'rotate(2deg)',
-  cursor: 'grabbing',
-};
-const cardTopStyle: React.CSSProperties = {
-  display: 'flex',
-  alignItems: 'flex-start',
-  justifyContent: 'space-between',
-  gap: 8,
-};
-const cardNameStyle: React.CSSProperties = {
-  fontWeight: 700,
-  fontSize: 14,
-  color: '#2c3e50',
-  lineHeight: 1.3,
-  wordBreak: 'break-word',
-};
-const cardSourceBadge: React.CSSProperties = {
-  flexShrink: 0,
-  background: '#eef5ff',
-  color: '#1a3a5c',
-  padding: '2px 7px',
-  borderRadius: 4,
-  fontSize: 10.5,
-  fontWeight: 700,
-  whiteSpace: 'nowrap',
-};
-const cardProgramStyle: React.CSSProperties = {
-  fontSize: 12.5,
-  color: '#5c6b7a',
-  lineHeight: 1.35,
-};
-const cardMetaRowStyle: React.CSSProperties = {
-  display: 'flex',
-  alignItems: 'center',
-  gap: 8,
-};
-const cardContactStyle: React.CSSProperties = {
-  display: 'inline-flex',
-  alignItems: 'center',
-  gap: 5,
-  fontSize: 12,
-  color: '#64748b',
-  minWidth: 0,
-  overflow: 'hidden',
-  textOverflow: 'ellipsis',
-  whiteSpace: 'nowrap',
-};
-const cardFooterStyle: React.CSSProperties = {
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'space-between',
-  gap: 8,
-  marginTop: 2,
-};
-const cardFooterLeftStyle: React.CSSProperties = {
-  display: 'inline-flex',
-  alignItems: 'center',
-  gap: 8,
-  minWidth: 0,
-  flexWrap: 'wrap',
-};
-const cardDateStyle: React.CSSProperties = {
-  fontSize: 11.5,
-  color: '#9ca3af',
-};
-const avatarStyle: React.CSSProperties = {
-  width: 24,
-  height: 24,
-  borderRadius: 999,
-  background: '#1a3a5c',
-  color: 'white',
-  fontSize: 10.5,
-  fontWeight: 700,
-  display: 'inline-flex',
-  alignItems: 'center',
-  justifyContent: 'center',
-  flexShrink: 0,
-};

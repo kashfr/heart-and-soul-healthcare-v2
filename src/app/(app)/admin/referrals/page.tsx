@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { btn, btnPrimary } from '@/components/buttons';
-import { Search, X, RefreshCw, LayoutGrid, List, PhoneCall } from 'lucide-react';
+import layout from '../Worklist.module.css';
+import styles from './Referrals.module.css';
+import { Search, X, LayoutGrid, List, PhoneCall } from 'lucide-react';
 import { authedFetch } from '@/lib/authedFetch';
 import { useEffectiveUser } from '@/components/AuthProvider';
 import { useSettings } from '@/components/SettingsProvider';
@@ -378,28 +380,21 @@ export default function ReferralsPage() {
   };
 
   return (
-    <div style={containerStyle}>
+    <div className={layout.page}>
       <div className="portal-page-width">
-        <header style={headerStyle}>
+        <header className={layout.header}>
           <div>
-            <p style={kickerStyle}>Admin</p>
-            <h1 style={titleStyle}>Referrals</h1>
-            <p style={subtitleStyle}>
-              Track incoming referrals from the GAPP and Heart &amp; Soul websites, and calls you
-              log here, through your intake pipeline.
+            <h1>Referrals</h1>
+            <p>
+              Manage intake from the GAPP and Heart &amp; Soul websites and referrals taken by phone.
             </p>
           </div>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <button onClick={() => setLoggingCall(true)} className={btnPrimary}>
-              <PhoneCall size={15} /> Log Phone Referral
-            </button>
-            <button onClick={load} className={btn} title="Refresh">
-              <RefreshCw size={15} /> Refresh
-            </button>
-          </div>
+          <button onClick={() => setLoggingCall(true)} className={btnPrimary}>
+            <PhoneCall size={15} /> Log Phone Referral
+          </button>
         </header>
 
-        <div style={toolbarStyle}>
+        <div className={styles.toolbar}>
           <div style={segmentStyle}>
             <button
               onClick={() => changeView('board')}
@@ -417,7 +412,21 @@ export default function ReferralsPage() {
             </button>
           </div>
 
-          <div style={{ flex: 1 }} />
+          <div style={searchWrapStyle}>
+            <Search size={15} style={{ color: '#94a3b8', flexShrink: 0 }} />
+            <input
+              aria-label="Search referrals"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="Search name, email, county, program…"
+              style={searchInputStyle}
+            />
+            {q && (
+              <button onClick={() => setQ('')} style={searchClearStyle} aria-label="Clear search">
+                <X size={14} />
+              </button>
+            )}
+          </div>
 
           <select
             value={assigneeFilter}
@@ -467,21 +476,6 @@ export default function ReferralsPage() {
             <option value="match">Partner Match</option>
             <option value="none">No Partner Match</option>
           </select>
-
-          <div style={searchWrapStyle}>
-            <Search size={15} style={{ color: '#94a3b8', flexShrink: 0 }} />
-            <input
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              placeholder="Search name, email, county, program…"
-              style={searchInputStyle}
-            />
-            {q && (
-              <button onClick={() => setQ('')} style={searchClearStyle} aria-label="Clear search">
-                <X size={14} />
-              </button>
-            )}
-          </div>
         </div>
 
         {linkNotice && (
@@ -578,42 +572,13 @@ export default function ReferralsPage() {
   );
 }
 
-const containerStyle: React.CSSProperties = {
-  minHeight: '70vh',
-  background: '#f5f7fa',
-  paddingBlock: 32,
-};
-const headerStyle: React.CSSProperties = {
-  flexWrap: 'wrap',
-  marginBottom: 20,
-  display: 'flex',
-  alignItems: 'flex-start',
-  justifyContent: 'space-between',
-  gap: 12,
-};
-const kickerStyle: React.CSSProperties = {
-  fontSize: 12,
-  fontWeight: 700,
-  letterSpacing: 1,
-  textTransform: 'uppercase',
-  color: '#27ae60',
-  margin: 0,
-};
-const titleStyle: React.CSSProperties = { fontSize: 32, color: '#2c3e50', margin: '4px 0 0' };
-const subtitleStyle: React.CSSProperties = { color: '#7f8c8d', fontSize: 15, marginTop: 6, maxWidth: 640 };
-const toolbarStyle: React.CSSProperties = {
-  display: 'flex',
-  alignItems: 'center',
-  gap: 12,
-  marginBottom: 16,
-  flexWrap: 'wrap',
-};
 const segmentStyle: React.CSSProperties = {
   display: 'inline-flex',
   background: '#eef1f5',
   borderRadius: 9,
   padding: 3,
   gap: 2,
+  alignItems: 'stretch',
 };
 const segBtn: React.CSSProperties = {
   display: 'inline-flex',
@@ -663,7 +628,7 @@ const searchWrapStyle: React.CSSProperties = {
   border: '1px solid #d1d5db',
   borderRadius: 8,
   padding: '7px 12px',
-  minWidth: 260,
+  minWidth: 0,
 };
 const searchInputStyle: React.CSSProperties = {
   border: 'none',

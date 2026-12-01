@@ -158,8 +158,8 @@ export function fmtWhen(createdAt: unknown): string {
 
 const NAVY = '#1a3a5c';
 const listStyle: CSSProperties = { listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 10 };
-const cardStyle: CSSProperties = { background: 'white', borderWidth: 1, borderStyle: 'solid', borderColor: '#dbe3ec', borderLeftWidth: 4, borderLeftColor: NAVY, borderRadius: 10, padding: '12px 14px' };
-const urgentCardStyle: CSSProperties = { borderLeftColor: '#b3261e', background: '#fffafa' };
+const cardStyle: CSSProperties = { background: 'white', borderWidth: 1, borderStyle: 'solid', borderColor: '#dbe3ec', borderRadius: 10, padding: '12px 14px' };
+const urgentCardStyle: CSSProperties = { borderColor: '#dca7a2', background: '#fffafa' };
 const hotStyle: CSSProperties = { boxShadow: '0 0 0 3px rgba(26,58,92,0.25)' };
 const cardHeadStyle: CSSProperties = { display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', marginBottom: 6 };
 const clientLinkStyle: CSSProperties = { fontWeight: 700, color: NAVY, textDecoration: 'none', fontSize: 14 };

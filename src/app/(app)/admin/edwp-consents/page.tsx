@@ -3,7 +3,7 @@
 import { backdropDismiss } from '@/lib/backdropDismiss';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { btn, btnPrimary, btnSm } from '@/components/buttons';
-import { Check, Copy, Download, RefreshCw, Search, Send, X } from 'lucide-react';
+import { Check, Copy, Download, Search, Send, X } from 'lucide-react';
 import { authedFetch } from '@/lib/authedFetch';
 import { buildEdwpConsentUrl } from '@/lib/shareLink';
 import { PROGRAM_LABEL, serviceLabels, type EdwpProgram } from '@/lib/edwpConsent';
@@ -129,9 +129,6 @@ export default function EdwpConsentsPage() {
             </p>
           </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-            <button onClick={load} className={btn} title="Refresh">
-              <RefreshCw size={15} /> Refresh
-            </button>
             <button onClick={copyLink} className={btn} title={buildEdwpConsentUrl()}>
               {copied ? <Check size={15} /> : <Copy size={15} />} {copied ? 'Copied' : 'Copy Form Link'}
             </button>

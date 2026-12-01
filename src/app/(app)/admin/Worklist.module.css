@@ -1,0 +1,24 @@
+.page {
+  padding-block: clamp(18px, 3vw, 32px);
+  min-height: 70vh;
+}
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+  margin-bottom: 20px;
+}
+.header h1 {
+  margin: 0;
+  color: #193550;
+  font: 400 clamp(30px, 3vw, 42px)/1.12 Georgia, serif;
+  letter-spacing: -.025em;
+}
+.header p {
+  color: #4e6171;
+  margin: 6px 0 0;
+  font-size: 15px;
+  line-height: 1.5;
+}
