@@ -8,6 +8,7 @@ import dynamic from 'next/dynamic';
 import { useParams, usePathname, useRouter, useSearchParams } from 'next/navigation';
 import {
   ArrowLeft,
+  ChevronRight,
   MapPin,
   MessagesSquare,
   Pill,
@@ -485,66 +486,44 @@ function ClientDashboardInner() {
   const overdueList = useMemo(() => overdueVisits(visits, today), [visits, today]);
   const nextVisit = useMemo(() => upcomingVisits(visits, today, 1)[0], [visits, today]);
   const documentedVisit = useMemo(() => lastDocumentedVisit(notes, visits, today), [notes, visits, today]);
-  const alerts: Array<{ text: string; go: () => void }> = [];
-  if (overdueList.length > 0) {
-    alerts.push({
-      text: `${overdueList.length} visit${overdueList.length === 1 ? '' : 's'} past date, not completed`,
-      go: () => setTab('schedule'),
-    });
-  }
+  // Each row opens one destination. Keep every finding visible, including
+  // distinct issues that happen to share the same destination.
+  const marFindings: string[] = [];
+  const scheduleFindings: string[] = [];
+  const documentFindings: string[] = [];
+  const servicePlanFindings: string[] = [];
   if (mar30.undocumented > 0) {
-    alerts.push({
-      text: `${mar30.undocumented} scheduled dose${mar30.undocumented === 1 ? '' : 's'} undocumented (30d)`,
-      go: () => router.push(marHref),
-    });
+    marFindings.push(`${mar30.undocumented} scheduled dose${mar30.undocumented === 1 ? '' : 's'} undocumented in the past 30 days`);
   }
   if (mar30.prnPendingResult > 0) {
-    alerts.push({
-      text: `${mar30.prnPendingResult} PRN result${mar30.prnPendingResult === 1 ? '' : 's'} pending`,
-      go: () => router.push(marHref),
-    });
+    marFindings.push(`${mar30.prnPendingResult} PRN result${mar30.prnPendingResult === 1 ? '' : 's'} pending`);
   }
   if (physicianPendingCount > 0) {
-    alerts.push({
-      text: `${physicianPendingCount} medication order${physicianPendingCount === 1 ? '' : 's'} missing ordering physician`,
-      go: () => router.push(marHref),
-    });
+    marFindings.push(`${physicianPendingCount} medication order${physicianPendingCount === 1 ? '' : 's'} missing an ordering physician`);
   }
   if (staleOrderCount > 0) {
-    alerts.push({
-      text: `${staleOrderCount} medication order${staleOrderCount === 1 ? '' : 's'} older than 12 months (renewal needed)`,
-      go: () => router.push(marHref),
-    });
+    marFindings.push(`${staleOrderCount} medication order${staleOrderCount === 1 ? '' : 's'} older than 12 months (renewal needed)`);
   }
-  if (pendingVerbalCount > 0) {
-    alerts.push({
-      text: `${pendingVerbalCount} verbal order${pendingVerbalCount === 1 ? '' : 's'} awaiting the physician's signature`,
-      go: () => router.push('/admin/verbal-orders'),
-    });
+  if (overdueList.length > 0) {
+    scheduleFindings.push(`${overdueList.length} visit${overdueList.length === 1 ? '' : 's'} past due without a completion record`);
   }
-  if (adverseSignal === 'bad') {
-    alerts.push({ text: 'Adverse reaction without physician notification', go: () => setTab('readiness') });
-  }
-  if (supCurrency.status === 'bad') {
-    alerts.push({ text: 'Supervisory visit overdue', go: () => setTab('schedule') });
-  } else if (supCurrency.status === 'none') {
-    alerts.push({ text: 'No supervisory visit on record', go: () => setTab('schedule') });
-  }
-  if (rnCurrency.status === 'bad') {
-    alerts.push({ text: 'RN oversight overdue', go: () => setTab('documents') });
-  } else if (rnCurrency.status === 'none') {
-    alerts.push({ text: 'No RN oversight on file', go: () => setTab('documents') });
-  }
-  if (pocCurrency.status === 'bad') {
-    alerts.push({ text: 'Plan of care out of date', go: () => setTab('documents') });
-  } else if (pocCurrency.status === 'none') {
-    alerts.push({ text: 'No plan of care on file', go: () => setTab('documents') });
-  }
-  if (servicePlanCurrency.status === 'bad') {
-    alerts.push({ text: 'Service plan review overdue', go: () => setTab('serviceplan') });
-  } else if (servicePlanCurrency.status === 'none') {
-    alerts.push({ text: 'No service plan on file', go: () => setTab('serviceplan') });
-  }
+  if (supCurrency.status === 'bad') scheduleFindings.push('Supervisory visit overdue');
+  if (supCurrency.status === 'none') scheduleFindings.push('No supervisory visit on record');
+  if (rnCurrency.status === 'bad') documentFindings.push('RN oversight overdue');
+  if (rnCurrency.status === 'none') documentFindings.push('No RN oversight on file');
+  if (pocCurrency.status === 'bad') documentFindings.push('Plan of care out of date');
+  if (pocCurrency.status === 'none') documentFindings.push('No plan of care on file');
+  if (servicePlanCurrency.status === 'bad') servicePlanFindings.push('Service plan review overdue');
+  if (servicePlanCurrency.status === 'none') servicePlanFindings.push('No service plan on file');
+
+  const followUps = [
+    { label: 'Survey readiness', findings: adverseSignal === 'bad' ? ['Adverse reaction without documented physician notification'] : [], go: () => setTab('readiness') },
+    { label: 'Medication record', findings: marFindings, go: () => router.push(marHref) },
+    { label: 'Verbal orders', findings: pendingVerbalCount ? [`${pendingVerbalCount} verbal order${pendingVerbalCount === 1 ? '' : 's'} awaiting the physician’s signature`] : [], go: () => router.push('/admin/verbal-orders') },
+    { label: 'Schedule', findings: scheduleFindings, go: () => setTab('schedule') },
+    { label: 'Documents', findings: documentFindings, go: () => setTab('documents') },
+    { label: 'Service plan', findings: servicePlanFindings, go: () => setTab('serviceplan') },
+  ].filter(group => group.findings.length > 0);
   const readinessBadge = [
     timelinessSignal,
     gapSignal,
@@ -723,17 +702,22 @@ function ClientDashboardInner() {
                       <button onClick={() => setTab('schedule')}>View schedule →</button>
                     </div>
                   </div>
-                  {/* Alert strip: every red condition anywhere on the dashboard,
-                      each jumping to where it lives. */}
-                  {alerts.length > 0 ? (
-                    <div style={alertStripStyle}>
-                      {alerts.map((a, i) => (
-                        <button key={i} type="button" onClick={a.go} style={alertItemStyle}>
-                          <AlertTriangle size={13} style={{ flexShrink: 0 }} /> {a.text}
-                        </button>
-                      ))}
-                    </div>
-                  ) : null}
+                  {followUps.length > 0 && (
+                    <section className={styles.followUps} aria-labelledby="follow-up-heading">
+                      <h3 id="follow-up-heading"><AlertTriangle size={14} aria-hidden="true" /> Follow-up needed</h3>
+                      <ul>
+                        {followUps.map(({ label, findings, go }) => (
+                          <li key={label}>
+                            <button type="button" onClick={go}>
+                              <strong>{label}</strong>
+                              <span className={styles.findings}>{findings.map(finding => <span key={finding}>{finding}</span>)}</span>
+                              <ChevronRight size={16} aria-hidden="true" />
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    </section>
+                  )}
                   <HandoffBoardSection
                     key={`ho-${patientId}`}
                     patientId={patientId}
@@ -1230,8 +1214,6 @@ const teamChipStyle: React.CSSProperties = { display: 'inline-flex', alignItems:
 const teamInitialsStyle: React.CSSProperties = { width: 22, height: 22, borderRadius: 999, background: '#e8eef4', color: NAVY, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 10, fontWeight: 800 };
 const sectionCardStyle: React.CSSProperties = { background: 'white', border: '1px solid #e5e7eb', borderRadius: 12, padding: 18, marginBottom: 14 };
 const tabBadgeStyle: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', justifyContent: 'center', minWidth: 17, height: 17, padding: '0 4px', borderRadius: 999, background: '#b3261e', color: 'white', fontSize: 10.5, fontWeight: 700 };
-const alertStripStyle: React.CSSProperties = { display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 14 };
-const alertItemStyle: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 6, background: '#fdeaea', color: '#b3261e', border: '1px solid #f3c1bd', borderRadius: 999, padding: '6px 13px', fontSize: 12.5, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' };
 const sectionTitleStyle: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 8, fontSize: 15, fontWeight: 700, color: NAVY };
 const sectionSubStyle: React.CSSProperties = { fontSize: 12.5, color: '#7f8c8d', margin: '6px 0 12px', lineHeight: 1.5 };
 const readinessGridStyle: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 230px), 1fr))', gap: 10 };

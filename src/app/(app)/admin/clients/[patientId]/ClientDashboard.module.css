@@ -102,3 +102,19 @@ details[open] > .handoffSummary > svg { transform: rotate(90deg); }
 .handoffExcerpt { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13px; color: #354e63; }
 details[open] > .handoffSummary .handoffExcerpt { display: none; }
 .handoffBody { padding: 0 4px 10px 27px; }
+
+.followUps { margin: 0 0 12px; }
+.followUps h3 { display: flex; align-items: center; gap: 6px; margin: 0; padding: 6px 2px; font-size: 13px; color: #774711; }
+.followUps ul { list-style: none; margin: 0; padding: 0; }
+.followUps li { border-top: 1px solid var(--record-line); }
+.followUps button { display: grid; grid-template-columns: minmax(104px, 21%) minmax(0, 1fr) 16px; align-items: baseline; gap: 10px; width: 100%; min-height: 38px; padding: 7px 5px; border: 0; border-radius: 4px; background: transparent; color: var(--record-ink); text-align: left; font: inherit; font-size: 13px; cursor: pointer; }
+.followUps button strong, .followUps button > svg { color: var(--record-blue); }
+.followUps button > svg { align-self: center; }
+.followUps button:hover, .followUps button:focus-visible { background: #eff6fc; }
+.followUps button:focus-visible { outline: 2px solid var(--record-blue); }
+.findings { display: grid; gap: 2px; line-height: 1.4; }
+@container (max-width: 520px) {
+  .followUps button { grid-template-columns: minmax(0, 1fr) 16px; gap: 2px 8px; }
+  .findings { grid-area: 2 / 1; }
+  .followUps button > svg { grid-area: 1 / 2 / 3; }
+}

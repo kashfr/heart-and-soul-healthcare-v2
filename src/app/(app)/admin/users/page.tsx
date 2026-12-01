@@ -130,6 +130,7 @@ export default function AdminUsersPage() {
   // server-side, then routes to the dashboard rendered as that staff member.
   const handleViewAs = async (s: StaffRow) => {
     try {
+      setPreviewError(null);
       await startViewAs({
         uid: s.uid,
         displayName: s.displayName || s.email || 'Staff',
@@ -141,11 +142,12 @@ export default function AdminUsersPage() {
       });
       window.location.href = '/admin';
     } catch (err) {
-      setListError(err instanceof Error ? err.message : 'Could not start the preview.');
+      setPreviewError(err instanceof Error ? err.message : 'Could not start the preview.');
     }
   };
   const [staff, setStaff] = useState<StaffRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [previewError, setPreviewError] = useState<string | null>(null);
   const [listError, setListError] = useState<string | null>(null);
   const [addOpen, setAddOpen] = useState(false);
   const [editing, setEditing] = useState<StaffRow | null>(null);
@@ -233,9 +235,9 @@ export default function AdminUsersPage() {
           </button>
         </header>
 
-        {listError && <div style={errorStyle}>{listError}</div>}
+        {previewError && <div role="alert" style={errorStyle}>{previewError}</div>}
 
-        {!loading && staff.length > 0 && (
+        {!loading && !listError && staff.length > 0 && (
           <div style={filterBarStyle}>
             <div style={searchWrapStyle}>
               <Search size={14} style={searchIconStyle} aria-hidden />
@@ -260,6 +262,14 @@ export default function AdminUsersPage() {
 
         {loading ? (
           <div style={emptyStyle}>Loading…</div>
+        ) : listError ? (
+          <div style={directoryUnavailableStyle}>
+            <div role="alert">
+              <strong>Staff directory unavailable</strong>
+              <p>{listError}</p>
+            </div>
+            <button type="button" className={`${btn} ${btnSm}`} onClick={loadStaff}><RefreshCw size={14} /> Retry</button>
+          </div>
         ) : active.length === 0 ? (
           <div style={emptyStyle}>
             {query.trim() !== ''
@@ -279,7 +289,7 @@ export default function AdminUsersPage() {
           />
         )}
 
-        {deactivated.length > 0 && (
+        {!loading && !listError && deactivated.length > 0 && (
           <section style={{ marginTop: 28 }}>
             <h2 style={sectionHeadingStyle}>Deactivated</h2>
             <p style={{ fontSize: 12, color: '#7f8c8d', margin: '0 0 10px' }}>
@@ -1231,6 +1241,7 @@ const wrapStyle: React.CSSProperties = { maxWidth: 1100, margin: '0 auto' };
 const headerStyle: React.CSSProperties = { display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16, marginBottom: 20, flexWrap: 'wrap' };
 const titleStyle: React.CSSProperties = { fontSize: 26, color: '#2c3e50', margin: 0 };
 const subtitleStyle: React.CSSProperties = { fontSize: 13, color: '#7f8c8d', margin: '6px 0 0', maxWidth: 700 };
+const directoryUnavailableStyle: React.CSSProperties = { padding: 18, background: 'white', border: '1px solid #d7e1ea', borderLeft: '3px solid #a36517', borderRadius: 8, color: '#31485b', fontSize: 14 };
 const emptyStyle: React.CSSProperties = { textAlign: 'center', padding: '48px 20px', background: 'white', borderRadius: 10, color: '#7f8c8d', fontSize: 14, border: '1px solid #e5e7eb' };
 const tableWrapStyle: React.CSSProperties = { background: 'white', borderRadius: 10, border: '1px solid #e5e7eb', overflowX: 'auto' };
 const tableStyle: React.CSSProperties = { width: '100%', borderCollapse: 'collapse', fontSize: 14 };
