@@ -19,3 +19,13 @@ it('only reports an empty directory after a successful load, and can retry a fai
   expect(await screen.findByText(/No active staff/)).toBeInTheDocument();
   expect(screen.queryByRole('alert')).toBeNull();
 });
+
+it('shows unavailable sign-in history separately from a confirmed first sign-in still pending', async () => {
+  request.mockResolvedValueOnce(Response.json({ users: [
+    { uid: 'unknown', active: true, hasSignedIn: null, displayName: 'Unknown history' },
+    { uid: 'invited', active: true, hasSignedIn: false, displayName: 'New nurse' },
+  ] }));
+  render(<AdminUsersPage />);
+  expect(await screen.findByTitle('Sign-in history could not be verified.')).toHaveTextContent('Unavailable');
+  expect(screen.getByTitle('This staff member has never signed in.')).toHaveTextContent('Pending');
+});

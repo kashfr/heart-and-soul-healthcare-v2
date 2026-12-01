@@ -67,7 +67,7 @@ interface StaffRow {
   active: boolean;
   /** True once the user has signed in to the portal at least once (driven
       by Firebase Auth's metadata.lastSignInTime, fetched server-side). */
-  hasSignedIn: boolean;
+  hasSignedIn: boolean | null;
   createdAt: number | null;
   /** Present when the staff member has filed a self-service email-change
       request awaiting approval. Null/absent otherwise. */
@@ -462,12 +462,6 @@ function StaffTable({
                 </td>
                 <td style={tdStyle}>{s.credential || <span style={{ color: '#aaa' }}>—</span>}</td>
                 <td style={tdStyle}>
-                  {/* Tri-state: Deactivated > Pending > Active. The pending
-                      bucket means the account exists + we sent an invite but
-                      the user hasn't completed the password-setup flow yet.
-                      Amber matches the "Needs co-sign" pill on the
-                      Submissions dashboard so the visual language stays
-                      consistent across portal surfaces. */}
                   {(() => {
                     if (!s.active) {
                       return (
@@ -476,11 +470,19 @@ function StaffTable({
                         </span>
                       );
                     }
+                    if (s.hasSignedIn == null) {
+                      return (
+                        <span style={{ ...statusBadgeStyle, color: '#475569', background: '#f1f5f9' }}
+                          title="Sign-in history could not be verified.">
+                          Unavailable
+                        </span>
+                      );
+                    }
                     if (!s.hasSignedIn) {
                       return (
                         <span
                           style={{ ...statusBadgeStyle, color: '#a35400', background: '#fff4e5' }}
-                          title="Account created and invite sent, but they haven't signed in yet."
+                          title="This staff member has never signed in."
                         >
                           Pending
                         </span>

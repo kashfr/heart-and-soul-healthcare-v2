@@ -83,13 +83,15 @@ describe('compareStaff', () => {
     expect(sorted([noPhone, withPhone], 'phone', 'desc')).toEqual(['With Phone', 'No Phone']);
   });
 
-  it('ranks status Active → Pending → Deactivated ascending', () => {
+  it('ranks status Active → Pending → Unavailable → Deactivated ascending', () => {
     const activeRow = row({ displayName: 'Signed In', active: true, hasSignedIn: true });
     const pending = row({ displayName: 'Pending', active: true, hasSignedIn: false });
     const deactivated = row({ displayName: 'Gone', active: false, hasSignedIn: true });
-    expect(sorted([deactivated, pending, activeRow], 'status')).toEqual([
+    const unknown = row({ displayName: 'Unknown', hasSignedIn: null });
+    expect(sorted([deactivated, unknown, pending, activeRow], 'status')).toEqual([
       'Signed In',
       'Pending',
+      'Unknown',
       'Gone',
     ]);
   });

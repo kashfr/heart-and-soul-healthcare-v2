@@ -212,20 +212,15 @@ export async function GET(request: Request) {
     };
   });
 
-  // Pull `lastSignInTime` from Firebase Auth so the UI can distinguish
-  // "invited but never signed in" (Pending) from "actually using the
-  // platform" (Active). getUsers() takes up to 100 identifiers per call —
-  // staff lists are well below that, so a single batched call suffices.
-  // On failure we degrade gracefully: every user defaults to hasSignedIn
-  // = false (Pending), which is a safe wrong-state (encourages the admin
-  // to verify) rather than falsely showing Active.
+  // Firebase accepts up to 100 identifiers per lookup. Missing records
+  // and failed batches have unknown sign-in history.
   const signedInMap = new Map<string, boolean>();
-  if (baseUsers.length > 0) {
+  for (let offset = 0; offset < baseUsers.length; offset += 100) {
+    const batch = baseUsers.slice(offset, offset + 100);
     try {
-      const result = await adminAuth().getUsers(baseUsers.map((u) => ({ uid: u.uid })));
+      const result = await adminAuth().getUsers(batch.map((u) => ({ uid: u.uid })));
       for (const record of result.users) {
-        const lastSignIn = record.metadata?.lastSignInTime;
-        signedInMap.set(record.uid, !!lastSignIn && lastSignIn !== '');
+        signedInMap.set(record.uid, Boolean(record.metadata.lastSignInTime));
       }
     } catch (err) {
       console.error('Failed to enrich staff list with Firebase Auth lastSignInTime:', err);
@@ -234,7 +229,7 @@ export async function GET(request: Request) {
 
   const users = baseUsers.map((u) => ({
     ...u,
-    hasSignedIn: signedInMap.get(u.uid) ?? false,
+    hasSignedIn: signedInMap.get(u.uid) ?? null,
   }));
   users.sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0));
 

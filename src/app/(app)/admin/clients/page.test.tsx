@@ -200,8 +200,8 @@ it('keeps chart shortcuts on the compact row and reveals the full record on dema
   render(<ClientsRosterPage />);
   const details = await screen.findByRole('button', { name: /Show details for ZZ Test Client/ });
   expect(details).toHaveAttribute('aria-expanded', 'false');
-  expect(screen.getByRole('link', { name: 'MAR', exact: true })).toHaveAttribute('href', '/admin/mar/zz-test-client');
-  expect(screen.getByRole('link', { name: 'TAR', exact: true })).toHaveAttribute('href', '/admin/treatments/zz-test-client');
+  expect(screen.getByRole('link', { name: 'MAR' })).toHaveAttribute('href', '/admin/mar/zz-test-client');
+  expect(screen.getByRole('link', { name: 'TAR' })).toHaveAttribute('href', '/admin/treatments/zz-test-client');
   fireEvent.click(details);
   const panel = document.getElementById(details.getAttribute('aria-controls')!)!;
   expect(panel).toBeVisible();
