@@ -15,7 +15,7 @@ vi.mock('./firebaseAdmin', () => ({
   }),
 }));
 
-import { phoneReferralRecord, updatePhoneReferral } from './referrals';
+import { getReferral, phoneReferralRecord, updatePhoneReferral } from './referrals';
 import { emptyPhoneReferral, type PhoneReferralInput } from './phoneReferralShared';
 import type { AuthedCaller } from './adminAuthGuard';
 
@@ -28,6 +28,31 @@ beforeEach(() => {
   store.updates = [];
   store.activity = [];
   store.doc = { source: 'phone', takenByName: 'Kaheem Freeman', ...phoneReferralRecord(input(), '2026-10-17', 'Kaheem Freeman') };
+});
+
+describe('historical Heart & Soul intake age', () => {
+  const submittedAt = { toMillis: () => Date.parse('2024-08-09T02:00:00Z') }; // Aug 8 in Georgia
+  it.each([
+    ['08/09/2010', '13 years'],
+    ['2023-09-08', '11 months'],
+    ['02/30/2015', null],
+    ['09/01/2024', null],
+    ['', null],
+  ])('uses the saved birth date %s and the receipt date', async (dob, expected) => {
+    const birth = { label: 'Date of birth', value: dob };
+    const address = { label: 'Address', value: 'Example' };
+    store.doc = { source: 'hs-website', details: [birth, address], submittedAt };
+    const referral = await getReferral('sample');
+    expect(referral?.details).toEqual(expected ? [birth, { label: 'Age', value: expected }, address] : [birth, address]);
+    expect(store.doc.details).toEqual([birth, address]);
+    expect(store.updates).toHaveLength(0);
+  });
+
+  it('preserves an age already recorded at intake', async () => {
+    const details = [{ label: 'Date of birth', value: '03/01/2014' }, { label: 'Age', value: '10 years' }];
+    store.doc = { source: 'hs-website', details, submittedAt };
+    expect((await getReferral('sample'))?.details).toEqual(details);
+  });
 });
 
 describe('updatePhoneReferral', () => {

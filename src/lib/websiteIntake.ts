@@ -7,6 +7,8 @@
  * ⚠ flags are rebuilt exactly as the website would have built them.
  * Pure (no Firebase, no email), so it is unit-tested directly.
  */
+import { documentDateError, todayEasternISO } from './documentDate';
+import { ageAt } from './phoneReferralShared';
 import { formatDateUS } from './dateFormat';
 import { paidCaregiverDiagnosisFlag, screenYoungPaidCaregiver } from './diagnosisScreening';
 import {
@@ -107,21 +109,10 @@ const SERVICE_LABEL: Record<string, string> = {
 
 // Age label for the staff view, e.g. "2 years" or "8 months". Empty if the date
 // of birth is missing or unparseable.
-export function ageLabel(dob?: string): string {
+export function ageLabel(dob?: string, asOf = new Date()): string {
   if (!dob) return '';
-  const birth = new Date(`${dob}T00:00:00`);
-  if (Number.isNaN(birth.getTime())) return '';
-  const now = new Date();
-  if (birth > now) return '';
-  let months =
-    (now.getFullYear() - birth.getFullYear()) * 12 +
-    (now.getMonth() - birth.getMonth());
-  if (now.getDate() < birth.getDate()) months -= 1;
-  if (months < 0) return '';
-  const years = Math.floor(months / 12);
-  return years < 1
-    ? `${months} month${months === 1 ? '' : 's'}`
-    : `${years} year${years === 1 ? '' : 's'}`;
+  const day = todayEasternISO(asOf);
+  return documentDateError(dob, day) ? '' : ageAt(dob, day);
 }
 
 // Map the GAPP website's answers into a unified referral (everything but the
@@ -398,6 +389,7 @@ export function buildHsReferral(data: HsAnswers): BuiltReferral {
         ? [{ label: 'Relationship to child', value: relationshipLabel(details.relationship) }]
         : []),
       { label: 'Date of birth', value: formatDateUS(client.dob ?? '') },
+      { label: 'Age', value: ageLabel(client.dob) },
       { label: 'Secondary phone', value: client.secondaryPhone ?? '' },
       {
         label: 'Address',
