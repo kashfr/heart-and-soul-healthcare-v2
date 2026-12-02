@@ -37,14 +37,14 @@ export function AssistantAccessGate({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('focus', updateAccess);
   }, [isAssistant, refresh]);
   if (!isAssistant) return <>{children}</>;
-  if (!ready) return <div style={page}><div style={card}>Loading client access…</div></div>;
+  if (!ready) return <div className="portal-page-width" style={page}><div style={card}>Loading client access…</div></div>;
   if (!grant) {
-    return <div style={page}><div style={card}>{isViewingAs
+    return <div className="portal-page-width" style={page}><div style={card}>{isViewingAs
       ? 'Client access has not been enabled for this assistant. Exit View As and enable it under Settings > Assistant Client Access.'
       : 'Client access has not been enabled for your account. Ask your administrator to enable Assistant Client Access in Settings.'}</div></div>;
   }
   return <Fragment key={`${uid}:${grant.scope}:${grant.editInfo}:${grant.uploadDocuments}`}>{children}</Fragment>;
 }
 
-const page: CSSProperties = { maxWidth: 1150, margin: '0 auto', padding: '24px 16px 48px' };
+const page: CSSProperties = { paddingBlock: '24px 48px' };
 const card: CSSProperties = { border: '1px solid #e2e8f0', borderRadius: 12, padding: 22, background: 'white', color: '#334155' };

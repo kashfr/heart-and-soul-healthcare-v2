@@ -1,5 +1,3 @@
-import JSZip from 'jszip';
-import { PDFDocument } from 'pdf-lib';
 import { formatDateUSFile } from './dateFormat';
 import { compareChronological, isoDate } from './batchExportShared';
 import { getSubmission } from './submissions';
@@ -115,7 +113,7 @@ export async function buildZip(
   ids: string[],
   onProgress?: (p: BatchExportProgress) => void
 ): Promise<BatchExportResult> {
-  const items = await fetchAllWithPool(ids, onProgress);
+  const [items, { default: JSZip }] = await Promise.all([fetchAllWithPool(ids, onProgress), import('jszip')]);
   onProgress?.({ total: ids.length, completed: ids.length, stage: 'assembling' });
 
   const zip = new JSZip();
@@ -146,7 +144,7 @@ export async function buildMergedPdf(
   ids: string[],
   onProgress?: (p: BatchExportProgress) => void
 ): Promise<BatchExportResult> {
-  const items = await fetchAllWithPool(ids, onProgress);
+  const [items, { PDFDocument }] = await Promise.all([fetchAllWithPool(ids, onProgress), import('pdf-lib')]);
   onProgress?.({ total: ids.length, completed: ids.length, stage: 'assembling' });
 
   const merged = await PDFDocument.create();

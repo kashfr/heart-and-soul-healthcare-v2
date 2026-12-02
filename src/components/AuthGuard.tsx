@@ -72,7 +72,7 @@ function GuardMessage({ children }: { children: ReactNode }) {
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        padding: 20,
+        padding: '20px var(--portal-gutter)',
         textAlign: 'center',
         color: '#4a5568',
         fontSize: 14,

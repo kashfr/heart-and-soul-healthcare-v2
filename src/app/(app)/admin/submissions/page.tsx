@@ -3,20 +3,22 @@
 import { backdropDismiss } from '@/lib/backdropDismiss';
 import MonthPicker from '@/components/MonthPicker';
 
-import { useCallback, useMemo, useState, useEffect } from 'react';
+import { useCallback, useMemo, useState, useEffect, useRef } from 'react';
 import { btn, btnDanger, btnPrimary, btnSm } from '@/components/buttons';
 import Link from 'next/link';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { Archive as ArchiveIcon, Download, RotateCcw, X, Search, Plus, CheckCircle2, Clock, FileSpreadsheet } from 'lucide-react';
 import {
-  getSubmissions,
-  getNurseAccessibleSubmissions,
+  getSubmissionListRows,
+  getNurseSubmissionListRows,
+  type SubmissionListRow,
   setSubmissionsArchive,
   needsCosign,
   clarificationTurnLabel,
   type ArchiveView,
   type SubmissionSummary,
 } from '@/lib/submissions';
+import { hasAnyAbnormalVital } from '@/lib/vitalRanges';
 import { loadDraft, deleteDraft, type NoteDraft } from '@/lib/drafts';
 import { authedFetch } from '@/lib/authedFetch';
 import CoSignModal from '@/components/CoSignModal';
@@ -205,7 +207,11 @@ export default function SubmissionsPage() {
   // "Back to Submissions" returns to this exact filtered view.
   const returnQs = searchParams.toString();
 
-  const [allSubmissions, setAllSubmissions] = useState<SubmissionSummary[]>([]);
+  const [rows, setRows] = useState<SubmissionListRow[]>([]);
+  const allSubmissions = useMemo<SubmissionSummary[]>(() => rows.map(({ vitalFields, ...summary }) => ({
+    ...summary,
+    hasAbnormalVitals: hasAnyAbnormalVital(vitalFields, appSettings.vitals.rangesByAgeGroup),
+  })), [rows, appSettings.vitals.rangesByAgeGroup]);
   const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [modalOpen, setModalOpen] = useState(false);
@@ -255,34 +261,25 @@ export default function SubmissionsPage() {
     return () => clearTimeout(t);
   }, [searchParams, router]);
 
+  const requestId = useRef(0);
+  const signedInUid = user?.uid;
   const reloadSubmissions = useCallback(async () => {
-    if (!user) return;
-    // Pass the admin-configured vital range overrides so the
-    // "Abnormal vitals" pill respects custom thresholds set via
-    // /admin/settings. The helper handles undefined fine — it just
-    // uses the hard-coded defaults.
-    const vitalsOverride = appSettings.vitals.rangesByAgeGroup;
-    // Nurses see two slices: their own authored notes PLUS any notes
-    // for patients on their care team (Phase 3 visibility). The
-    // multi-query helper handles the merge so the dashboard can keep
-    // treating the result as a single flat list. Admin/supervisor
-    // still get the full set via the unscoped path.
-    if (isNurse && effectiveUid) {
-      setAllSubmissions(await getNurseAccessibleSubmissions(effectiveUid, { vitalsOverride }));
-    } else {
-      setAllSubmissions(await getSubmissions({ vitalsOverride }));
+    if (!signedInUid || !effectiveUid || !role || role === 'va') return;
+    const request = ++requestId.current;
+    const next = role === 'nurse'
+      ? await getNurseSubmissionListRows(effectiveUid)
+      : await getSubmissionListRows();
+    if (request === requestId.current) {
+      setRows(next);
+      setLoading(false);
     }
-  }, [isNurse, effectiveUid, appSettings.vitals.rangesByAgeGroup]);
+  }, [signedInUid, effectiveUid, role]);
 
   useEffect(() => {
-    if (authLoading) return;
-    (async () => {
-      try {
-        await reloadSubmissions();
-      } finally {
-        setLoading(false);
-      }
-    })();
+    setRows([]);
+    setLoading(true);
+    if (!authLoading) void reloadSubmissions();
+    return () => { requestId.current++; };
   }, [authLoading, reloadSubmissions]);
 
   // Load the caller's own draft (if any). Re-runs when the draftSaved toast
@@ -1070,7 +1067,7 @@ export default function SubmissionsPage() {
         action,
         { uid: user.uid, displayName: user.displayName, role }
       );
-      setAllSubmissions((prev) =>
+      setRows((prev) =>
         prev.map((s) => {
           if (!selected.has(s.id)) return s;
           const key = isNurse ? 'nurseArchivedAt' : 'archivedAt';
@@ -1102,7 +1099,7 @@ export default function SubmissionsPage() {
         action,
         { uid: user.uid, displayName: user.displayName, role }
       );
-      setAllSubmissions((prev) =>
+      setRows((prev) =>
         prev.map((item) => {
           if (item.id !== s.id) return item;
           const key = isNurse ? 'nurseArchivedAt' : 'archivedAt';
@@ -1141,7 +1138,7 @@ export default function SubmissionsPage() {
         const body = await res.json().catch(() => ({}));
         throw new Error(body.error || `Delete failed (${res.status})`);
       }
-      setAllSubmissions((prev) => prev.filter((item) => item.id !== s.id));
+      setRows((prev) => prev.filter((item) => item.id !== s.id));
       setSelected((prev) => {
         const next = new Set(prev);
         next.delete(s.id);

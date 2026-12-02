@@ -30,7 +30,7 @@ const wrap: React.CSSProperties = {
   display: 'flex',
   alignItems: 'center',
   justifyContent: 'center',
-  padding: 20,
+  padding: '20px var(--portal-gutter)',
   opacity: 0,
   animation: 'fadeIn 0.25s ease-out 0.2s forwards',
 };

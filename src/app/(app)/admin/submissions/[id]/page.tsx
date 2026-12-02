@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, use, useMemo, createContext, useContext } from 'react';
+import { useState, useEffect, useCallback, useRef, use, useMemo, createContext, useContext } from 'react';
 import { btn, btnPrimary } from '@/components/buttons';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
@@ -61,6 +61,12 @@ function hasValue(v: string | undefined): boolean {
 
 export default function SubmissionDetailPage({ params }: PageProps) {
   const { id } = use(params);
+  const { user } = useAuth();
+  const viewer = useEffectiveUser();
+  return <SubmissionDetail key={JSON.stringify([id, user?.uid, viewer.uid, viewer.role])} id={id} />;
+}
+
+function SubmissionDetail({ id }: { id: string }) {
   const { user, profile, role, loading: authLoading } = useAuth();
   // Effective identity for view-as: when an admin is impersonating a nurse, the
   // page should display as her (her revision history / respond button), but all
@@ -86,7 +92,9 @@ export default function SubmissionDetailPage({ params }: PageProps) {
   const backParam = searchParams.get('back');
   const backHref = backParam ? `/admin/submissions?${backParam}` : '/admin/submissions';
   const [formData, setFormData] = useState<ProgressNoteFormData | null>(null);
-  const [editHistory, setEditHistory] = useState<EditHistoryEntry[]>([]);
+  const [editHistory, setEditHistory] = useState<EditHistoryEntry[] | null>(null);
+  const [historyFailed, setHistoryFailed] = useState(false);
+  const requestId = useRef(0);
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
   /** When set, opens the signature modal for this single note. */
@@ -99,45 +107,51 @@ export default function SubmissionDetailPage({ params }: PageProps) {
   const [clarifyHighlight, setClarifyHighlight] = useState(false);
   useEffect(() => {
     if (!clarifyMode || loading || !formData) return;
-    const t = setTimeout(() => {
-      document.getElementById('clarification-section')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      setClarifyHighlight(true);
-      setTimeout(() => setClarifyHighlight(false), 2600);
-    }, 350);
-    return () => clearTimeout(t);
+    document.getElementById('clarification-section')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setClarifyHighlight(true);
+    const timer = setTimeout(() => setClarifyHighlight(false), 2600);
+    return () => clearTimeout(timer);
   }, [clarifyMode, loading, formData]);
 
-  const loadNote = async () => {
+  const loadNote = useCallback(async () => {
+    const request = ++requestId.current;
     try {
       const data = await getSubmission(id);
-      if (!data) {
-        setNotFound(true);
-        return;
-      }
-      // Nurses can view their own notes AND notes for patients they're
-      // on the care team for (Phase 3). The Firestore rules enforce both
-      // — if she has access to neither, getSubmission would have returned
-      // null via the catch above and we'd already be on the not-found
-      // path. No explicit author check needed here.
+      if (request !== requestId.current) return;
       setFormData(data);
-      setEditHistory(await getEditHistory(id).catch(() => []));
+      setNotFound(!data);
+      setLoading(false);
+      if (!data || (isNurse && data.nurseId !== effectiveUid)) return;
+
+      // Clarification messages arrive with the note. Only amendment annotations
+      // need the history subcollection, so render the note while it loads.
+      setEditHistory(null);
+      setHistoryFailed(false);
+      try {
+        const entries = await getEditHistory(id);
+        if (request === requestId.current) setEditHistory(entries);
+      } catch (error) {
+        if (request !== requestId.current) return;
+        console.error('Failed to load amendment history:', error);
+        setHistoryFailed(true);
+      }
     } catch (error) {
+      if (request !== requestId.current) return;
       console.error('Failed to load submission:', error);
       setNotFound(true);
-    } finally {
       setLoading(false);
     }
-  };
+  }, [id, effectiveUid, isNurse]);
 
   useEffect(() => {
-    if (authLoading) return;
-    loadNote();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [authLoading, id, isNurse, user]);
+    if (authLoading || !user) return;
+    void loadNote();
+    return () => { requestId.current++; };
+  }, [authLoading, user, loadNote]);
 
   // Per-field prior values for the inline "struck old -> corrected" rendering.
   // Rechecks added while amending collapse to one "added" line per block.
-  const fieldAmendments = useMemo(() => collapseAddedRechecks(buildFieldAmendments(editHistory)), [editHistory]);
+  const fieldAmendments = useMemo(() => collapseAddedRechecks(buildFieldAmendments(editHistory ?? [])), [editHistory]);
 
   /** Download a clean PDF of the note using the same server-side renderer as
       the bulk export (/api/progress-note/pdf → @react-pdf/renderer). The old
@@ -234,7 +248,7 @@ export default function SubmissionDetailPage({ params }: PageProps) {
   // for a note she didn't author. She can read it, but Edit + personal-
   // archive are gated to the original author. Firestore rules already
   // deny non-author writes; these checks make the UI honest about it.
-  const noteAuthorUid = (rawData as Record<string, string>).nurseId || '';
+  const noteAuthorUid = formData.nurseId || '';
   // "Is the effective viewer the author?" drives what the nurse SEES (her own
   // revision history, respond button). In view-as this matches the impersonated
   // nurse. Writes are separately gated by !isViewingAs below.
@@ -1523,7 +1537,7 @@ export default function SubmissionDetailPage({ params }: PageProps) {
             viewerRole={isViewingAs ? effectiveRole : role}
             viewerCredential={isViewingAs ? undefined : profile?.credential}
             viewerUid={isViewingAs ? (effectiveUid ?? undefined) : user?.uid}
-            authorId={(formData as { nurseId?: string }).nurseId}
+            authorId={formData.nurseId}
             readOnly={isViewingAs}
             onChanged={loadNote}
           />
@@ -1531,7 +1545,11 @@ export default function SubmissionDetailPage({ params }: PageProps) {
 
         {/* Revision history — staff (any note) or the nurse author of THIS note
             (her own only). Firestore rules enforce the same scoping. */}
-        <RevisionHistory entries={editHistory} />
+        {(!isNurse || isAuthor) && (editHistory ? (
+          <RevisionHistory entries={editHistory} />
+        ) : (
+          <p role="status">{historyFailed ? 'Amendment history unavailable.' : 'Loading amendment history…'}</p>
+        ))}
       </div>
 
       {/* Print styles */}

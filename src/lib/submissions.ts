@@ -17,8 +17,8 @@ import type { Role } from './auth';
 import { clarificationBlocksNotes, clarificationTurn } from './clarificationShared';
 import type { NoteClarification, ClarificationKind, ClarificationTurn } from './clarificationShared';
 import { db } from './firebase';
-import { hasAnyAbnormalVital, type VitalRangesOverride } from './vitalRanges';
-import { readVitalsRechecks, recheckBloodPressure } from './vitalsRecheck';
+import { VITAL_KEYS, baselineNoteKey } from './vitalRanges';
+import { readVitalsRechecks, recheckBloodPressure, vitalsRecheckFieldKey, MAX_VITALS_RECHECKS, VITALS_RECHECK_COUNT_KEY } from './vitalsRecheck';
 import { hasCriticalVital } from './criticalVitals';
 import { normalizeName } from './levenshtein';
 import { noteIsActiveDuplicate } from './duplicateMatch';
@@ -48,6 +48,7 @@ export interface ProgressNoteFormData {
   q9_totalHours: string;
 
   // Page 1: Nurse / Caregiver
+  nurseId?: string;
   q11_nurseName: string;
   q12_credential: string;
 
@@ -424,7 +425,7 @@ export async function findDuplicateSubmission(args: {
 }
 
 // "No incident" sentinel values from the radio options — treat as clean.
-// Shared between getSubmissions and the care-team variant via the
+// Shared between getSubmissionListRows and the care-team variant via the
 // mapping helper below.
 const NO_INCIDENT_VALUES = new Set([
   '',
@@ -470,19 +471,31 @@ export function readShiftWindow(data: Record<string, unknown>): {
   };
 }
 
-// Map a single progressNotes Firestore doc to the dashboard's
-// SubmissionSummary shape. Extracted so getSubmissions +
-// getNurseAccessibleSubmissions agree on every derived field
-// (hasIncident, hasAbnormalVitals, cosigned info, etc.). Update one
-// place, not two.
-function mapDocToSummary(
-  d: {
-    id: string;
-    data(): Record<string, unknown>;
-  },
-  vitalsOverride?: VitalRangesOverride,
-): SubmissionSummary {
+// Keep only the vital inputs the list uses. Changes to configured ranges
+// can then update the flags locally without downloading the notes again.
+export type SubmissionListRow = Omit<SubmissionSummary, 'hasAbnormalVitals'> & {
+  vitalFields: Record<string, unknown>;
+};
+
+const listVitalKeys = [
+  'q5_ageYears', 'q4_dateofBirth', 'q16_temperature', 'q17_bloodPressure',
+  'q18_pulse', 'q19_respiration', 'q20_oxygenSaturation', VITALS_RECHECK_COUNT_KEY,
+  ...VITAL_KEYS.flatMap((key) => [baselineNoteKey(key, 'low'), baselineNoteKey(key, 'high')]),
+];
+
+function mapDocToListRow(d: { id: string; data(): Record<string, unknown> }): SubmissionListRow {
   const data = d.data();
+  const vitalFields: Record<string, unknown> = {};
+  for (const key of listVitalKeys) {
+    if (data[key] != null) vitalFields[key] = data[key];
+  }
+  const count = Math.min(Number(data[VITALS_RECHECK_COUNT_KEY]), MAX_VITALS_RECHECKS);
+  for (let i = 1; i <= count; i++) {
+    for (const vital of VITAL_KEYS) {
+      const key = vitalsRecheckFieldKey(i, vital);
+      if (data[key] != null) vitalFields[key] = data[key];
+    }
+  }
   const submittedAt = data.submittedAt as Timestamp | null;
   const archivedAt = data.archivedAt as Timestamp | null | undefined;
   const nurseArchivedAt = data.nurseArchivedAt as Timestamp | null | undefined;
@@ -510,7 +523,7 @@ function mapDocToSummary(
     status: (data.status as string) || 'submitted',
     archivedAt: archivedAt ? archivedAt.toDate() : null,
     nurseArchivedAt: nurseArchivedAt ? nurseArchivedAt.toDate() : null,
-    hasAbnormalVitals: hasAnyAbnormalVital(data, vitalsOverride),
+    vitalFields,
     hasCriticalVitals: hasCriticalVital(data),
     hasIncident,
     physicianNotified: String(data.q52_physicianNotify || '').toLowerCase() === 'yes',
@@ -542,9 +555,9 @@ function mapDocToSummary(
  * Pass { nurseId } to scope the list to a single nurse (used by nurses viewing
  * their own notes; admin + supervisor call with no args to see everything).
  */
-export async function getSubmissions(
-  options?: { nurseId?: string; vitalsOverride?: VitalRangesOverride },
-): Promise<SubmissionSummary[]> {
+export async function getSubmissionListRows(
+  options?: { nurseId?: string },
+): Promise<SubmissionListRow[]> {
   try {
     const notesRef = collection(db, 'progressNotes');
     const q = options?.nurseId
@@ -552,7 +565,7 @@ export async function getSubmissions(
       : query(notesRef, orderBy('submittedAt', 'desc'));
     const snapshot = await getDocs(q);
 
-    const rows = snapshot.docs.map((d) => mapDocToSummary(d, options?.vitalsOverride));
+    const rows = snapshot.docs.map(mapDocToListRow);
 
     // When filtering by nurseId we skip the orderBy (avoids needing a composite
     // index) and sort client-side instead.
@@ -586,55 +599,31 @@ const FIRESTORE_IN_LIMIT = 30;
  *
  * Merged by doc id (set-based dedupe so notes she authored for a
  * care-team patient aren't double-counted), then sorted by
- * submittedAt descending client-side. Each row maps to the same
- * SubmissionSummary shape as getSubmissions — no new fields, so
- * downstream filters/scopes work unchanged.
+ * submittedAt descending client-side. Both list queries return the same fields.
  *
  * Aligned with the Firestore rule's allow-read disjuncts: any note
  * fetched here is either author-matched or care-team-matched.
  */
-export async function getNurseAccessibleSubmissions(
-  uid: string,
-  options?: { vitalsOverride?: VitalRangesOverride },
-): Promise<SubmissionSummary[]> {
+export async function getNurseSubmissionListRows(uid: string): Promise<SubmissionListRow[]> {
   try {
-    // Step 1: which patients is this nurse on the care team for?
-    const patientsSnap = await getDocs(
-      query(collection(db, 'patients'), where('assignedNurseIds', 'array-contains', uid)),
-    );
-    const teamPatientIds = patientsSnap.docs.map((d) => d.id);
-
-    // Step 2: her own authored notes. Always runs even if step 1 is
-    // empty — she has notes she wrote regardless of any patient links.
-    const authoredSnap = await getDocs(
-      query(collection(db, 'progressNotes'), where('nurseId', '==', uid)),
-    );
-
-    // Step 3: care-team notes via patientId. Skipped when step 1 was
-    // empty (no team patients → no extra notes to fetch).
-    const vitalsOverride = options?.vitalsOverride;
-    const teamChunks: Array<ReturnType<typeof mapDocToSummary>[]> = [];
-    for (let i = 0; i < teamPatientIds.length; i += FIRESTORE_IN_LIMIT) {
-      const chunk = teamPatientIds.slice(i, i + FIRESTORE_IN_LIMIT);
-      const snap = await getDocs(
-        query(collection(db, 'progressNotes'), where('patientId', 'in', chunk)),
-      );
-      teamChunks.push(snap.docs.map((d) => mapDocToSummary(d, vitalsOverride)));
+    const notes = collection(db, 'progressNotes');
+    const [authoredSnap, patientsSnap] = await Promise.all([
+      getDocs(query(notes, where('nurseId', '==', uid))),
+      getDocs(query(collection(db, 'patients'), where('assignedNurseIds', 'array-contains', uid))),
+    ]);
+    const teamIds = patientsSnap.docs.map((patient) => patient.id);
+    const docs = new Map(authoredSnap.docs.map((note) => [note.id, note]));
+    for (let i = 0; i < teamIds.length; i += FIRESTORE_IN_LIMIT) {
+      const chunk = teamIds.slice(i, i + FIRESTORE_IN_LIMIT);
+      const snapshot = await getDocs(query(notes, where('patientId', 'in', chunk)));
+      for (const note of snapshot.docs) {
+        if (!docs.has(note.id)) docs.set(note.id, note);
+      }
     }
-
-    // Merge + dedupe by note id. A note authored by this nurse for a
-    // care-team patient would otherwise appear in both step 2 and
-    // step 3.
-    const seen = new Set<string>();
-    const merged: SubmissionSummary[] = [];
-    for (const row of [...authoredSnap.docs.map((d) => mapDocToSummary(d, vitalsOverride)), ...teamChunks.flat()]) {
-      if (seen.has(row.id)) continue;
-      seen.add(row.id);
-      merged.push(row);
-    }
+    const merged = Array.from(docs.values(), mapDocToListRow);
 
     // No composite index → sort client-side, same pattern as the
-    // nurseId-filtered path of getSubmissions.
+    // nurseId-filtered path of getSubmissionListRows.
     merged.sort((a, b) => (b.submittedAt?.getTime() ?? 0) - (a.submittedAt?.getTime() ?? 0));
     return merged;
   } catch (error) {
@@ -805,28 +794,23 @@ export interface EditHistoryEntry {
  * Visible to staff (admin/supervisor) per Firestore rules.
  */
 export async function getEditHistory(id: string): Promise<EditHistoryEntry[]> {
-  try {
-    const historyRef = collection(db, 'progressNotes', id, 'editHistory');
-    const q = query(historyRef, orderBy('editedAt', 'desc'));
-    const snap = await getDocs(q);
-    return snap.docs.map((d) => {
-      const data = d.data();
-      const editedAt = data.editedAt as Timestamp | null;
-      return {
-        id: d.id,
-        editedBy: data.editedBy || '',
-        editedByName: data.editedByName || '',
-        editedByRole: (data.editedByRole || 'nurse') as Role,
-        editedAt: editedAt ? editedAt.toDate() : null,
-        changes: (data.changes || {}) as Record<string, { from: unknown; to: unknown }>,
-        ...(data.reason ? { reason: data.reason as string } : {}),
-        ...(data.correctionNote ? { correctionNote: data.correctionNote as string } : {}),
-      };
-    });
-  } catch (error) {
-    console.error('Error fetching edit history:', error);
-    return [];
-  }
+  const historyRef = collection(db, 'progressNotes', id, 'editHistory');
+  const q = query(historyRef, orderBy('editedAt', 'desc'));
+  const snap = await getDocs(q);
+  return snap.docs.map((d) => {
+    const data = d.data();
+    const editedAt = data.editedAt as Timestamp | null;
+    return {
+      id: d.id,
+      editedBy: data.editedBy || '',
+      editedByName: data.editedByName || '',
+      editedByRole: (data.editedByRole || 'nurse') as Role,
+      editedAt: editedAt ? editedAt.toDate() : null,
+      changes: (data.changes || {}) as Record<string, { from: unknown; to: unknown }>,
+      ...(data.reason ? { reason: data.reason as string } : {}),
+      ...(data.correctionNote ? { correctionNote: data.correctionNote as string } : {}),
+    };
+  });
 }
 
 /**
