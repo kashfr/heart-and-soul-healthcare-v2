@@ -1,11 +1,11 @@
 'use client';
 
 import { backdropDismiss } from '@/lib/backdropDismiss';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   X, Phone, Mail, Printer, MessageSquare, ArrowRightLeft, UserCheck,
   Inbox, PhoneCall, Send, Share2, Copy, Check, Trash2, Plus, Stethoscope, FileSignature, UserPlus, ExternalLink,
-  ChevronLeft, ChevronRight, Pencil,
+  ChevronLeft, ChevronRight, Pencil, Maximize2, Minimize2, MoreHorizontal,
 } from 'lucide-react';
 import { btn, btnDanger, btnIcon, btnPrimary } from '@/components/buttons';
 import RoiSection from '../fax/RoiSection';
@@ -36,6 +36,7 @@ import {
   type Referral, type ReferralActivity, type ReferralActivityType,
   type ReferralStage, type StaffOption, type ReferralShare, type ShareStatus,
 } from './types';
+import styles from './ReferralDetail.module.css';
 import { attributionRows } from '@/lib/visitAttribution';
 
 interface Props {
@@ -56,10 +57,22 @@ interface Props {
   onNavigate?: (id: string) => void;
 }
 
-export default function ReferralDetail({
+export default function ReferralDetail(props: Props) {
+  const [expanded, setExpanded] = useState(false);
+  useEffect(() => {
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { document.body.style.overflow = previous; };
+  }, []);
+
+  // Keep the presentation while navigating, but keep each referral's drafts private to it.
+  return <ReferralContent key={props.referral.id} {...props} expanded={expanded} onToggle={() => setExpanded(!expanded)} />;
+}
+
+function ReferralContent({
   referral, staff, busy, onClose, onStageChange, onAssign, onServiceChange,
-  onPrint, onDelete, canDelete, onChanged, nav, onNavigate,
-}: Props) {
+  onPrint, onDelete, canDelete, onChanged, nav, onNavigate, expanded, onToggle,
+}: Props & { expanded: boolean; onToggle: () => void }) {
   const { uid: viewerUid, role: viewerRole } = useEffectiveUser();
   const { settings } = useSettings();
   const canFax = canUseFax(settings.fax, viewerUid, viewerRole);
@@ -100,20 +113,74 @@ export default function ReferralDetail({
     }
   }, [referral.id]);
 
-  // Left / Right arrows step through the stage column, unless the person is
-  // typing in a field.
+  const panel = useRef<HTMLElement>(null);
+  const body = useRef<HTMLDivElement>(null);
+  const moreButton = useRef<HTMLButtonElement>(null);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const readingPosition = useRef<{ element: Element; offset: number } | null>(null);
+
+  useLayoutEffect(() => {
+    panel.current?.focus({ preventScroll: true });
+  }, []);
+
+  function toggleLayout() {
+    const scroller = body.current;
+    if (scroller && scroller.scrollTop > 0) {
+      const top = scroller.getBoundingClientRect().top;
+      const element = Array.from(scroller.querySelectorAll('tr, h3, textarea, li, :scope > div'))
+        .filter(el => el.getBoundingClientRect().bottom > top && el.getBoundingClientRect().top <= top)
+        .pop();
+      if (element) readingPosition.current = { element, offset: element.getBoundingClientRect().top - top };
+    }
+    onToggle();
+  }
+
+  useLayoutEffect(() => {
+    const position = readingPosition.current;
+    const scroller = body.current;
+    if (position && scroller) {
+      scroller.scrollTop += position.element.getBoundingClientRect().top - scroller.getBoundingClientRect().top - position.offset;
+    }
+    readingPosition.current = null;
+  }, [expanded]);
+
   useEffect(() => {
-    if (!nav || !onNavigate) return;
     const onKey = (e: KeyboardEvent) => {
-      const t = e.target as HTMLElement | null;
-      if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
-      if (showReleases) return;
+      const dialog = panel.current;
+      // A print preview or nested workflow owns the keyboard until it closes.
+      if (!dialog || document.querySelector('.referral-print-portal') ||
+          Array.from(document.querySelectorAll('[role="dialog"][aria-modal="true"]')).at(-1) !== dialog) return;
+      if (e.key === 'Escape') {
+        if (moreOpen) {
+          setMoreOpen(false);
+          moreButton.current?.focus();
+        } else onClose();
+        return;
+      }
+      if (e.key === 'Tab') {
+        const stops = Array.from(dialog.querySelectorAll<HTMLElement>('button:enabled, a[href], input:enabled, select:enabled, textarea:enabled, summary, [tabindex="0"]'))
+          .filter(el => el.getClientRects().length > 0);
+        const first = stops[0], last = stops.at(-1);
+        if (!dialog.contains(document.activeElement)) {
+          e.preventDefault();
+          (e.shiftKey ? last : first)?.focus();
+        } else if (e.shiftKey && (document.activeElement === first || document.activeElement === dialog)) {
+          e.preventDefault();
+          last?.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first?.focus();
+        }
+        return;
+      }
+      if (!nav || !onNavigate || busy || moreOpen || e.defaultPrevented ||
+          (e.target instanceof Element && e.target.closest('input, textarea, select, [contenteditable="true"]'))) return;
       if (e.key === 'ArrowLeft' && nav.prevId) onNavigate(nav.prevId);
       if (e.key === 'ArrowRight' && nav.nextId) onNavigate(nav.nextId);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [nav, onNavigate, showReleases]);
+  }, [nav, onNavigate, onClose, busy, moreOpen]);
 
   // Reload on open (id change) and whenever the referral is mutated elsewhere
   // (stage move / assignment bumps updatedAt), so server-logged entries appear.
@@ -159,36 +226,38 @@ export default function ReferralDetail({
   );
 
   return (
-    <div style={backdropStyle} {...backdropDismiss(onClose)}>
+    <div className={styles.backdrop} data-expanded={expanded} {...backdropDismiss(onClose)}>
       <aside
-        style={drawerStyle}
+        ref={panel}
+        tabIndex={-1}
+        className={styles.panel}
+        onPointerDown={(event) => {
+          if (moreOpen && event.target instanceof Element && !event.target.closest('footer')) setMoreOpen(false);
+        }}
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
         aria-label={`Referral from ${referral.clientName || 'unknown'}`}
       >
         {/* Header */}
-        <div style={headerStyle}>
-          <div style={{ minWidth: 0 }}>
-            <div style={nameStyle}>{referral.clientName || 'Referral'}</div>
-            <div style={subStyle}>
-              <span style={sourceBadge}>{SOURCE_LABEL[referral.source] ?? referral.source}</span>
-              {' '}
-              <FitBadge referral={referral} />
-              {' '}
-              <PartnerMatchBadge referral={referral} />
-              {' · '}
-              Received {formatDateTime(referral.submittedAt) || '—'}
-            </div>
-            {referral.statusUpdatedByName && (
-              <div style={{ fontSize: 11.5, color: '#9ca3af', marginTop: 3 }}>
-                Last updated by {referral.statusUpdatedByName}
-              </div>
-            )}
+        <div className={styles.header}>
+          <div className={styles.name}>{referral.clientName || 'Referral'}</div>
+          <div className={styles.headerActions}>
+            <button type="button" onClick={toggleLayout} className={styles.expand}>
+              {expanded ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
+              {expanded ? 'Return to drawer' : 'Expand'}
+            </button>
+            <button type="button" onClick={onClose} className={styles.close} aria-label="Close">
+              <X size={18} />
+            </button>
           </div>
-          <button onClick={onClose} style={closeBtnStyle} aria-label="Close">
-            <X size={18} />
-          </button>
+          <div className={styles.metadata}>
+            <span style={sourceBadge}>{SOURCE_LABEL[referral.source] ?? referral.source}</span>
+            <FitBadge referral={referral} />
+            <PartnerMatchBadge referral={referral} />
+            <span>Received {formatDateTime(referral.submittedAt) || '—'}</span>
+            {referral.statusUpdatedByName && <span>Updated by {referral.statusUpdatedByName}</span>}
+          </div>
         </div>
 
         {nav && onNavigate && (
@@ -220,7 +289,7 @@ export default function ReferralDetail({
           </div>
         )}
 
-        <div style={bodyStyle}>
+        <div className={styles.body} ref={body}>
           {/* Contact */}
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 16 }}>
             {referral.clientPhone && (
@@ -448,34 +517,42 @@ export default function ReferralDetail({
           )}
         </div>
 
-        {/* Footer: the one action this stage is for gets the full width on
-            top; the everyday actions share an even row below, with Delete as
-            a red icon at the end of that row so it never strands on a line
-            of its own. */}
-        <div style={footerStyle}>
+        <footer className={styles.footer} onBlur={(event) => {
+          if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setMoreOpen(false);
+        }}>
           {canCreateClient && !patientId && referral.stage !== 'closed' && referral.stage !== 'referred_out' && (
-            <button type="button" onClick={() => setConverting(true)} className={btnPrimary} style={{ width: '100%' }} disabled={busy}>
+            <button type="button" onClick={() => setConverting(true)} className={btnPrimary} disabled={busy}>
               <UserPlus size={15} /> Create Client Record
             </button>
           )}
-          {canFax && referral.stage !== 'closed' && referral.stage !== 'referred_out' && (
-            <button type="button" onClick={() => setShowReleases(true)} className={btn} style={{ width: '100%' }}>
-              <FileSignature size={15} /> Release of Information
-            </button>
-          )}
-          <div style={footerRowStyle}>
-            <button type="button" onClick={() => onPrint(referral)} className={btn} style={footerGrowStyle}>
+          <button type="button" ref={moreButton} className={`${btn} ${styles.more}`} aria-expanded={moreOpen}
+            aria-controls="referral-secondary-actions" onClick={() => setMoreOpen(!moreOpen)}>
+            <MoreHorizontal size={16} /> More actions
+          </button>
+          <div className={styles.secondary} id="referral-secondary-actions" data-open={moreOpen}
+            onClick={(e) => {
+              if (moreOpen && e.target instanceof Element && e.target.closest('button, a')) {
+                moreButton.current?.focus();
+                setMoreOpen(false);
+              }
+            }}>
+            {canFax && referral.stage !== 'closed' && referral.stage !== 'referred_out' && (
+              <button type="button" onClick={() => setShowReleases(true)} className={btn}>
+                <FileSignature size={15} /> Release of Information
+              </button>
+            )}
+            <button type="button" onClick={() => onPrint(referral)} className={btn}>
               <Printer size={15} /> Print Call Sheet
             </button>
             {canEdit && (
-              <button type="button" onClick={() => setEditing(true)} className={btn} style={footerGrowStyle} disabled={busy}>
+              <button type="button" onClick={() => setEditing(true)} className={btn} disabled={busy}>
                 <Pencil size={15} /> Edit Details
               </button>
             )}
             {canFax && /gapp/i.test(referral.program || '') && referral.stage !== 'closed' && referral.stage !== 'referred_out' && (
               // New GAPP case: ask the child's physician for the Appendix T.
               // Opens the Fax Center with this referral already picked.
-              <Link href={`/admin/fax?ppot=referral:${referral.id}`} className={btn} style={footerGrowStyle}>
+              <Link href={`/admin/fax?ppot=referral:${referral.id}`} className={btn}>
                 <FileSignature size={15} /> Request PPOT
               </Link>
             )}
@@ -492,15 +569,14 @@ export default function ReferralDetail({
                   }
                 }}
                 className={btnDanger}
-                style={footerIconStyle}
                 aria-label="Delete referral"
                 title="Delete referral"
               >
-                <Trash2 size={16} />
+                <Trash2 size={16} /><span className={styles.deleteText}>Delete referral</span>
               </button>
             )}
           </div>
-        </div>
+        </footer>
       </aside>
       {showReleases && canFax && <div style={{ position: 'fixed', inset: 0, zIndex: 1100, background: 'rgba(15,23,42,0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }} onClick={(e) => e.stopPropagation()}>
         <div role="dialog" aria-modal="true" aria-label="Referral releases of information" style={{ width: '100%', maxWidth: 1000, maxHeight: '90vh', overflowY: 'auto', background: 'white', borderRadius: 12, padding: 20 }}>
@@ -1031,50 +1107,6 @@ const revokeBtn: React.CSSProperties = {
   background: 'transparent', border: 'none', color: '#b3261e', cursor: 'pointer', display: 'inline-flex', padding: 4,
 };
 
-const backdropStyle: React.CSSProperties = {
-  position: 'fixed',
-  inset: 0,
-  background: 'rgba(15,23,42,0.45)',
-  zIndex: 1000,
-  display: 'flex',
-  justifyContent: 'flex-end',
-};
-const drawerStyle: React.CSSProperties = {
-  background: 'white',
-  width: '100%',
-  maxWidth: 480,
-  height: '100%',
-  display: 'flex',
-  flexDirection: 'column',
-  boxShadow: '-12px 0 40px rgba(0,0,0,0.22)',
-  animation: 'referralDrawerIn 0.18s ease',
-};
-const headerStyle: React.CSSProperties = {
-  display: 'flex',
-  alignItems: 'flex-start',
-  justifyContent: 'space-between',
-  gap: 12,
-  padding: '18px 20px',
-  borderBottom: '1px solid #e5e7eb',
-};
-const nameStyle: React.CSSProperties = {
-  fontSize: 18,
-  fontWeight: 700,
-  color: '#2c3e50',
-  overflow: 'hidden',
-  textOverflow: 'ellipsis',
-  whiteSpace: 'nowrap',
-};
-const subStyle: React.CSSProperties = { fontSize: 12, color: '#7f8c8d', marginTop: 4 };
-const closeBtnStyle: React.CSSProperties = {
-  background: 'transparent',
-  border: 'none',
-  color: '#94a3b8',
-  cursor: 'pointer',
-  display: 'inline-flex',
-  flexShrink: 0,
-};
-const bodyStyle: React.CSSProperties = { padding: 20, overflowY: 'auto', flex: 1 };
 const sourceBadge: React.CSSProperties = {
   display: 'inline-block',
   background: '#eef5ff',
@@ -1268,23 +1300,6 @@ const timelineMetaStyle: React.CSSProperties = {
   color: '#9ca3af',
   marginTop: 3,
 };
-const footerStyle: React.CSSProperties = {
-  display: 'flex',
-  flexDirection: 'column',
-  gap: 10,
-  padding: '14px 20px 16px',
-  borderTop: '1px solid #e5e7eb',
-  background: '#fafbfc',
-};
-const footerRowStyle: React.CSSProperties = {
-  display: 'flex',
-  alignItems: 'stretch',
-  gap: 10,
-};
-// Labeled buttons in the row split the width evenly.
-const footerGrowStyle: React.CSSProperties = { flex: '1 1 0', minWidth: 0 };
-// Delete: a square the same height as its neighbors.
-const footerIconStyle: React.CSSProperties = { flex: '0 0 auto', width: 44, padding: 0 };
 const navStripStyle: React.CSSProperties = {
   display: 'flex',
   alignItems: 'center',
