@@ -3,6 +3,7 @@
 import Script from 'next/script';
 import { usePathname } from 'next/navigation';
 import { useEffect } from 'react';
+import { leadClickEvent } from '@/lib/leadClicks';
 
 const GA_MEASUREMENT_ID = 'G-26HBSM36Q3';
 
@@ -45,6 +46,26 @@ export default function SiteAnalytics() {
   // earlier public page).
   useEffect(() => {
     (window as unknown as Record<string, unknown>)[`ga-disable-${GA_MEASUREMENT_ID}`] = !allowed;
+  }, [allowed]);
+
+  // Lead clicks (referral form, contact page, phone number) as GA events, so
+  // the traffic reports can show which channels lead to a referral. Only the
+  // click is reported, while still on the public page; the form itself never
+  // loads GA. Capture phase, so the hit is queued before Next navigates away.
+  useEffect(() => {
+    if (!allowed) return;
+    const onClick = (e: MouseEvent) => {
+      const target = e.target as Element | null;
+      const link = target?.closest?.('a[href]');
+      if (!link) return;
+      const event = leadClickEvent(link.getAttribute('href'), window.location.origin);
+      if (!event) return;
+      const gtag = (window as unknown as { gtag?: (...args: unknown[]) => void }).gtag;
+      if (typeof gtag !== 'function') return;
+      gtag('event', event, { link_page: window.location.pathname, transport_type: 'beacon' });
+    };
+    document.addEventListener('click', onClick, true);
+    return () => document.removeEventListener('click', onClick, true);
   }, [allowed]);
 
   if (!allowed) return null;

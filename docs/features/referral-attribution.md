@@ -60,3 +60,20 @@ on the server. Do not loosen them without thinking about PHI.
 - For an older referral, the only evidence is the Cloud Run request log
   (about 30 days): find the `POST /referral` at the submission time, then
   query that `httpRequest.remoteIp`.
+
+## Lead clicks in Google Analytics
+
+Separate from the per-referral path above, `SiteAnalytics` sends three GA4
+events from the public pages (`src/lib/leadClicks.ts` decides which links
+count):
+
+- `referral_click`: any link to `/referral` (header, footer, page buttons)
+- `contact_click`: any link to `/contact`
+- `phone_click`: a tap on a `tel:` link
+
+Only the click is sent, with the page it happened on (`link_page`). The hit
+goes out from the public page in the capture phase, before Next navigates;
+`/referral` itself still never loads or fires GA. The owner marks these as
+key events in GA Admin (Data display, then Key events), so the Traffic
+acquisition report shows lead clicks per channel. GA property: account
+391654711, property 533334650, tag `G-26HBSM36Q3`.
