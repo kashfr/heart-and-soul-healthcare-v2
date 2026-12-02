@@ -7,7 +7,9 @@ import { validPpotSchedule } from '@/lib/ppotSchedule';
 import { useEffect, useState } from 'react';
 import { btn, btnDanger, btnPrimary, btnSm } from '@/components/buttons';
 import Link from 'next/link';
-import { ArrowLeft, Save, RotateCcw, Plus, X, Eye, Send } from 'lucide-react';
+import layout from '../Worklist.module.css';
+import styles from './Settings.module.css';
+import { ArrowLeft, ArrowRight, ChevronDown, Save, RotateCcw, Plus, X, Eye, Send } from 'lucide-react';
 import { useAuth } from '@/components/AuthProvider';
 import { useSettings } from '@/components/SettingsProvider';
 import { authedFetch } from '@/lib/authedFetch';
@@ -34,15 +36,9 @@ import { buildProviderListEmail, findDashFields } from '@/lib/emails/providerLis
 import { getDefaultVitalRange } from '@/lib/vitalRanges';
 import { GA_COUNTIES, GAPP_SERVICES, normalizeCounty, type GappServiceKey } from '@/lib/georgia';
 
-/**
- * /admin/settings — admin-only org-wide configuration.
- *
- * Today's settings are scoped to Submissions list defaults. New
- * sections (cosign requirements, branding, etc.) get added here as
- * additional <section> blocks following the same pattern: read the
- * value from `draft`, render an input bound to setDraft, save the
- * whole `draft` shape via PUT /api/admin/settings.
- */
+const SETTINGS_GROUPS = ['Clinical work', 'Intake & access', 'Office & billing'] as const;
+type SettingsGroup = typeof SETTINGS_GROUPS[number];
+
 /** Dotted settings path -> DOM id for the escort. */
 const settingsFieldId = (key: string) => `settings-${key.replace(/[^A-Za-z0-9]+/g, '-')}`;
 
@@ -125,21 +121,24 @@ function validateSettingsDraft(d: AppSettings): Record<string, string> {
   return errs;
 }
 
+function formatPpotDays(fax: AppSettings['fax']) {
+  return (fax.ppotFollowupDays ?? [fax.ppotOverdueDays ?? 14]).join(', ');
+}
+
 export default function AdminSettingsPage() {
   const { role, loading: authLoading } = useAuth();
   const { settings, ready, refresh } = useSettings();
 
   const [draft, setDraft] = useState<AppSettings>(settings);
-  const [ppotScheduleText, setPpotScheduleText] = useState((settings.fax.ppotFollowupDays ?? [settings.fax.ppotOverdueDays ?? 14]).join(', '));
+  const [ppotScheduleText, setPpotScheduleText] = useState(formatPpotDays(settings.fax));
   const [saving, setSaving] = useState(false);
   // Staff list for the corrections-reviewer picker (a dropdown, deliberately
   // NOT a raw uid input — a mistyped uid would silently break notifications).
   const [reviewerOptions, setReviewerOptions] = useState<
     Array<{ uid: string; displayName: string; role: string; credential: string; phone: string }>
   >([]);
-  // The long per-age-group vitals grid is collapsed by default so the page
-  // stays scannable; expanding it is one click.
-  const [vitalsOpen, setVitalsOpen] = useState(false);
+  const [activeGroup, setActiveGroup] = useState<SettingsGroup>('Clinical work');
+  const inGroup = (group: SettingsGroup) => ({ group, hidden: group !== activeGroup });
   const [referralOptions, setReferralOptions] = useState<Array<{ uid: string; displayName: string; role: Role }>>([]);
   // Fax Center has its own role policy; keep its picker separate.
   const [faxOptions, setFaxOptions] = useState<Array<{ uid: string; displayName: string; role: string }>>([]);
@@ -203,7 +202,7 @@ export default function AdminSettingsPage() {
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [saveError, setSaveError] = useState<string | null>(null);
   useEffect(() => {
-    if (!dirty) { setDraft(settings); setPpotScheduleText((settings.fax.ppotFollowupDays ?? [settings.fax.ppotOverdueDays ?? 14]).join(', ')); }
+    if (!dirty) { setDraft(settings); setPpotScheduleText(formatPpotDays(settings.fax)); }
   }, [settings, dirty]);
 
   if (authLoading) return null;
@@ -215,7 +214,7 @@ export default function AdminSettingsPage() {
   // real values. Hold until `ready` so the form always reflects what's stored.
   if (!ready) {
     return (
-      <div style={containerStyle}>
+      <div className={`${layout.page} ${styles.settings}`}>
         <div className="portal-page-width">
           <p style={{ color: '#7f8c8d' }}>Loading settings…</p>
         </div>
@@ -224,7 +223,7 @@ export default function AdminSettingsPage() {
   }
   if (role !== 'admin') {
     return (
-      <div style={containerStyle}>
+      <div className={`${layout.page} ${styles.settings}`}>
         <div className="portal-page-width">
           <p style={{ color: '#7f8c8d' }}>Admin only.</p>
         </div>
@@ -250,16 +249,21 @@ export default function AdminSettingsPage() {
     if (!first) return true;
     // A server `field` the page has no input for (list-type settings such as
     // intake counties) would otherwise point at nothing: show its message.
-    if (!document.getElementById(settingsFieldId(first))) {
+    const field = document.getElementById(settingsFieldId(first));
+    if (!field) {
       setFieldErrors({});
       setSaveError(errs[first]);
       return false;
     }
     const count = Object.values(errs).filter(Boolean).length;
     setSaveError(count === 1 ? 'Fix the highlighted field below, then save again.' : `Fix the ${count} highlighted fields below, then save again.`);
-    const needsVitals = first.startsWith('vitals.') && !vitalsOpen;
-    if (needsVitals) setVitalsOpen(true);
-    window.setTimeout(() => escortToField(settingsFieldId(first)), needsVitals ? 80 : 0);
+    const section = field.closest<HTMLDetailsElement>('details[data-settings-group]');
+    if (section) {
+      const group = SETTINGS_GROUPS.find((name) => name === section.dataset.settingsGroup);
+      if (group) setActiveGroup(group);
+      section.open = true;
+    }
+    requestAnimationFrame(() => escortToField(settingsFieldId(first)));
     return false;
   };
 
@@ -541,79 +545,61 @@ export default function AdminSettingsPage() {
     setFieldErrors({});
     setSaveError(null);
     setDraft(DEFAULT_SETTINGS);
+    setPpotScheduleText(formatPpotDays(DEFAULT_SETTINGS.fax));
   };
 
   return (
-    <div style={containerStyle}>
-      <div className="portal-page-width">
-        <div style={{ marginBottom: 16 }}>
-          <Link href="/admin" style={backLinkStyle}>
-            <ArrowLeft size={14} /> Back to Dashboard
-          </Link>
+    <div className={`portal-page-width ${layout.page} ${styles.settings}`}>
+      <Link href="/admin" className={styles.back}>
+        <ArrowLeft size={14} /> Back to Dashboard
+      </Link>
+
+      <header className={layout.header}>
+        <div>
+          <h1>Settings</h1>
+          <p>Saved changes apply to all staff the next time they load a page.</p>
         </div>
+        <div className={styles.actions}>
+          <button
+            type="button"
+            onClick={handleResetToDefaults}
+            className={btn}
+            disabled={saving}
+            title="Restore defaults in every category. Save changes to apply them."
+          >
+            <RotateCcw size={14} /> Reset All Defaults
+          </button>
+          <button
+            type="button"
+            onClick={handleSave}
+            className={btnPrimary}
+            disabled={saving}
+          >
+            <Save size={14} /> {saving ? 'Saving…' : dirty ? 'Save Changes' : 'Saved'}
+          </button>
+        </div>
+      </header>
 
-        <header style={headerStyle}>
-          <div>
-            <h1 style={titleStyle}>Settings</h1>
-            <p style={subtitleStyle}>
-              Org-wide defaults. Changes apply to everyone on the next page load — there&apos;s no
-              need to restart or redeploy.
-            </p>
-          </div>
-          <div style={{ display: 'flex', gap: 10 }}>
-            <button
-              type="button"
-              onClick={handleResetToDefaults}
-              className={btn}
-              disabled={saving}
-              title="Replace the form below with the hard-coded defaults. You still need to click Save to apply."
-            >
-              <RotateCcw size={14} /> Reset Form
-            </button>
-            <button
-              type="button"
-              onClick={handleSave}
-              className={btnPrimary}
-              disabled={saving}
-            >
-              <Save size={14} /> {saving ? 'Saving…' : dirty ? 'Save Changes' : 'Saved'}
-            </button>
-          </div>
-        </header>
+      {saveError && (
+        <div role="alert" style={saveErrorBannerStyle}>
+          {saveError}
+        </div>
+      )}
 
-        {saveError && (
-          <div role="alert" style={saveErrorBannerStyle}>
-            {saveError}
-          </div>
-        )}
+      <div className={styles.groups} role="group" aria-label="Settings categories">
+        {SETTINGS_GROUPS.map((group) => (
+          <button key={group} type="button" aria-pressed={activeGroup === group}
+            aria-controls="settings-directory" onClick={() => setActiveGroup(group)}>
+            {group}
+          </button>
+        ))}
+      </div>
 
-        {!ready && (
-          <div style={infoBannerStyle}>
-            Loading the latest settings… you can still edit, but a background fetch may
-            replace your draft if you haven&apos;t typed anything yet.
-          </div>
-        )}
-
-        {/* --- Billing rates (own page: a table, not a form draft) --- */}
-        <section style={sectionStyle}>
-          <h2 style={sectionTitleStyle}>Billing Rates</h2>
-          <p style={sectionSubStyle}>
-            Dollars per 15-minute unit by program (NOW/COMP, GAPP, EDWP, ICWP) for shift nursing
-            and RN oversight, with the claim code and modifier and effective dates. Feeds the $
-            views on the Shift Notes list and each client&apos;s Hours tab. Admin only.
-          </p>
-          <Link href="/admin/settings/billing-rates" className={btn}>
-            Open Billing Rates →
-          </Link>
-        </section>
-
+      <div id="settings-directory" className={styles.directory}>
         {/* --- Submissions list defaults --- */}
-        <section style={sectionStyle}>
-          <h2 style={sectionTitleStyle}>Submissions List</h2>
+        <SettingsSection title="Submissions List" {...inGroup('Clinical work')} status={`${draft.submissions.pageSize} rows per page`}>
           <p style={sectionSubStyle}>
-            What everyone sees when they open <code>/admin/submissions</code> with no
-            filters. Individual nurses can still sort / filter however they want — these
-            are just the starting points.
+            Choose the starting view for Submissions. Staff can change their own filters and sort order.
           </p>
 
           <div style={fieldGridStyle}>
@@ -662,7 +648,7 @@ export default function AdminSettingsPage() {
 
             <Field
               label="Rows per page"
-              hint="Between 5 and 100. The pagination uses this to chunk the table."
+              hint="Choose 5 to 100 rows."
               id={settingsFieldId('submissions.pageSize')}
               error={fieldErrors['submissions.pageSize']}
             >
@@ -687,14 +673,13 @@ export default function AdminSettingsPage() {
               label="Auto-apply &quot;Needs co-signature&quot; filter for RNs"
               checked={draft.submissions.rnDefaultsToNeedsCosign}
               onChange={(checked) => updateSubmissions('rnDefaultsToNeedsCosign', checked)}
-              hint="When an RN opens /admin/submissions for the first time in a session and has no filters set, drop them on the Needs co-signature view. They can still clear it any time."
+              hint="Starts RNs on this view once per session when no other filters are set. They can clear it at any time."
             />
           </div>
-        </section>
+        </SettingsSection>
 
         {/* --- Co-signature requirements --- */}
-        <section style={sectionStyle}>
-          <h2 style={sectionTitleStyle}>Co-Signature Requirements</h2>
+        <SettingsSection title="Co-Signature Requirements" {...inGroup('Clinical work')} status={draft.cosign.requiredCredentials.join(', ') || 'None required'}>
           <p style={sectionSubStyle}>
             Which clinical credentials require an RN to co-sign every submitted note. RN
             isn&apos;t in this list — RNs can&apos;t co-sign their own work, and an RN co-
@@ -720,11 +705,10 @@ export default function AdminSettingsPage() {
               filter — use this if you genuinely have no RN to co-sign work.
             </div>
           )}
-        </section>
+        </SettingsSection>
 
         {/* --- Patient roster enforcement --- */}
-        <section style={sectionStyle}>
-          <h2 style={sectionTitleStyle}>Patient Roster</h2>
+        <SettingsSection title="Patient Roster" {...inGroup('Clinical work')} status={draft.patient.allowFreeText ? 'Free-text names allowed' : 'Roster selection required'}>
           <p style={sectionSubStyle}>
             Control whether nurses can type a patient name freely, or must select from
             the existing roster. Tightening this stops typo notes from accumulating in
@@ -738,11 +722,10 @@ export default function AdminSettingsPage() {
             onChange={togglePatientFreeText}
             hint="When OFF, nurses can't submit the form unless they pick a patient from the roster. If a nurse has a new patient who isn't in the roster yet, an admin must add them first. (Admins themselves bypass this lock so they can still submit notes for not-yet-rostered patients.)"
           />
-        </section>
+        </SettingsSection>
 
         {/* --- Critical-vitals escalation gate --- */}
-        <section style={sectionStyle}>
-          <h2 style={sectionTitleStyle}>Critical-Vitals Escalation Prompt</h2>
+        <SettingsSection title="Critical-Vitals Escalation Prompt" {...inGroup('Clinical work')} status={draft.criticalVitals.enabled ? 'On' : 'Off'}>
           <p style={sectionSubStyle}>
             When a nurse submits a note with a vital that crosses a provider-notification
             (critical) threshold, the form prompts them to record the escalation they made —
@@ -757,11 +740,10 @@ export default function AdminSettingsPage() {
             onChange={toggleCriticalVitals}
             hint="When ON, submitting a note whose heart rate, respiratory rate, SpO₂, systolic BP, or temperature crosses the age-based critical threshold asks the nurse to document who they notified, or to record that no escalation was needed and why. When OFF, no prompt appears."
           />
-        </section>
+        </SettingsSection>
 
         {/* --- Note corrections & the new-notes block --- */}
-        <section style={sectionStyle}>
-          <h2 style={sectionTitleStyle}>Note Corrections</h2>
+        <SettingsSection title="Note Corrections" {...inGroup('Clinical work')}>
           <p style={sectionSubStyle}>
             When a reviewer flags a note for CORRECTION, the flag can block its author from
             starting or submitting any new progress notes. The block is lifted only by a
@@ -868,11 +850,10 @@ export default function AdminSettingsPage() {
               />
             </Field>
           </div>
-        </section>
+        </SettingsSection>
 
         {/* --- Shift-change alerts ("Since your last shift" on Page 2) --- */}
-        <section style={sectionStyle}>
-          <h2 style={sectionTitleStyle}>Shift-Change Alerts</h2>
+        <SettingsSection title="Shift-Change Alerts" {...inGroup('Clinical work')}>
           <p style={sectionSubStyle}>
             Every progress note starts with three required questions about the time since the
             nurse&apos;s last shift: any hospital admission, any urgent care or ER visit, and any
@@ -882,18 +863,11 @@ export default function AdminSettingsPage() {
             file. If no one is checked, the alert goes to the Corrections reviewer above.
           </p>
           {reviewerOptions.length > 0 ? (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <div className={styles.staffList}>
               {reviewerOptions.map((o) => {
                 const checked = draft.shiftChangeAlerts.recipientUids.includes(o.uid);
                 return (
-                  <label
-                    key={o.uid}
-                    style={{
-                      display: 'flex', alignItems: 'center', gap: 10, padding: '8px 12px',
-                      background: checked ? '#eef4fb' : '#f8fafc', border: '1px solid #e5e7eb',
-                      borderRadius: 6, cursor: 'pointer', fontSize: 13.5, color: '#2c3e50',
-                    }}
-                  >
+                  <label key={o.uid}>
                     <input
                       type="checkbox"
                       checked={checked}
@@ -919,11 +893,10 @@ export default function AdminSettingsPage() {
               {draft.corrections.reviewerName ? ` (${draft.corrections.reviewerName})` : ''}.
             </p>
           )}
-        </section>
+        </SettingsSection>
 
         {/* --- Support coordination agencies --- */}
-        <section style={sectionStyle}>
-          <h2 style={sectionTitleStyle}>Support Coordination Agencies</h2>
+        <SettingsSection title="Support Coordination Agencies" {...inGroup('Intake & access')}>
           <p style={sectionSubStyle}>
             The agencies that provide support coordination (SC / ISC) or case management for our clients. The Agency
             field on each client&apos;s Support Coordinator card picks from this list and fills in the office address,
@@ -947,7 +920,7 @@ export default function AdminSettingsPage() {
               };
               return (
                 <div key={a.id || i} style={{ border: '1px solid #e5e7eb', borderRadius: 8, padding: 12, background: '#fbfcfd' }}>
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 10 }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(200px, 100%), 1fr))', gap: 10 }}>
                     <Field label="Agency name" id={settingsFieldId(key('name'))} error={fieldErrors[key('name')]}>
                       <input type="text" value={a.name} style={{ ...inputStyle, ...hi(key('name')) }} placeholder="e.g. Creative Consulting Services" onChange={(e) => update('name', e.target.value)} />
                     </Field>
@@ -1042,18 +1015,17 @@ export default function AdminSettingsPage() {
           >
             <Plus size={14} /> Add Agency
           </button>
-        </section>
+        </SettingsSection>
 
         {/* --- Verbal orders --- */}
-        <section style={sectionStyle}>
-          <h2 style={sectionTitleStyle}>Verbal Orders</h2>
+        <SettingsSection title="Verbal Orders" {...inGroup('Clinical work')}>
           <p style={sectionSubStyle}>
             When a nurse takes a telephone order, the physician is faxed an authentication form to sign and
             return. An order still unsigned after the first number of days is marked overdue on the queue and
             re-faxed once; after the second it rings the admin bell. The return fax number is printed on the
             form; leave it blank to use the portal&apos;s SRFax number.
           </p>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(200px, 100%), 1fr))', gap: 12 }}>
             <Field label="Overdue after (days)" id={settingsFieldId('verbalOrders.overdueDays')} error={fieldErrors['verbalOrders.overdueDays']}>
               <input type="number" min={1} max={365} value={draft.verbalOrders.overdueDays} style={{ ...inputStyle, ...hi('verbalOrders.overdueDays') }} aria-invalid={!!fieldErrors['verbalOrders.overdueDays']}
                 onChange={(e) => {
@@ -1080,11 +1052,10 @@ export default function AdminSettingsPage() {
                 }} />
             </Field>
           </div>
-        </section>
+        </SettingsSection>
 
         {/* --- Fax Center --- */}
-        <section style={sectionStyle}>
-          <h2 style={sectionTitleStyle}>Fax Center</h2>
+        <SettingsSection title="Fax Center" {...inGroup('Office & billing')} status={draft.fax.enabled ? 'On' : 'Off'}>
           <p style={sectionSubStyle}>
             The Fax Center sends a PDF to any fax number through the portal&apos;s SRFax line, with a cover
             sheet, and tracks whether it went through. When it is on, every admin can use it. Check the
@@ -1176,18 +1147,11 @@ export default function AdminSettingsPage() {
             <p style={sectionSubStyle}>Notify staff once to call the office. This does not stop later scheduled faxes.</p>
           </Field>
           {faxOptions.length > 0 ? (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, opacity: draft.fax.enabled ? 1 : 0.6 }}>
+            <div className={styles.staffList} style={{ opacity: draft.fax.enabled ? 1 : 0.6 }}>
               {faxOptions.map((o) => {
                 const checked = draft.fax.userUids.includes(o.uid);
                 return (
-                  <label
-                    key={o.uid}
-                    style={{
-                      display: 'flex', alignItems: 'center', gap: 10, padding: '8px 12px',
-                      background: checked ? '#eef4fb' : '#f8fafc', border: '1px solid #e5e7eb',
-                      borderRadius: 6, cursor: 'pointer', fontSize: 13.5, color: '#2c3e50',
-                    }}
-                  >
+                  <label key={o.uid}>
                     <input type="checkbox" checked={checked} onChange={(e) => toggleFaxUser(o.uid, e.target.checked)} />
                     <span style={{ fontWeight: 600 }}>{o.displayName}</span>
                     <span style={{ color: '#5c6b7a', fontSize: 12.5 }}>{o.role === 'va' ? 'Virtual Assistant' : 'Supervisor'}</span>
@@ -1200,19 +1164,18 @@ export default function AdminSettingsPage() {
               No active supervisors or virtual assistants to list (or the staff list is unavailable right now).
             </div>
           )}
-        </section>
+        </SettingsSection>
 
-        <section style={sectionStyle}>
-          <h2 style={sectionTitleStyle}>Create Client Records from Referrals</h2>
+        <SettingsSection title="Create Client Records from Referrals" {...inGroup('Intake & access')}>
           <p style={sectionSubStyle}>
             Admins and supervisors have access by default. Checked people can preview and create client
             records from referrals. Uncheck anyone to remove this permission, then save. Creating a record copies referral details and
             documents into the client record and moves the referral to Active. It does not grant
             access to clinical profiles or permission to manage existing client records.
           </p>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <div className={styles.staffList}>
             {referralOptions.map((o) => (
-              <label key={o.uid} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 12px', border: '1px solid #e5e7eb', borderRadius: 6, cursor: 'pointer' }}>
+              <label key={o.uid}>
                 <input
                   type="checkbox"
                   checked={canCreateClientFromReferral(draft.referralConversion, o.uid, o.role)}
@@ -1239,16 +1202,17 @@ export default function AdminSettingsPage() {
             ))}
             {referralOptions.length === 0 && <p style={sectionSubStyle}>No active staff available, or the staff list could not be loaded.</p>}
           </div>
-        </section>
+        </SettingsSection>
 
-        <AssistantClientAccessSettings value={draft.assistantClients} staff={referralOptions} onChange={(assistantClients) => {
-          setDirty(true);
-          setDraft((prev) => ({ ...prev, assistantClients }));
-        }} />
+        <SettingsSection title="Assistant Client Access" {...inGroup('Intake & access')}>
+          <AssistantClientAccessSettings value={draft.assistantClients} staff={referralOptions} onChange={(assistantClients) => {
+            setDirty(true);
+            setDraft((prev) => ({ ...prev, assistantClients }));
+          }} />
+        </SettingsSection>
 
         {/* --- EDWP Consents access --- */}
-        <section style={sectionStyle}>
-          <h2 style={sectionTitleStyle}>EDWP Consents Access</h2>
+        <SettingsSection title="EDWP Consents Access" {...inGroup('Intake & access')}>
           <p style={sectionSubStyle}>
             EDWP Consents shows every signed EDWP consent form (client names, contact details, and signatures) and
             emails the form to clients. Admins always have access. Check the supervisors and virtual assistants who
@@ -1260,18 +1224,11 @@ export default function AdminSettingsPage() {
             </div>
           )}
           {faxOptions.length > 0 ? (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <div className={styles.staffList}>
               {faxOptions.map((o) => {
                 const checked = draft.edwp.userUids === null ? o.role === 'va' : draft.edwp.userUids.includes(o.uid);
                 return (
-                  <label
-                    key={o.uid}
-                    style={{
-                      display: 'flex', alignItems: 'center', gap: 10, padding: '8px 12px',
-                      background: checked ? '#eef4fb' : '#f8fafc', border: '1px solid #e5e7eb',
-                      borderRadius: 6, cursor: 'pointer', fontSize: 13.5, color: '#2c3e50',
-                    }}
-                  >
+                  <label key={o.uid}>
                     <input type="checkbox" checked={checked} onChange={(e) => toggleEdwpUser(o.uid, e.target.checked)} />
                     <span style={{ fontWeight: 600 }}>{o.displayName}</span>
                     <span style={{ color: '#5c6b7a', fontSize: 12.5 }}>{o.role === 'va' ? 'Virtual Assistant' : 'Supervisor'}</span>
@@ -1284,11 +1241,10 @@ export default function AdminSettingsPage() {
               No active supervisors or virtual assistants to list (or the staff list is unavailable right now).
             </div>
           )}
-        </section>
+        </SettingsSection>
 
         {/* --- E-signature tracking (PandaDoc webhook) --- */}
-        <section style={sectionStyle}>
-          <h2 style={sectionTitleStyle}>E-Signature Tracking (PandaDoc)</h2>
+        <SettingsSection title="E-Signature Tracking (PandaDoc)" {...inGroup('Office & billing')}>
           <p style={sectionSubStyle}>
             Packets are still sent from PandaDoc. A PandaDoc webhook tells the portal each time one is viewed, signed,
             or completed, and the E-Signatures page shows where each stands (same people as the Fax Center). A PandaDoc
@@ -1318,32 +1274,11 @@ export default function AdminSettingsPage() {
               <li>Save, then copy the webhook&apos;s shared key and give it to whoever manages the portal&apos;s Cloud Run secrets (it becomes PANDADOC_WEBHOOK_KEY).</li>
             </ol>
           </details>
-        </section>
+        </SettingsSection>
 
         {/* --- Pediatric vital ranges (collapsed by default: the per-age-group
             grid is by far the longest block on this page) --- */}
-        <section style={sectionStyle}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-            <h2 style={{ ...sectionTitleStyle, marginBottom: vitalsOpen ? undefined : 0 }}>
-              Vital Sign Ranges
-            </h2>
-            <button
-              type="button"
-              onClick={() => setVitalsOpen((v) => !v)}
-              style={collapseToggleStyle}
-              aria-expanded={vitalsOpen}
-            >
-              {vitalsOpen ? '▾ Hide' : '▸ Show'}
-            </button>
-          </div>
-          {!vitalsOpen && (
-            <p style={{ ...sectionSubStyle, marginBottom: 0 }}>
-              Per-age-group thresholds for what counts as an abnormal vital. Collapsed to keep
-              this page short — expand to view or edit.
-            </p>
-          )}
-          {vitalsOpen && (
-          <>
+        <SettingsSection title="Vital Sign Ranges" {...inGroup('Clinical work')}>
           <p style={sectionSubStyle}>
             Per-age-group thresholds for what counts as an abnormal vital. The greyed-out
             number in each field is the current default — leave a cell blank to keep it, or
@@ -1393,7 +1328,7 @@ export default function AdminSettingsPage() {
                   <div
                     style={{
                       display: 'grid',
-                      gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
+                      gridTemplateColumns: 'repeat(auto-fit, minmax(min(180px, 100%), 1fr))',
                       gap: 10,
                     }}
                   >
@@ -1429,6 +1364,7 @@ export default function AdminSettingsPage() {
                             <input
                               type="number"
                               step="any"
+                              aria-label={`${AGE_GROUP_LABELS[group]} ${VITAL_LABELS[vital]} low`}
                               placeholder={String(def.low)}
                               value={pair?.low ?? ''}
                               onChange={(e) => {
@@ -1441,6 +1377,7 @@ export default function AdminSettingsPage() {
                             <input
                               type="number"
                               step="any"
+                              aria-label={`${AGE_GROUP_LABELS[group]} ${VITAL_LABELS[vital]} high`}
                               placeholder={String(def.high)}
                               value={pair?.high ?? ''}
                               onChange={(e) => {
@@ -1459,13 +1396,10 @@ export default function AdminSettingsPage() {
               );
             })}
           </div>
-          </>
-          )}
-        </section>
+        </SettingsSection>
 
         {/* --- Branding & emails --- */}
-        <section style={sectionStyle}>
-          <h2 style={sectionTitleStyle}>Branding &amp; Emails</h2>
+        <SettingsSection title="Branding &amp; Emails" {...inGroup('Office & billing')} status={draft.branding.orgName}>
           <p style={sectionSubStyle}>
             Org-identity strings shown in the staff portal sidebar, on PDFs, and as the
             human-readable part of outbound email From lines. Changes apply on the next
@@ -1568,10 +1502,9 @@ export default function AdminSettingsPage() {
               />
             </Field>
           </div>
-        </section>
+        </SettingsSection>
 
-        <section style={sectionStyle}>
-          <h2 style={sectionTitleStyle}>Referral Intake</h2>
+        <SettingsSection title="Referral Intake" {...inGroup('Intake & access')} status={`${draft.intake.counties.length} counties`}>
           <p style={sectionSubStyle}>
             What Heart &amp; Soul itself accepts: the GAPP services you offer and the
             Georgia counties you serve. Every card on the Referrals board is judged
@@ -1647,10 +1580,9 @@ export default function AdminSettingsPage() {
               <Plus size={14} /> Add
             </button>
           </div>
-        </section>
+        </SettingsSection>
 
-        <section style={sectionStyle}>
-          <h2 style={sectionTitleStyle}>Provider List Email (to Families)</h2>
+        <SettingsSection title="Provider List Email (to Families)" {...inGroup('Office & billing')}>
           <p style={sectionSubStyle}>
             Sent to a family when no partner agency can take their referral, with a link
             to Georgia Medicaid&apos;s official list of approved GAPP providers. This is the
@@ -1804,17 +1736,21 @@ export default function AdminSettingsPage() {
               />
             </div>
           )}
-        </section>
+        </SettingsSection>
 
-        {toast && (
-          <div
-            style={toast.kind === 'ok' ? toastOkStyle : toastErrStyle}
-            role="status"
-          >
-            {toast.text}
-          </div>
-        )}
+        <Link href="/admin/settings/billing-rates" className={styles.billing} hidden={activeGroup !== 'Office & billing'}>
+          <strong>Billing Rates</strong><ArrowRight size={16} aria-hidden />
+        </Link>
       </div>
+
+      {toast && (
+        <div
+          style={toast.kind === 'ok' ? toastOkStyle : toastErrStyle}
+          role="status"
+        >
+          {toast.text}
+        </div>
+      )}
     </div>
   );
 }
@@ -1832,6 +1768,25 @@ const PROVIDER_LIST_FIELD_LABELS: Record<keyof ProviderListEmailSettings, string
 
 // --- Small composition helpers used inside the page only ---
 
+function SettingsSection({ title, group, hidden, status, children }: {
+  title: string;
+  group: SettingsGroup;
+  hidden: boolean;
+  status?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <details className={styles.item} data-settings-group={group} hidden={hidden}>
+      <summary>
+        <h2>{title}</h2>
+        {status && <small>{status}</small>}
+        <ChevronDown size={16} aria-hidden />
+      </summary>
+      <div className={styles.body}>{children}</div>
+    </details>
+  );
+}
+
 function Field({
   label,
   hint,
@@ -1846,11 +1801,11 @@ function Field({
   error?: string;
 }) {
   return (
-    <label id={id} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-      <span style={{ fontSize: 12, fontWeight: 600, color: '#5c6b7a' }}>{label}</span>
+    <label id={id} className={styles.field}>
+      <span>{label}</span>
       {children}
       <FieldError message={error} />
-      {hint && <span style={{ fontSize: 11, color: '#7f8c8d' }}>{hint}</span>}
+      {hint && <small>{hint}</small>}
     </label>
   );
 }
@@ -1867,67 +1822,15 @@ function Toggle({
   hint?: string;
 }) {
   return (
-    <label
-      style={{
-        display: 'flex',
-        alignItems: 'flex-start',
-        gap: 10,
-        padding: '10px 12px',
-        background: '#f8fafc',
-        border: '1px solid #e5e7eb',
-        borderRadius: 6,
-        cursor: 'pointer',
-      }}
-    >
-      <input
-        type="checkbox"
-        checked={checked}
-        onChange={(e) => onChange(e.target.checked)}
-        style={{ marginTop: 3 }}
-      />
-      <div>
-        <div style={{ fontWeight: 600, color: '#2c3e50', fontSize: 14 }}>{label}</div>
-        {hint && (
-          <div style={{ fontSize: 12, color: '#7f8c8d', marginTop: 2, lineHeight: 1.5 }}>
-            {hint}
-          </div>
-        )}
-      </div>
+    <label className={styles.toggle}>
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+      <span><strong>{label}</strong>{hint && <small>{hint}</small>}</span>
     </label>
   );
 }
 
 // --- Styles (match Patients / Users page conventions) ---
 
-const containerStyle: React.CSSProperties = {
-  minHeight: '70vh',
-  background: '#f5f7fa',
-  paddingBlock: 32,
-};
-const backLinkStyle: React.CSSProperties = {
-  display: 'inline-flex',
-  alignItems: 'center',
-  gap: 6,
-  color: '#27ae60',
-  textDecoration: 'none',
-  fontSize: 13,
-  fontWeight: 600,
-};
-const headerStyle: React.CSSProperties = {
-  display: 'flex',
-  alignItems: 'flex-start',
-  justifyContent: 'space-between',
-  gap: 16,
-  marginBottom: 20,
-  flexWrap: 'wrap',
-};
-const titleStyle: React.CSSProperties = { fontSize: 26, color: '#2c3e50', margin: 0 };
-const subtitleStyle: React.CSSProperties = {
-  fontSize: 13,
-  color: '#7f8c8d',
-  margin: '6px 0 0',
-  maxWidth: 600,
-};
 const infoBannerStyle: React.CSSProperties = {
   background: '#fff4e5',
   border: '1px solid #f5c98a',
@@ -1937,46 +1840,22 @@ const infoBannerStyle: React.CSSProperties = {
   fontSize: 13,
   marginBottom: 16,
 };
-const sectionStyle: React.CSSProperties = {
-  background: 'white',
-  border: '1px solid #e5e7eb',
-  borderRadius: 10,
-  padding: 20,
-  marginBottom: 16,
-};
-const sectionTitleStyle: React.CSSProperties = {
-  margin: 0,
-  fontSize: 18,
-  color: '#2c3e50',
-};
-const collapseToggleStyle: React.CSSProperties = {
-  background: 'white',
-  color: '#1a3a5c',
-  border: '1px solid #c8def5',
-  borderRadius: 6,
-  padding: '6px 12px',
-  fontSize: 12.5,
-  fontWeight: 600,
-  cursor: 'pointer',
-  fontFamily: 'inherit',
-  whiteSpace: 'nowrap',
-};
 const sectionSubStyle: React.CSSProperties = {
   fontSize: 13,
-  color: '#7f8c8d',
-  margin: '4px 0 16px',
+  color: '#506477',
+  margin: '0 0 12px',
   lineHeight: 1.5,
 };
 const fieldGridStyle: React.CSSProperties = {
   display: 'grid',
-  gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+  gridTemplateColumns: 'repeat(auto-fit, minmax(min(190px, 100%), 1fr))',
   gap: 12,
 };
 const inputStyle: React.CSSProperties = {
-  padding: '10px 12px',
+  padding: '5px 9px',
   border: '1px solid #d0d7de',
   borderRadius: 6,
-  fontSize: 14,
+  fontSize: 'var(--field-font)',
   fontFamily: 'inherit',
 };
 const placeholderNoteStyle: React.CSSProperties = {
@@ -2044,7 +1923,7 @@ const smallNumberInputStyle: React.CSSProperties = {
   padding: '6px 8px',
   border: '1px solid #d0d7de',
   borderRadius: 4,
-  fontSize: 13,
+  fontSize: 'var(--field-font)',
   fontFamily: 'inherit',
   textAlign: 'center',
 };
