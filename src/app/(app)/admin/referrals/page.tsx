@@ -20,10 +20,10 @@ import PrintOverlay from './PrintOverlay';
 import ReferOutModal from './ReferOutModal';
 import PhoneReferralModal from './PhoneReferralModal';
 import {
-  matchInputFor,
+  REFERRAL_STAGES, STAGE_LABEL, matchInputFor,
   serviceForReferral,
   statusFromStage,
-  type Referral, type ReferralStage, type StaffOption,
+  type Referral, type ReferralActivity, type ReferralStage, type StaffOption,
   compareInStage,
 } from './types';
 
@@ -45,6 +45,9 @@ export default function ReferralsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [view, setView] = useState<View>('board');
+  const [tableOrder, setTableOrder] = useState<string[] | null>(null);
+  const [stageFilter, setStageFilter] = useState<ReferralStage | 'all'>('all');
+  const [dueOnly, setDueOnly] = useState(false);
   const [q, setQ] = useState('');
   const [assigneeFilter, setAssigneeFilter] = useState<string>('all');
   const [shareFilter, setShareFilter] = useState<'all' | 'shared' | 'unshared'>('all');
@@ -169,15 +172,18 @@ export default function ReferralsPage() {
     [referrals, selectedId]
   );
 
+  const searchInput = useRef<HTMLInputElement>(null);
   const detailTrigger = useRef<HTMLElement | null>(null);
   const detailOpen = Boolean(selected);
-  const openReferral = (referral: Referral, trigger: HTMLElement) => {
+  const openReferral = (referral: Referral, trigger: HTMLElement, order?: string[]) => {
+    setTableOrder(order ?? null);
     detailTrigger.current = trigger;
     setSelectedId(referral.id);
   };
   useEffect(() => {
     if (!detailOpen && detailTrigger.current) {
-      detailTrigger.current.focus({ preventScroll: true });
+      const target = detailTrigger.current.isConnected ? detailTrigger.current : searchInput.current;
+      target?.focus({ preventScroll: true });
       detailTrigger.current = null;
     }
   }, [detailOpen]);
@@ -227,20 +233,28 @@ export default function ReferralsPage() {
     });
   }, [referrals, q, assigneeFilter, shareFilter, fitFilter, settings.intake, partnerFilter, agencies]);
 
-  // Previous / Next in the drawer walk the open referral's stage column in
-  // board order, limited to what the current filters show.
-  const stageNav = useMemo(() => {
+  // Keep the current call list while the drawer is open, even when logging a
+  // contact moves the current referral out of the due queue.
+  const navigation = useMemo(() => {
     if (!selected) return null;
-    const column = filtered.filter((r) => r.stage === selected.stage).sort(compareInStage);
-    const index = column.findIndex((r) => r.id === selected.id);
+    const existing = new Set(referrals.map(r => r.id));
+    const ids = tableOrder
+      ? tableOrder.filter(id => existing.has(id))
+      : filtered.filter(r => r.stage === selected.stage).sort(compareInStage).map(r => r.id);
+    const index = ids.indexOf(selected.id);
     if (index < 0) return null;
     return {
-      index,
-      total: column.length,
-      prevId: index > 0 ? column[index - 1].id : null,
-      nextId: index < column.length - 1 ? column[index + 1].id : null,
+      label: tableOrder ? 'this list' : STAGE_LABEL[selected.stage],
+      index, total: ids.length, prevId: ids[index - 1] ?? null, nextId: ids[index + 1] ?? null,
     };
-  }, [filtered, selected]);
+  }, [filtered, selected, referrals, tableOrder]);
+
+  const handleContact = (id: string, entry: ReferralActivity) => {
+    setReferrals(rows => rows.map(row => row.id === id ? {
+      ...row, lastOutreachAt: entry.at,
+      ...(entry.nextFollowUp !== undefined ? { nextFollowUp: entry.nextFollowUp } : {}),
+    } : row));
+  };
 
   // --- Mutations (optimistic, with server reconcile) ---
 
@@ -260,11 +274,11 @@ export default function ReferralsPage() {
       latestReq.current.set(id, seq);
       const isLatest = () => latestReq.current.get(id) === seq;
 
-      let snapshot: Referral | null = null;
+      const snapshot: { before?: Referral } = {};
       setReferrals((prev) =>
         prev.map((r) => {
           if (r.id !== id) return r;
-          snapshot = r;
+          snapshot.before = r;
           return apply(r);
         })
       );
@@ -281,14 +295,24 @@ export default function ReferralsPage() {
         }
         const data = await res.json();
         if (data.referral && isLatest()) {
-          setReferrals((prev) => prev.map((r) => (r.id === id ? data.referral : r)));
+          setReferrals(prev => prev.map(row => {
+            if (row.id !== id) return row;
+            const saved: Referral = data.referral;
+            const newerContact = (row.lastOutreachAt ?? '') > (saved.lastOutreachAt ?? '');
+            return {
+              ...saved, shareSummary: saved.shareSummary ?? row.shareSummary,
+              ...(newerContact ? { lastOutreachAt: row.lastOutreachAt, nextFollowUp: row.nextFollowUp } : {}),
+            };
+          }));
         }
       } catch (err) {
         if (isLatest()) {
           alert(err instanceof Error ? err.message : failMsg);
-          if (snapshot) {
-            const restore = snapshot;
-            setReferrals((prev) => prev.map((r) => (r.id === id ? restore : r)));
+          const restore = snapshot.before;
+          if (restore) {
+            setReferrals(prev => prev.map(row => row.id === id ? {
+              ...restore, lastOutreachAt: row.lastOutreachAt, nextFollowUp: row.nextFollowUp,
+            } : row));
           }
         }
       } finally {
@@ -426,6 +450,7 @@ export default function ReferralsPage() {
           <div style={searchWrapStyle}>
             <Search size={15} style={{ color: '#94a3b8', flexShrink: 0 }} />
             <input
+              ref={searchInput}
               aria-label="Search referrals"
               value={q}
               onChange={(e) => setQ(e.target.value)}
@@ -489,6 +514,31 @@ export default function ReferralsPage() {
           </select>
         </div>
 
+        {view === 'table' && (
+          <div className={styles.listFilters} aria-label="Call list filters" role="group">
+            <select aria-label="Filter by stage" style={filterSelectStyle} value={stageFilter}
+              onChange={e => setStageFilter(e.target.value as typeof stageFilter)}>
+              <option value="all">All stages</option>
+              {REFERRAL_STAGES.map(stage => <option key={stage} value={stage}>{STAGE_LABEL[stage]}</option>)}
+            </select>
+            <button type="button" aria-pressed={stageFilter === 'new' && assigneeFilter === 'unassigned'}
+              onClick={() => {
+                const active = stageFilter === 'new' && assigneeFilter === 'unassigned';
+                setStageFilter(active ? 'all' : 'new');
+                setAssigneeFilter(active ? 'all' : 'unassigned');
+                setDueOnly(false);
+              }}>New &amp; unassigned</button>
+            <button type="button" aria-pressed={dueOnly}
+              onClick={() => {
+                if (!dueOnly && stageFilter === 'new' && assigneeFilter === 'unassigned') {
+                  setStageFilter('all');
+                  setAssigneeFilter('all');
+                }
+                setDueOnly(!dueOnly);
+              }}>Due today or overdue</button>
+          </div>
+        )}
+
         {linkNotice && (
           <div
             role="status"
@@ -501,7 +551,7 @@ export default function ReferralsPage() {
           </div>
         )}
 
-        {loading ? (
+        {loading && referrals.length === 0 ? (
           <div style={emptyStyle}>Loading…</div>
         ) : error ? (
           <div style={{ ...emptyStyle, color: '#b3261e' }}>
@@ -518,6 +568,8 @@ export default function ReferralsPage() {
           <ReferralBoard referrals={filtered} onOpen={openReferral} onMove={handleMove} />
         ) : (
           <ReferralTable
+            stageFilter={stageFilter}
+            dueOnly={dueOnly}
             referrals={filtered}
             onOpen={openReferral}
             onPrint={openPrint}
@@ -541,7 +593,8 @@ export default function ReferralsPage() {
           onDelete={() => handleDelete(selected.id)}
           canDelete={canDelete}
           onChanged={load}
-          nav={stageNav}
+          nav={navigation}
+          onContactLogged={handleContact}
           onNavigate={(id) => setSelectedId(id)}
         />
       )}
@@ -553,6 +606,7 @@ export default function ReferralsPage() {
           onCreated={async (id) => {
             setLoggingCall(false);
             await load();
+            setTableOrder(null);
             setSelectedId(id);
           }}
         />

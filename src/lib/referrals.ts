@@ -12,6 +12,7 @@ import {
 import {
   addLegacyDob, applyEdits, canAddLegacyDob, currentEditValues, describeEdits, editFieldsFor, isEditableSource, validateEdits, validateLegacyDob,
 } from './referralEditShared';
+import { isRealISODate } from './documentDate';
 import { formatDateUS } from './dateFormat';
 import type { VisitAttribution } from './visitAttribution';
 import { parseDobToIso } from './referralConvertShared';
@@ -115,6 +116,7 @@ export interface ReferralActivity {
   byUid: string | null;
   byName: string;
   byRole: string | null;
+  nextFollowUp?: string | null;
   at: string | null;
 }
 
@@ -176,6 +178,8 @@ export interface Referral extends Omit<ReferralInput, 'phoneIntake' | 'takenByNa
   providerListSentTo: string | null;
   submittedAt: string | null;
   updatedAt: string | null;
+  lastOutreachAt?: string | null;
+  nextFollowUp?: string | null;
   /** The client record created from this referral, once there is one. */
   patientId: string | null;
   convertedAt: string | null;
@@ -265,6 +269,7 @@ export async function createReferral(
     order: -Date.now(),
     assigneeUid: null as string | null,
     assigneeName: null as string | null,
+    lastOutreachAt: null,
     clientName: clamp(input.clientName, MAX.name),
     clientEmail: clamp(input.clientEmail, MAX.email),
     clientPhone: clamp(input.clientPhone, MAX.phone),
@@ -345,6 +350,8 @@ function toReferral(id: string, data: FirebaseFirestore.DocumentData): Referral 
     details: data.source === 'hs-website' && submittedMillis !== null ? withIntakeAge(details, submittedMillis) : details,
     submittedAt: toIso(data.submittedAt),
     updatedAt: toIso(data.updatedAt),
+    lastOutreachAt: toIso(data.lastOutreachAt),
+    nextFollowUp: data.nextFollowUp ?? null,
     patientId: data.patientId ? String(data.patientId) : null,
     convertedAt: toIso(data.convertedAt),
     phoneIntake: data.source === 'phone' && data.phoneIntake ? (data.phoneIntake as PhoneIntake) : null,
@@ -360,7 +367,33 @@ export async function listReferrals(): Promise<Referral[]> {
     .orderBy('submittedAt', 'desc')
     .get();
 
-  return snap.docs.map((d) => toReferral(d.id, d.data()));
+  // Older referrals stored outreach only in their timelines. Resolve those once
+  // in bounded batches. A version precondition protects a concurrent contact.
+  const referrals: Referral[] = [];
+  for (let start = 0; start < snap.size; start += 20) {
+    const batch = snap.docs.slice(start, start + 20);
+    referrals.push(...await Promise.all(batch.map(async doc => {
+      const data = doc.data();
+      if (!Object.hasOwn(data, 'lastOutreachAt')) {
+        const contacts = await doc.ref.collection('activity').where('type', '==', 'contact').select('at').get();
+        let latest: FirebaseFirestore.Timestamp | null = null;
+        for (const contact of contacts.docs) {
+          const at = contact.get('at') as FirebaseFirestore.Timestamp | undefined;
+          if (at && (!latest || at.toMillis() > latest.toMillis())) latest = at;
+        }
+        data.lastOutreachAt = latest;
+        try {
+          await doc.ref.update({ lastOutreachAt: latest }, { lastUpdateTime: doc.updateTime });
+        } catch (error) {
+          // A concurrent edit or delete wins. The next list read sees its version.
+          const code = (error as { code?: number }).code;
+          if (code !== 9 && code !== 5) throw error;
+        }
+      }
+      return toReferral(doc.id, data);
+    })));
+  }
+  return referrals;
 }
 
 /** A single referral, or null if it doesn't exist. */
@@ -384,6 +417,7 @@ function serializeActivity(
     byName: data.byName ?? 'System',
     byRole: data.byRole ?? null,
     at: toIso(data.at),
+    ...(Object.hasOwn(data, 'nextFollowUp') ? { nextFollowUp: data.nextFollowUp } : {}),
   };
 }
 
@@ -443,7 +477,7 @@ export async function listReferralActivity(id: string): Promise<ReferralActivity
 /** Add a manual note or contact-log entry, returning the created entry. */
 export async function addReferralActivity(
   id: string,
-  input: { type: 'note' | 'contact'; text: string },
+  input: { type: 'note' | 'contact'; text: string; nextFollowUp?: string | null },
   caller: AuthedCaller
 ): Promise<ReferralActivity | null> {
   if (input.type !== 'note' && input.type !== 'contact') {
@@ -456,18 +490,28 @@ export async function addReferralActivity(
   const snap = await ref.get();
   if (!snap.exists) return null;
 
-  const docRef = await ref.collection('activity').add({
-    type: input.type,
-    text,
-    byUid: caller.uid,
-    byName: caller.profile.displayName || '',
-    byRole: caller.role,
-    at: FieldValue.serverTimestamp(),
-  });
-  await ref.update({ updatedAt: FieldValue.serverTimestamp() });
+  const changeDate = input.nextFollowUp !== undefined;
+  if (changeDate && (input.type !== 'contact' || (input.nextFollowUp !== null &&
+      (typeof input.nextFollowUp !== 'string' || !isRealISODate(input.nextFollowUp))))) {
+    throw new Error('Enter a valid follow-up date.');
+  }
 
-  const created = await docRef.get();
-  return serializeActivity(created.id, created.data() as FirebaseFirestore.DocumentData);
+  const at = FieldValue.serverTimestamp();
+  const entry = {
+    type: input.type, text, byUid: caller.uid,
+    byName: caller.profile.displayName || '', byRole: caller.role, at,
+    ...(changeDate ? { nextFollowUp: input.nextFollowUp } : {}),
+  };
+  const docRef = ref.collection('activity').doc();
+  const batch = adminDb().batch();
+  batch.create(docRef, entry);
+  batch.update(ref, {
+    updatedAt: at,
+    ...(input.type === 'contact' ? { lastOutreachAt: at } : {}),
+    ...(changeDate ? { nextFollowUp: input.nextFollowUp } : {}),
+  });
+  const [created] = await batch.commit();
+  return serializeActivity(docRef.id, { ...entry, at: created.writeTime });
 }
 
 // --- Mutations (board drag, assignment) ---

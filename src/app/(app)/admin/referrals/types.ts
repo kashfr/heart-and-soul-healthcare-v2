@@ -93,6 +93,8 @@ export interface Referral {
   details: ReferralDetail[];
   submittedAt: string | null;
   updatedAt: string | null;
+  lastOutreachAt?: string | null;
+  nextFollowUp?: string | null;
   /** Agency-share roll-up for the "Shared" badge; null when never shared. */
   shareSummary?: ReferralShareSummary | null;
   /** When the GAPP provider list (Appendix P) was sent to the family; null if never. */
@@ -147,6 +149,7 @@ export interface ReferralActivity {
   byUid: string | null;
   byName: string;
   byRole: string | null;
+  nextFollowUp?: string | null;
   at: string | null;
 }
 
@@ -289,7 +292,7 @@ export function downloadCsv(list: Referral[], context: CsvMatchContext) {
   const headers = [
     'Name', 'Phone', 'Email', 'County', 'Program', 'Source', 'Stage',
     'Assigned To', 'Received', 'Referred By', 'Details',
-    'Fit', 'Partner Matches', 'Matching Agencies',
+    'Fit', 'Partner Matches', 'Matching Agencies', 'Last Outreach', 'Next Follow-up',
   ];
   const rows = list.map((r) => {
     const input = matchInputFor(r);
@@ -319,6 +322,8 @@ export function downloadCsv(list: Referral[], context: CsvMatchContext) {
       // "couldn't be judged" stay distinguishable in the spreadsheet.
       partner ? String(partner.count) : '',
       matching.join(' | '),
+      formatDateTime(r.lastOutreachAt ?? null),
+      formatDateUS(r.nextFollowUp ?? ''),
     ]
       .map(csvEscape)
       .join(',');
