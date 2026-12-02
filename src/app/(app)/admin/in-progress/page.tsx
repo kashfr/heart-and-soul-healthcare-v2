@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import layout from '../Worklist.module.css';
 import styles from './InProgress.module.css';
 import { btn, btnDanger, btnPrimary, btnSm } from '@/components/buttons';
 import {
@@ -8,7 +9,6 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronRight,
-  Clock,
   ShieldAlert,
 } from 'lucide-react';
 import { subscribeDrafts, type NoteDraft } from '@/lib/drafts';
@@ -109,7 +109,7 @@ export default function InProgressPage() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [denyForId, setDenyForId] = useState<string | null>(null);
   const [denyNote, setDenyNote] = useState('');
-  const [actionError, setActionError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<{ nurseId: string; message: string } | null>(null);
 
   // Build display rows from raw drafts: flatten, compute missing-required
   // issues, and (for a pending duplicate request) resolve the conflicting note
@@ -156,7 +156,7 @@ export default function InProgressPage() {
         // No manual reload: the live subscription below reflects the updated
         // draft (dupRequest cleared/decided) automatically.
       } catch (e) {
-        setActionError(e instanceof Error ? e.message : 'Action failed.');
+        setActionError({ nurseId, message: e instanceof Error ? e.message : 'Action failed.' });
       } finally {
         setBusyId(null);
       }
@@ -195,445 +195,254 @@ export default function InProgressPage() {
   }, [buildRows]);
 
   return (
-    <div className="portal-page-width" style={{ paddingBlock: 20 }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 4 }}>
-        <h1 style={{ fontSize: 22, fontWeight: 700, color: '#1f2937', margin: 0 }}>
-          In-Progress Notes
-        </h1>
-        <span style={liveIndicatorStyle} title="Updates automatically as nurses save their notes">
-          <span style={liveDotStyle} /> Live
-        </span>
-      </div>
-      <p style={{ color: '#6b7280', margin: '0 0 20px', fontSize: 14, maxWidth: 680 }}>
-        Notes a nurse has started but not yet submitted. Read-only — use this to see what&apos;s
-        still needed when a nurse runs into trouble submitting. Nothing here can be edited.
-      </p>
+    <div className={layout.page}>
+      <div className="portal-page-width">
+        <header className={layout.header}>
+          <div>
+            <h1>In-Progress Notes</h1>
+            <p>Review read-only drafts and see what each nurse needs to complete before submitting.</p>
+          </div>
+        </header>
 
-      {loading && <div style={cardStyle}>Loading…</div>}
-      {error && <div style={{ ...cardStyle, color: '#b91c1c' }}>{error}</div>}
-      {!loading && !error && rows.length === 0 && (
-        <div style={cardStyle}>No nurses have a note in progress right now.</div>
-      )}
-
-      {!loading &&
-        !error &&
-        rows.map(({ draft, flat, issues, conflictNoteId }) => {
-          const id = draft.nurseId;
-          const isOpen = expanded === id;
-          const ready = issues.length === 0;
-          const dupReq = draft.dupRequest;
-          const pendingApproval = dupReq?.status === 'pending';
-          return (
-            <div key={id} style={cardStyle}>
-              <button
-                onClick={() => setExpanded(isOpen ? null : id)}
-                className={styles.rowHeader}
-                aria-expanded={isOpen}
-              >
-                <span style={{ display: 'inline-flex', alignItems: 'center', color: '#6b7280' }}>
-                  {isOpen ? <ChevronDown size={18} /> : <ChevronRight size={18} />}
-                </span>
-                <div className={styles.noteInfo}>
-                  <div style={{ fontWeight: 600, color: '#1f2937' }}>
-                    {draft.clientName || '(no client name yet)'}
-                  </div>
-                  <div style={{ fontSize: 13, color: '#6b7280' }}>
-                    {draft.nurseName || 'Unknown nurse'} · DOS {formatDateUS(draft.dateOfService) || '—'} · on Tab{' '}
-                    {draft.currentPage} ({NOTE_TAB_NAMES[draft.currentPage] ?? ''})
-                  </div>
-                </div>
-                <div className={styles.status}>
-                  <div
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 4,
-                      fontSize: 12,
-                      color: '#596779',
-                      whiteSpace: 'nowrap',
-                    }}
-                  >
-                    <Clock size={12} /> {relativeTime(draft.updatedAt)}
-                  </div>
-                  {pendingApproval && (
-                    <span style={badgeApproval}>
-                      <ShieldAlert size={13} /> Needs Your Approval
+        <section className={styles.panel} aria-label="Draft notes">
+          <div className={styles.toolbar}>
+            <h2>Draft notes {!loading && !error && <span>({rows.length})</span>}</h2>
+            {!loading && !error && <span className={styles.live} title="Updates as nurses save their notes">Live updates</span>}
+          </div>
+          {loading && <p className={styles.notice} role="status">Loading drafts…</p>}
+          {error && <p className={styles.notice} role="alert">{error}</p>}
+          {!loading && !error && rows.length === 0 && <p className={styles.notice}>No notes in progress.</p>}
+          {!loading && !error && rows.length > 0 && (
+            <div className={styles.columns} aria-hidden="true">
+              <span>Client / Nurse</span><span>Date of service</span><span>Current tab</span>
+              <span>Last saved</span><span>Submission status</span>
+            </div>
+          )}
+          {!loading && !error &&
+            rows.map(({ draft, flat, issues, conflictNoteId }) => {
+              const id = draft.nurseId;
+              const isOpen = expanded === id;
+              const ready = issues.length === 0;
+              const dupReq = draft.dupRequest;
+              const pendingApproval = dupReq?.status === 'pending';
+              return (
+                <div key={id} className={styles.entry}>
+                  <button type="button" onClick={() => setExpanded(isOpen ? null : id)}
+                    className={styles.rowHeader} aria-expanded={isOpen}>
+                    <span className={styles.identity}>
+                      <strong>{draft.clientName || 'Client name pending'}</strong>
+                      <span>{draft.nurseName || 'Unknown nurse'}</span>
                     </span>
-                  )}
-                  <span style={ready ? badgeReady : badgeNeeds}>
-                    {ready ? (
-                      <>
-                        <CheckCircle2 size={13} /> Ready
-                      </>
-                    ) : (
-                      <>
-                        <AlertTriangle size={13} /> {issues.length} to Fix
-                      </>
-                    )}
-                  </span>
-                </div>
-              </button>
+                    <span className={styles.serviceDate}>
+                      <span className={styles.inlineLabel}>Date of service </span>{formatDateUS(draft.dateOfService) || '—'}
+                    </span>
+                    <span className={styles.tab}>Tab {draft.currentPage} · {NOTE_TAB_NAMES[draft.currentPage] ?? 'Unknown section'}</span>
+                    <span className={styles.saved}><span className={styles.inlineLabel}>Last saved </span>{relativeTime(draft.updatedAt)}</span>
+                    <span className={styles.status}>
+                      {pendingApproval && <span className={styles.warning}><ShieldAlert size={14} /> Approval requested</span>}
+                      {ready
+                        ? <span className={styles.ready}><CheckCircle2 size={14} /> Ready</span>
+                        : <span className={styles.warning}><AlertTriangle size={14} /> {issues.length} to fix</span>}
+                    </span>
+                    <span className={styles.chevron} aria-hidden="true">{isOpen ? <ChevronDown size={17} /> : <ChevronRight size={17} />}</span>
+                  </button>
 
-              {isOpen && (
-                <div style={{ padding: '4px 16px 16px' }}>
-                  {pendingApproval && dupReq && (
-                    <div style={approvalPanel}>
-                      <div style={{ fontWeight: 700, display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8 }}>
-                        <ShieldAlert size={16} /> Duplicate-Note Approval Requested
-                      </div>
-                      <p style={{ margin: '0 0 8px', fontSize: 13, lineHeight: 1.5 }}>
-                        {draft.nurseName || 'This nurse'} is asking to submit a <strong>second</strong> note for{' '}
-                        <strong>{dupReq.clientName}</strong> on <strong>{formatDateUS(dupReq.dateOfService)}</strong> — a client already
-                        documented on that date.
-                      </p>
-                      <div style={{ fontSize: 13, marginBottom: 10 }}>
-                        <span style={{ color: '#6b7280' }}>Reason given: </span>
-                        {dupReq.reason ? dupReq.reason : <em style={{ color: '#9ca3af' }}>(none given)</em>}
-                      </div>
-                      {conflictNoteId && (
-                        <a
-                          href={`/admin/submissions/${conflictNoteId}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          style={{ fontSize: 13, color: '#0e7c4a', fontWeight: 600 }}
-                        >
-                          View the Existing Note ↗
-                        </a>
-                      )}
-
-                      {actionError && busyId === id && (
-                        <div style={{ color: '#b91c1c', fontSize: 13, marginTop: 8 }}>{actionError}</div>
-                      )}
-
-                      {denyForId === id ? (
-                        <div style={{ marginTop: 12 }}>
-                          <textarea
-                            value={denyNote}
-                            onChange={(e) => setDenyNote(e.target.value)}
-                            placeholder="Optional note back to the nurse (e.g., edit the existing note instead)."
-                            rows={2}
-                            disabled={busyId === id}
-                            style={denyTextareaStyle}
-                          />
-                          <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-                            <button
-                              type="button"
-                              onClick={() => decide(id, 'deny', denyNote.trim())}
-                              disabled={busyId === id}
-                              className={`${btnDanger} ${btnSm}`}
-                            >
-                              {busyId === id ? 'Denying…' : 'Confirm Deny'}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => { setDenyForId(null); setDenyNote(''); }}
-                              disabled={busyId === id}
-                              className={`${btn} ${btnSm}`}
-                            >
-                              Cancel
-                            </button>
+                  {isOpen && (
+                    <div className={styles.details}>
+                      {pendingApproval && dupReq && (
+                        <div className={styles.approval}>
+                          <div className={styles.sectionTitle}>
+                            <ShieldAlert size={16} /> Duplicate note approval
                           </div>
-                        </div>
-                      ) : (
-                        <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
-                          <button
-                            type="button"
-                            onClick={() => decide(id, 'approve')}
-                            disabled={busyId === id}
-                            className={`${btnPrimary} ${btnSm}`}
-                          >
-                            {busyId === id ? 'Approving…' : 'Approve Second Note'}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => { setDenyForId(id); setActionError(null); }}
-                            disabled={busyId === id}
-                            className={`${btnDanger} ${btnSm}`}
-                          >
-                            Deny
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  )}
+                          <p style={{ margin: '0 0 8px', fontSize: 13, lineHeight: 1.5 }}>
+                            {draft.nurseName || 'This nurse'} is asking to submit a <strong>second</strong> note for{' '}
+                            <strong>{dupReq.clientName}</strong> on <strong>{formatDateUS(dupReq.dateOfService)}</strong> — a client already
+                            documented on that date.
+                          </p>
+                          <div style={{ fontSize: 13, marginBottom: 10 }}>
+                            <span style={{ color: '#6b7280' }}>Reason given: </span>
+                            {dupReq.reason ? dupReq.reason : <em style={{ color: '#9ca3af' }}>(none given)</em>}
+                          </div>
+                          {conflictNoteId && (
+                            <a
+                              href={`/admin/submissions/${conflictNoteId}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className={styles.link}
+                            >
+                              View existing note ↗
+                            </a>
+                          )}
 
-                  {ready ? (
-                    <div style={readyPanel}>
-                      <CheckCircle2 size={16} style={{ flexShrink: 0, marginTop: 1 }} />
-                      <span>
-                        No required fields are missing. This note looks ready — the nurse just needs to
-                        open it, go to the last tab (Summary &amp; Signature), and press{' '}
-                        <strong>Submit</strong>.
-                      </span>
-                    </div>
-                  ) : (
-                    <div style={needsPanel}>
-                      <div
-                        style={{
-                          fontWeight: 600,
-                          marginBottom: 8,
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: 6,
-                        }}
-                      >
-                        <AlertTriangle size={16} /> {issues.length} required field
-                        {issues.length === 1 ? '' : 's'} still needed before this note can be submitted:
-                      </div>
-                      <ul style={{ margin: 0, paddingLeft: 20 }}>
-                        {issues.map((it) => (
-                          <li key={it.key} style={{ marginBottom: 4 }}>
-                            <strong>
-                              Tab {it.tab} ({it.tabName}):
-                            </strong>{' '}
-                            {it.label}
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
+                          {actionError?.nurseId === id && (
+                            <p role="alert" className={styles.error}>{actionError.message}</p>
+                          )}
 
-                  <div style={{ marginTop: 14 }}>
-                    <div style={snapshotHeader}>Vitals &amp; Key Details Entered</div>
-                    <div style={snapshotGrid}>
-                      <Detail label="Client" value={flat.q3_clientName} />
-                      <Detail label="Date of birth" value={formatDateUS(flat.q4_dateofBirth)} />
-                      <Detail label="Credential" value={flat.q12_credential} />
-                      <Detail label="Date of service" value={formatDateUS(flat.q6_dateofService)} />
-                      {(flat.q16_vitalsNotObtainedReason || '').trim() !== '' && (
-                        <Detail
-                          label="Vitals not obtained"
-                          value={`${flat.q16_vitalsNotObtainedReason}${
-                            (flat.q16_vitalsNotObtainedNote || '').trim() ? ` — ${flat.q16_vitalsNotObtainedNote}` : ''
-                          }`}
-                        />
-                      )}
-                      <Detail
-                        label="Temperature"
-                        value={
-                          flat.q16_temperature
-                            ? `${flat.q16_temperature}${flat.q16_temperatureRoute ? ` (${flat.q16_temperatureRoute})` : ''}`
-                            : ''
-                        }
-                      />
-                      <Detail label="Blood pressure" value={bpDisplay(flat)} />
-                      <Detail label="Pulse" value={flat.q18_pulse} />
-                      <Detail label="Respiration" value={flat.q19_respiration} />
-                      <Detail label="O₂ saturation" value={flat.q20_oxygenSaturation} />
-                      {readVitalsRechecks(flat).map((r) => (
-                        <Detail
-                          key={r.index}
-                          label={`Recheck ${r.index}${r.time ? ` at ${r.time}` : ''}`}
-                          value={[
-                            r.temperature ? `T ${r.temperature}` : '',
-                            recheckBloodPressure(r) ? `BP ${recheckBloodPressure(r)}` : '',
-                            r.pulse ? `P ${r.pulse}` : '',
-                            r.respiration ? `R ${r.respiration}` : '',
-                            r.oxygenSaturation ? `SpO₂ ${r.oxygenSaturation}%` : '',
-                          ].filter(Boolean).join(' · ')}
-                        />
-                      ))}
-                      <Detail label="Signature" value={flat.q61_signature ? 'Signed' : ''} />
-                    </div>
-                  </div>
-
-                  <div style={{ marginTop: 14 }}>
-                    <button
-                      type="button"
-                      onClick={() => setShowFull(showFull === id ? null : id)}
-                      style={fullToggleBtn}
-                    >
-                      {showFull === id ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-                      {showFull === id ? 'Hide Full Note' : 'Show Full Note (Everything Entered)'}
-                    </button>
-                    {showFull === id && (() => {
-                      const entries = Object.entries(flat)
-                        .filter(([k, v]) => !HIDDEN_FULL_KEYS.has(k) && String(v).trim() !== '')
-                        .sort(([a], [b]) => humanizeKey(a).localeCompare(humanizeKey(b)));
-                      const signed = String(flat.q61_signature || '').trim() !== '';
-                      return (
-                        <div style={{ marginTop: 10 }}>
-                          {entries.length === 0 && !signed ? (
-                            <div style={{ fontSize: 13, color: '#9ca3af' }}>Nothing entered yet.</div>
+                          {denyForId === id ? (
+                            <div style={{ marginTop: 12 }}>
+                              <textarea
+                                value={denyNote}
+                                onChange={(e) => setDenyNote(e.target.value)}
+                                placeholder="Optional note back to the nurse (e.g., edit the existing note instead)."
+                                rows={2}
+                                disabled={busyId === id}
+                                className={styles.reason}
+                                aria-label="Optional note to the nurse"
+                              />
+                              <div className={styles.actions}>
+                                <button
+                                  type="button"
+                                  onClick={() => decide(id, 'deny', denyNote.trim())}
+                                  disabled={busyId === id}
+                                  className={`${btnDanger} ${btnSm}`}
+                                >
+                                  {busyId === id ? 'Denying…' : 'Confirm Deny'}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => { setDenyForId(null); setDenyNote(''); }}
+                                  disabled={busyId === id}
+                                  className={`${btn} ${btnSm}`}
+                                >
+                                  Cancel
+                                </button>
+                              </div>
+                            </div>
                           ) : (
-                            <div style={fullGrid}>
-                              {entries.map(([k, v]) => (
-                                <Detail key={k} label={humanizeKey(k)} value={formatDateUS(String(v))} />
-                              ))}
-                              {signed && <Detail label="Signature" value="Signed" />}
+                            <div className={styles.actions}>
+                              <button
+                                type="button"
+                                onClick={() => decide(id, 'approve')}
+                                disabled={busyId === id}
+                                className={`${btnPrimary} ${btnSm}`}
+                              >
+                                {busyId === id ? 'Approving…' : 'Approve Second Note'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => { setDenyForId(id); setDenyNote(''); setActionError(null); }}
+                                disabled={busyId === id}
+                                className={`${btnDanger} ${btnSm}`}
+                              >
+                                Deny
+                              </button>
                             </div>
                           )}
                         </div>
-                      );
-                    })()}
-                  </div>
+                      )}
+
+                      {ready ? (
+                        <div className={styles.readyDetail}>
+                          <CheckCircle2 size={16} style={{ flexShrink: 0, marginTop: 1 }} />
+                          <span>
+                            All required fields are complete. The nurse can open Summary &amp; Signature and select{' '}
+                            <strong>Submit</strong>.
+                          </span>
+                        </div>
+                      ) : (
+                        <div>
+                          <h3 className={styles.sectionTitle}>Fields to complete ({issues.length})</h3>
+                          <div className={styles.issueGroups}>
+                            {Object.entries(NOTE_TAB_NAMES).map(([tab, name]) => {
+                              const fields = issues.filter(issue => issue.tab === Number(tab));
+                              if (!fields.length) return null;
+                              return (
+                                <div key={tab}>
+                                  <h4>Tab {tab} · {name}</h4>
+                                  <ul>{fields.map(field => <li key={field.key}>{field.label}</li>)}</ul>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+
+                      <div style={{ marginTop: 14 }}>
+                        <h3 className={styles.sectionTitle}>Vitals &amp; key details</h3>
+                        <dl className={styles.fields}>
+                          <Detail label="Client" value={flat.q3_clientName} />
+                          <Detail label="Date of birth" value={formatDateUS(flat.q4_dateofBirth)} />
+                          <Detail label="Credential" value={flat.q12_credential} />
+                          <Detail label="Date of service" value={formatDateUS(flat.q6_dateofService)} />
+                          {(flat.q16_vitalsNotObtainedReason || '').trim() !== '' && (
+                            <Detail
+                              label="Vitals not obtained"
+                              value={`${flat.q16_vitalsNotObtainedReason}${
+                                (flat.q16_vitalsNotObtainedNote || '').trim() ? ` — ${flat.q16_vitalsNotObtainedNote}` : ''
+                              }`}
+                            />
+                          )}
+                          <Detail
+                            label="Temperature"
+                            value={
+                              flat.q16_temperature
+                                ? `${flat.q16_temperature}${flat.q16_temperatureRoute ? ` (${flat.q16_temperatureRoute})` : ''}`
+                                : ''
+                            }
+                          />
+                          <Detail label="Blood pressure" value={bpDisplay(flat)} />
+                          <Detail label="Pulse" value={flat.q18_pulse} />
+                          <Detail label="Respiration" value={flat.q19_respiration} />
+                          <Detail label="O₂ saturation" value={flat.q20_oxygenSaturation} />
+                          {readVitalsRechecks(flat).map((r) => (
+                            <Detail
+                              key={r.index}
+                              label={`Recheck ${r.index}${r.time ? ` at ${r.time}` : ''}`}
+                              value={[
+                                r.temperature ? `T ${r.temperature}` : '',
+                                recheckBloodPressure(r) ? `BP ${recheckBloodPressure(r)}` : '',
+                                r.pulse ? `P ${r.pulse}` : '',
+                                r.respiration ? `R ${r.respiration}` : '',
+                                r.oxygenSaturation ? `SpO₂ ${r.oxygenSaturation}%` : '',
+                              ].filter(Boolean).join(' · ')}
+                            />
+                          ))}
+                          <Detail label="Signature" value={flat.q61_signature ? 'Signed' : ''} />
+                        </dl>
+                      </div>
+
+                      <div style={{ marginTop: 14 }}>
+                        <button
+                          type="button"
+                          onClick={() => setShowFull(showFull === id ? null : id)}
+                          className={styles.fullToggle}
+                          aria-expanded={showFull === id}
+                        >
+                          {showFull === id ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                          {showFull === id ? 'Hide full note' : 'Show full note'}
+                        </button>
+                        {showFull === id && (() => {
+                          const entries = Object.entries(flat)
+                            .filter(([k, v]) => !HIDDEN_FULL_KEYS.has(k) && String(v).trim() !== '')
+                            .sort(([a], [b]) => humanizeKey(a).localeCompare(humanizeKey(b)));
+                          const signed = String(flat.q61_signature || '').trim() !== '';
+                          return (
+                            <div style={{ marginTop: 10 }}>
+                              {entries.length === 0 && !signed ? (
+                                <div style={{ fontSize: 13, color: '#9ca3af' }}>Nothing entered yet.</div>
+                              ) : (
+                                <dl className={styles.fields}>
+                                  {entries.map(([k, v]) => (
+                                    <Detail key={k} label={humanizeKey(k)} value={formatDateUS(String(v))} />
+                                  ))}
+                                  {signed && <Detail label="Signature" value="Signed" />}
+                                </dl>
+                              )}
+                            </div>
+                          );
+                        })()}
+                      </div>
+                    </div>
+                  )}
                 </div>
-              )}
-            </div>
-          );
-        })}
+              );
+            })}
+        </section>
+      </div>
     </div>
   );
 }
 
 function Detail({ label, value }: { label: string; value?: string }) {
-  return (
-    <div>
-      <div
-        style={{
-          fontSize: 11,
-          textTransform: 'uppercase',
-          letterSpacing: 0.4,
-          color: '#9ca3af',
-        }}
-      >
-        {label}
-      </div>
-      <div style={{ fontSize: 14, color: value ? '#1f2937' : '#d1d5db' }}>{value || '—'}</div>
-    </div>
-  );
+  return <div><dt>{label}</dt><dd>{value || '—'}</dd></div>;
 }
-
-// --- styles ---
-
-const cardStyle: CSSProperties = {
-  background: 'white',
-  border: '1px solid #e5e7eb',
-  borderRadius: 8,
-  marginBottom: 10,
-  fontSize: 14,
-  color: '#374151',
-  overflow: 'hidden',
-};
-
-const liveIndicatorStyle: CSSProperties = {
-  display: 'inline-flex',
-  alignItems: 'center',
-  gap: 6,
-  fontSize: 12,
-  fontWeight: 700,
-  color: '#166534',
-  background: '#e8f5e9',
-  border: '1px solid #bbf7d0',
-  borderRadius: 999,
-  padding: '4px 10px',
-  textTransform: 'uppercase',
-  letterSpacing: 0.4,
-};
-
-const liveDotStyle: CSSProperties = {
-  width: 7,
-  height: 7,
-  borderRadius: '50%',
-  background: '#22c55e',
-  display: 'inline-block',
-};
-
-const badgeBase: CSSProperties = {
-  display: 'inline-flex',
-  alignItems: 'center',
-  gap: 4,
-  fontSize: 12,
-  fontWeight: 700,
-  padding: '4px 10px',
-  borderRadius: 999,
-  whiteSpace: 'nowrap',
-};
-
-const badgeReady: CSSProperties = {
-  ...badgeBase,
-  background: '#dcfce7',
-  color: '#166534',
-};
-
-const badgeNeeds: CSSProperties = {
-  ...badgeBase,
-  background: '#fef3c7',
-  color: '#92400e',
-};
-
-const readyPanel: CSSProperties = {
-  display: 'flex',
-  alignItems: 'flex-start',
-  gap: 8,
-  background: '#f0fdf4',
-  border: '1px solid #bbf7d0',
-  color: '#166534',
-  borderRadius: 6,
-  padding: '12px 14px',
-  fontSize: 14,
-};
-
-const needsPanel: CSSProperties = {
-  background: '#fffbeb',
-  border: '1px solid #fde68a',
-  color: '#92400e',
-  borderRadius: 6,
-  padding: '12px 14px',
-  fontSize: 14,
-};
-
-const snapshotHeader: CSSProperties = {
-  fontSize: 12,
-  fontWeight: 700,
-  textTransform: 'uppercase',
-  letterSpacing: 0.5,
-  color: '#6b7280',
-  marginBottom: 10,
-  borderTop: '1px solid #f3f4f6',
-  paddingTop: 12,
-};
-
-const snapshotGrid: CSSProperties = {
-  display: 'grid',
-  gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))',
-  gap: '12px 16px',
-};
-
-const fullGrid: CSSProperties = {
-  display: 'grid',
-  gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))',
-  gap: '10px 16px',
-};
-
-const badgeApproval: CSSProperties = {
-  ...badgeBase,
-  background: '#fef3c7',
-  color: '#92400e',
-  border: '1px solid #fcd34d',
-};
-
-const approvalPanel: CSSProperties = {
-  background: '#fffbeb',
-  border: '1px solid #fde68a',
-  color: '#92400e',
-  borderRadius: 8,
-  padding: '14px 16px',
-  marginBottom: 14,
-};
-
-const denyTextareaStyle: CSSProperties = {
-  width: '100%',
-  padding: '8px 10px',
-  border: '1px solid #d1d5db',
-  borderRadius: 6,
-  fontSize: 13,
-  fontFamily: 'inherit',
-  boxSizing: 'border-box',
-  resize: 'vertical',
-  color: '#1f2937',
-};
-
-const fullToggleBtn: CSSProperties = {
-  display: 'inline-flex',
-  alignItems: 'center',
-  gap: 4,
-  background: 'transparent',
-  border: 'none',
-  color: '#0e7c4a',
-  fontSize: 13,
-  fontWeight: 600,
-  cursor: 'pointer',
-  padding: 0,
-  fontFamily: 'inherit',
-};

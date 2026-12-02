@@ -1,34 +1,94 @@
-.rowHeader {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 6px 12px;
-  width: 100%;
-  padding: 14px 16px;
-  background: transparent;
-  border: 0;
-  cursor: pointer;
-  text-align: left;
+.panel {
+  container-type: inline-size;
+  padding-inline: clamp(12px, 2vw, 22px);
+  border: 1px solid #d5dfe6;
+  border-radius: 10px;
+  color: #213b50;
+  background: white;
 }
-
-.noteInfo {
+.toolbar, .actions, .live, .ready, .warning, .readyDetail, .sectionTitle, .fullToggle {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.toolbar { justify-content: space-between; flex-wrap: wrap; padding-block: 14px; }
+.toolbar h2 { margin: 0; font-size: 17px; }
+.toolbar h2 span, .inlineLabel { color: #516777; font-weight: 400; }
+.live { font-size: 13px; color: #28644e; }
+.live::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: #31815f; }
+.columns, .rowHeader {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, .8fr) minmax(0, 1.65fr) minmax(0, .7fr) minmax(0, 1fr) 17px;
+  align-items: center;
+  gap: 6px clamp(10px, 1.2vw, 22px);
+  padding: 8px 4px;
+}
+.columns { color: #526878; font-size: 12px; font-weight: 600; }
+.rowHeader {
+  width: 100%;
+  min-height: 54px;
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.4;
+  text-align: left;
+  color: inherit;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
   overflow-wrap: anywhere;
 }
-
-.status {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 12px;
-}
-
-@media (max-width: 640px) {
+.rowHeader:hover, .rowHeader[aria-expanded=true] { background: #f4f8fb; }
+.rowHeader:focus-visible, .fullToggle:focus-visible { outline: 2px solid #28669a; outline-offset: -2px; }
+.entry, .notice, .details { border-top: 1px solid #dbe3e9; }
+.identity, .status { display: grid; gap: 2px; }
+.identity strong { font-size: 15px; }
+.identity > span, .saved { color: #506575; font-size: 13px; }
+.ready, .warning { font-size: 13px; font-weight: 600; }
+.ready, .readyDetail { color: #27634a; }
+.warning { color: #855111; }
+.panel svg { flex-shrink: 0; }
+.chevron { display: flex; color: #506575; }
+.inlineLabel { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+.notice { margin: 0; padding: 18px 4px; }
+.notice[role=alert], .error { color: #a22f23; }
+.details { padding: 16px 4px; font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+.sectionTitle { font-size: 15px; font-weight: 650; color: #193550; margin: 0 0 8px; }
+.issueGroups, .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: 12px 20px; }
+.issueGroups h4 { margin: 0; font-size: 13px; color: #526878; }
+.issueGroups ul { margin: 4px 0 0; padding-inline-start: 18px; }
+.fields { margin: 0; gap: 8px 20px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 180px), 1fr)); }
+.fields dt { font-size: 13px; color: #526878; }
+.fields dd { margin: 0; white-space: pre-wrap; }
+.approval { padding: 12px; border: 1px solid #d5dfe6; border-radius: 6px; margin-bottom: 16px; }
+.readyDetail { align-items: baseline; }
+.link, .fullToggle { color: #205879; font-weight: 600; }
+.fullToggle { background: transparent; border: 0; min-height: 36px; cursor: pointer; padding: 0 4px; font-family: inherit; font-size: 14px; }
+.actions { flex-wrap: wrap; margin-top: 8px; }
+.reason { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid #bccbd5; border-radius: 6px; font: inherit; resize: vertical; }
+@container (max-width: 780px) {
+  .columns { display: none; }
   .rowHeader {
-    grid-template-columns: auto minmax(0, 1fr);
-    padding: 12px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 17px;
+    grid-template-areas: "identity tab arrow" "date saved arrow" "status status arrow";
+    padding-block: 12px;
   }
-
-  .status {
-    grid-column: 2;
+  .identity { grid-area: identity; }
+  .tab { grid-area: tab; }
+  .status { grid-area: status; display: flex; flex-wrap: wrap; gap: 4px 14px; }
+  .saved { grid-area: saved; }
+  .serviceDate { grid-area: date; }
+  .chevron { grid-area: arrow; }
+  .inlineLabel { position: static; clip-path: none; width: auto; height: auto; }
+}
+@container (max-width: 500px) {
+  .rowHeader {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "identity arrow" "date date" "tab tab" "saved status";
+    gap: 3px 8px;
+    padding-block: 10px;
   }
+  .status { justify-self: end; max-width: 9rem; }
+  .chevron { justify-self: end; }
+  .reason { font-size: 16px; }
+  .fullToggle { min-height: 44px; }
 }
