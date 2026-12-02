@@ -8,6 +8,8 @@
  * Pure module (no Firebase) so the rules are unit-tested.
  */
 import { formatUSPhone, formatUSPhoneExt, phoneDigits } from './phone';
+import { formatDateUS } from './dateFormat';
+import { ageAt } from './phoneReferralShared';
 import { GA_COUNTIES } from './georgia';
 
 export type EditableSource = 'gapp-website' | 'hs-website';
@@ -217,25 +219,19 @@ function yearsBetween(dob: string, today: string): number {
 export const LEGACY_DOB_FLAG_LABEL = '⚠ Young child';
 
 /**
- * The card's rows with the date of birth added (and Age, on GAPP cards, as
- * the website prints it). When the card says the family wants a paid
+ * Add the date of birth and age as on both website forms. When the card says the family wants a paid
  * caregiver and the child is under 6, the website's young-child check never
  * ran on this referral, so the card says so instead of passing silently.
  */
 export function addLegacyDob(
-  source: EditableSource,
   details: { label: string; value: string }[],
   dob: string,
   today: string,
-  formatUS: (iso: string) => string,
-  ageText: (iso: string) => string,
 ): { label: string; value: string }[] {
-  const out = details.filter((d) => d.label !== DOB_ROW && !(source === 'gapp-website' && d.label === 'Age'));
-  out.push({ label: DOB_ROW, value: formatUS(dob) });
-  if (source === 'gapp-website') {
-    const age = ageText(dob);
-    if (age) out.push({ label: 'Age', value: age });
-  }
+  const out = details.filter((d) => d.label !== DOB_ROW && d.label !== 'Age');
+  out.push({ label: DOB_ROW, value: formatDateUS(dob) });
+  const age = ageAt(dob, today);
+  if (age) out.push({ label: 'Age', value: age });
   const paid = /^yes/i.test(String(details.find((d) => d.label === 'Seeking paid caregiver')?.value ?? '').trim());
   if (paid && yearsBetween(dob, today) < 6 && !out.some((d) => d.label === LEGACY_DOB_FLAG_LABEL)) {
     out.unshift({

@@ -26,6 +26,14 @@ const hs: HsAnswers = {
 };
 
 describe('the website rules, shared', () => {
+  it('places Age immediately after Date of birth on both website referrals', () => {
+    const gappRows = buildFor('gapp-website', gapp).details;
+    const hsRows = buildFor('hs-website', hs).details;
+    const age = gappRows[gappRows.findIndex(row => row.label === 'Date of birth') + 1];
+    expect(age).toMatchObject({ label: 'Age', value: expect.stringMatching(/^\d+ years?$/) });
+    expect(hsRows[hsRows.findIndex(row => row.label === 'Date of birth') + 1]).toEqual(age);
+  });
+
   it('accepts the starting answers on both sites', () => {
     expect(gappRefusal(gapp)).toBeNull();
     expect(hsRefusal(hs)).toBeNull();

@@ -77,9 +77,6 @@ it('describes old and new values for the timeline', () => {
 });
 
 describe('date of birth on an old referral', () => {
-  const fmt = (iso: string) => `${iso.slice(5, 7)}/${iso.slice(8, 10)}/${iso.slice(0, 4)}`;
-  const age = () => '3 years';
-
   it('can be added only when missing and the answers were not kept', () => {
     expect(canAddLegacyDob({ details: [] })).toBe(true);
     expect(canAddLegacyDob({ details: [{ label: 'Date of birth', value: '' }] })).toBe(true);
@@ -94,8 +91,8 @@ describe('date of birth on an old referral', () => {
     expect(validateLegacyDob('2026-11-05', '2026-11-04')).toBe('The date of birth can’t be in the future.');
   });
 
-  it('adds the date and Age on a GAPP card, replacing a blank row', () => {
-    const out = addLegacyDob('gapp-website', [{ label: 'Date of birth', value: '' }, { label: 'Seeking paid caregiver', value: 'No' }], '2023-01-02', '2026-11-04', fmt, age);
+  it('adds the date and Age on a website card, replacing a blank row', () => {
+    const out = addLegacyDob([{ label: 'Date of birth', value: '' }, { label: 'Seeking paid caregiver', value: 'No' }], '2023-01-02', '2026-11-04');
     expect(out).toEqual([
       { label: 'Seeking paid caregiver', value: 'No' },
       { label: 'Date of birth', value: '01/02/2023' },
@@ -104,14 +101,14 @@ describe('date of birth on an old referral', () => {
   });
 
   it('flags a paid-caregiver request for a child under 6, since the young-child check never ran', () => {
-    const out = addLegacyDob('gapp-website', [{ label: 'Seeking paid caregiver', value: 'Yes' }], '2023-01-02', '2026-11-04', fmt, age);
+    const out = addLegacyDob([{ label: 'Seeking paid caregiver', value: 'Yes' }], '2023-01-02', '2026-11-04');
     expect(out[0].label).toBe(LEGACY_DOB_FLAG_LABEL);
-    const older = addLegacyDob('gapp-website', [{ label: 'Seeking paid caregiver', value: 'Yes' }], '2019-01-02', '2026-11-04', fmt, age);
+    const older = addLegacyDob([{ label: 'Seeking paid caregiver', value: 'Yes' }], '2019-01-02', '2026-11-04');
     expect(older.some((d) => d.label === LEGACY_DOB_FLAG_LABEL)).toBe(false);
   });
 
-  it('adds no Age row on a Heart & Soul card', () => {
-    const out = addLegacyDob('hs-website', [], '2019-01-02', '2026-11-04', fmt, age);
-    expect(out).toEqual([{ label: 'Date of birth', value: '01/02/2019' }]);
+  it('replaces a stale age when staff supply the missing birth date', () => {
+    const out = addLegacyDob([{ label: 'Age', value: 'Unknown' }], '2019-01-02', '2026-11-04');
+    expect(out).toEqual([{ label: 'Date of birth', value: '01/02/2019' }, { label: 'Age', value: '7 years' }]);
   });
 });

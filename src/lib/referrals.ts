@@ -14,6 +14,7 @@ import {
 } from './referralEditShared';
 import { formatDateUS } from './dateFormat';
 import type { VisitAttribution } from './visitAttribution';
+import { parseDobToIso } from './referralConvertShared';
 import { ageLabel } from './websiteIntake';
 import {
   SCREENED_ORDER, buildFor, mergeScreenedRows, readScreened, refusalFor, screenedChanges, screenedValidation,
@@ -301,10 +302,24 @@ export async function createReferral(
   return { id: ref.id, deduped: false };
 }
 
+/** Heart & Soul intake used to save the birth date alone. Reconstruct the
+ * missing Age at submission so an older referral reads like a new one. */
+function withIntakeAge(details: ReferralDetail[], submittedMillis: number): ReferralDetail[] {
+  if (details.some(row => row.label === 'Age' && row.value?.trim())) return details;
+  const dobIndex = details.findIndex(row => row.label === 'Date of birth');
+  if (dobIndex < 0) return details;
+  const age = ageLabel(parseDobToIso(details[dobIndex].value), new Date(submittedMillis));
+  if (!age) return details;
+  const rows = details.slice();
+  rows.splice(dobIndex + 1, 0, { label: 'Age', value: age });
+  return rows.filter(row => row.label !== 'Age' || row.value?.trim());
+}
+
 /** Shape one Firestore doc into the UI Referral, deriving back-compat fields. */
 function toReferral(id: string, data: FirebaseFirestore.DocumentData): Referral {
   const stage: ReferralStage = data.stage ?? stageFromStatus(data.status);
   const submittedMillis = toMillis(data.submittedAt) ?? toMillis(data.createdAt);
+  const details: ReferralDetail[] = Array.isArray(data.details) ? data.details : [];
   const order =
     typeof data.order === 'number' ? data.order : -(submittedMillis ?? 0);
   return {
@@ -327,7 +342,7 @@ function toReferral(id: string, data: FirebaseFirestore.DocumentData): Referral 
     program: data.program ?? '',
     referrerName: data.referrerName ?? '',
     service: (data.service as ServiceKey | null) ?? null,
-    details: Array.isArray(data.details) ? data.details : [],
+    details: data.source === 'hs-website' && submittedMillis !== null ? withIntakeAge(details, submittedMillis) : details,
     submittedAt: toIso(data.submittedAt),
     updatedAt: toIso(data.updatedAt),
     patientId: data.patientId ? String(data.patientId) : null,
@@ -897,7 +912,7 @@ export async function updateWebsiteReferralDetails(
     const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
     const dobError = validateLegacyDob(dob, today);
     if (dobError) return { ok: false, status: 400, error: dobError, fieldErrors: { legacyDob: dobError } };
-    current.details = addLegacyDob(prev.source, current.details, dob, today, formatDateUS, ageLabel);
+    current.details = addLegacyDob(current.details, dob, today);
     dobChanges.push({ label: 'Date of birth', from: '', to: formatDateUS(dob) });
   }
 
