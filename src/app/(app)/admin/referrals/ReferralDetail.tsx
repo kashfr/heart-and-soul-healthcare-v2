@@ -52,8 +52,8 @@ interface Props {
   canDelete: boolean;
   /** Refetch the board after a share that may have moved this card's stage. */
   onChanged?: () => void;
-  /** Where this card sits in its stage column, for Previous / Next. */
-  nav?: { index: number; total: number; prevId: string | null; nextId: string | null } | null;
+  onContactLogged?: (id: string, entry: ReferralActivity) => void;
+  nav?: { label?: string; index: number; total: number; prevId: string | null; nextId: string | null } | null;
   onNavigate?: (id: string) => void;
 }
 
@@ -71,7 +71,7 @@ export default function ReferralDetail(props: Props) {
 
 function ReferralContent({
   referral, staff, busy, onClose, onStageChange, onAssign, onServiceChange,
-  onPrint, onDelete, canDelete, onChanged, nav, onNavigate, expanded, onToggle,
+  onPrint, onDelete, canDelete, onChanged, onContactLogged, nav, onNavigate, expanded, onToggle,
 }: Props & { expanded: boolean; onToggle: () => void }) {
   const { uid: viewerUid, role: viewerRole } = useEffectiveUser();
   const { settings } = useSettings();
@@ -80,6 +80,7 @@ function ReferralContent({
   const [activityLoading, setActivityLoading] = useState(true);
   const [noteText, setNoteText] = useState('');
   const [noteType, setNoteType] = useState<'note' | 'contact'>('note');
+  const [followUpEdit, setFollowUpEdit] = useState<string>();
   const [savingNote, setSavingNote] = useState(false);
   const [noteError, setNoteError] = useState<string | null>(null);
   const [activityError, setActivityError] = useState<string | null>(null);
@@ -201,7 +202,10 @@ function ReferralContent({
     try {
       const res = await authedFetch(`/api/admin/referrals/${referral.id}/activity`, {
         method: 'POST',
-        body: JSON.stringify({ type: noteType, text }),
+        body: JSON.stringify({
+          type: noteType, text,
+          ...(noteType === 'contact' && followUpEdit !== undefined ? { nextFollowUp: followUpEdit || null } : {}),
+        }),
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
@@ -209,6 +213,10 @@ function ReferralContent({
       }
       const data = await res.json();
       if (data.entry) setActivity((prev) => [data.entry, ...prev]);
+      if (data.entry && noteType === 'contact') {
+        onContactLogged?.(referral.id, data.entry);
+        setFollowUpEdit(undefined);
+      }
       setNoteText('');
     } catch (err) {
       setNoteError(err instanceof Error && err.message ? err.message : 'Could not add the note. Please try again.');
@@ -267,22 +275,22 @@ function ReferralContent({
               className={`${btn} ${btnIcon}`}
               onClick={() => nav.prevId && onNavigate(nav.prevId)}
               disabled={!nav.prevId || busy}
-              aria-label={`Previous referral in ${STAGE_LABEL[referral.stage]}`}
-              title="Previous in this stage (Left arrow)"
+              aria-label={`Previous referral in ${nav.label ?? STAGE_LABEL[referral.stage]}`}
+              title="Previous referral (Left arrow)"
             >
               <ChevronLeft size={18} />
             </button>
             <span style={navTextStyle}>
               <span style={{ ...navDotStyle, background: STAGE_ACCENT[referral.stage] }} aria-hidden />
-              {nav.index + 1} of {nav.total} in {STAGE_LABEL[referral.stage]}
+              {nav.index + 1} of {nav.total} in {nav.label ?? STAGE_LABEL[referral.stage]}
             </span>
             <button
               type="button"
               className={`${btn} ${btnIcon}`}
               onClick={() => nav.nextId && onNavigate(nav.nextId)}
               disabled={!nav.nextId || busy}
-              aria-label={`Next referral in ${STAGE_LABEL[referral.stage]}`}
-              title="Next in this stage (Right arrow)"
+              aria-label={`Next referral in ${nav.label ?? STAGE_LABEL[referral.stage]}`}
+              title="Next referral (Right arrow)"
             >
               <ChevronRight size={18} />
             </button>
@@ -456,6 +464,7 @@ function ReferralContent({
             <div style={composerTabsStyle}>
               <button
                 type="button"
+                disabled={savingNote}
                 onClick={() => setNoteType('note')}
                 style={noteType === 'note' ? { ...composerTab, ...composerTabActive } : composerTab}
               >
@@ -463,14 +472,23 @@ function ReferralContent({
               </button>
               <button
                 type="button"
+                disabled={savingNote}
                 onClick={() => setNoteType('contact')}
                 style={noteType === 'contact' ? { ...composerTab, ...composerTabActive } : composerTab}
               >
                 <PhoneCall size={13} /> Log Contact
               </button>
             </div>
+            {noteType === 'contact' && (
+              <label className={styles.followUpDate}>
+                Next follow-up (optional)
+                <input type="date" value={followUpEdit ?? referral.nextFollowUp ?? ''}
+                  disabled={savingNote} onInput={e => setFollowUpEdit(e.currentTarget.value)} />
+              </label>
+            )}
             <div id={NOTE_FIELD_ID}>
               <textarea
+                disabled={savingNote}
                 value={noteText}
                 onChange={(e) => { setNoteText(e.target.value); setNoteError(null); }}
                 onKeyDown={(e) => {
@@ -652,6 +670,9 @@ function ActivityRow({ entry }: { entry: ReferralActivity }) {
           {entry.text}
         </div>
         <div style={timelineMetaStyle}>
+          {entry.nextFollowUp !== undefined && (
+            <div>{entry.nextFollowUp ? `Next follow-up ${formatDateUS(entry.nextFollowUp)}` : 'Follow-up cleared'}</div>
+          )}
           {entry.byName}
           {entry.at ? ` · ${formatRelative(entry.at)}` : ''}
         </div>

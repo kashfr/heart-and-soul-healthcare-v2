@@ -168,3 +168,6 @@
   .panel { animation: arrive .15s ease-out; }
   @keyframes arrive { from { opacity: .75; translate: .75rem 0; } }
 }
+
+.followUpDate { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 13px; color: #395364; }
+.followUpDate input { font: inherit; color: #193a50; padding: 6px 8px; background: white; border: 1px solid #bccbd4; border-radius: 6px; }

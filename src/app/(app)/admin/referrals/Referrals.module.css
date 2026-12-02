@@ -82,3 +82,39 @@
   .board { grid-auto-flow: row; grid-template-columns: minmax(0, 1fr); }
   .stage { max-height: max(320px, 65dvh); }
 }
+
+.listFilters, .mobileSort { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
+.listFilters button, .mobileSort button, .mobileSort select {
+  padding: 6px 10px; border: 1px solid #c6d3da; background: white; color: #344f60;
+  border-radius: 6px; font: inherit; font-size: 13px; cursor: pointer;
+}
+.listFilters button[aria-pressed=true] { background: #203f55; border-color: #203f55; color: white; }
+.mobileSort { display: none; }
+.tableWrap { background: white; border: 1px solid #cfdae1; border-radius: 8px; overflow-x: auto; }
+.callTable { width: 100%; border-collapse: collapse; font-size: 13px; color: #344f60; line-height: 1.35; }
+.callTable th, .callTable td { padding: 9px 8px; border-bottom: 1px solid #dde5ea; text-align: left; }
+.callTable th { white-space: nowrap; background: #edf2f5; color: #3e5767; font-weight: 600; }
+.callTable th button, .clientCell button { padding: 2px 0; color: inherit; font: inherit; text-align: left; border: 0; background: transparent; cursor: pointer; }
+.clientCell button { min-width: 8em; color: #183d55; font-weight: 700; overflow-wrap: anywhere; }
+.callTable tbody tr { cursor: pointer; }
+.callTable tbody tr:hover, .callTable tbody tr:focus-within { background: #f4f8fa; }
+.callTable tbody tr:last-child td { border-bottom: 0; }
+.rowNumber { color: #637986; font-variant-numeric: tabular-nums; }
+.dateCell { white-space: nowrap; font-variant-numeric: tabular-nums; }
+@media (max-width: 750px) {
+  .mobileSort { display: flex; }
+  .mobileSort label { font-size: 13px; }
+  .callTable, .callTable tbody { display: block; }
+  .callTable thead tr { display: flex; align-items: center; background: #edf2f5; }
+  .callTable thead th:not(.selectColumn), .callTable .rowNumber, .callTable .secondary { display: none; }
+  .callTable thead .selectColumn::after { content: 'Select all'; margin-left: 8px; }
+  .callTable tbody tr { display: grid; grid-template-columns: 22px repeat(2, minmax(0, 1fr)); gap: 6px 10px; padding: 10px; border-top: 1px solid #d9e2e7; }
+  .callTable td, .callTable th { border: 0; padding: 0; }
+  .callTable thead th { padding: 8px 10px; }
+  .callTable .clientCell { grid-column: 2; }
+  .clientCell button { min-width: 0; }
+  .stageCell { justify-self: end; }
+  .callTable td[data-label] { grid-column: 2; min-width: 0; overflow-wrap: anywhere; }
+  .callTable td[data-label="Next follow-up"], .callTable td[data-label="Received"] { grid-column: 3; }
+  .callTable td[data-label]::before { content: attr(data-label); display: block; color: #5a707d; font-size: 11px; }
+}

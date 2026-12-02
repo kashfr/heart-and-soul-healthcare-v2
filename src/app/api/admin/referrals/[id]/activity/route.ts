@@ -39,7 +39,7 @@ export async function POST(
     throw err;
   }
 
-  let body: { type?: string; text?: string };
+  let body: { type?: string; text?: string; nextFollowUp?: string | null };
   try {
     body = await request.json();
   } catch {
@@ -54,7 +54,7 @@ export async function POST(
 
   let entry;
   try {
-    entry = await addReferralActivity(id, { type, text }, caller);
+    entry = await addReferralActivity(id, { type, text, nextFollowUp: body.nextFollowUp }, caller);
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : 'Could not add note.' },

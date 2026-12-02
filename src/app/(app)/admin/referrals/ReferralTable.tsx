@@ -1,7 +1,7 @@
 'use client';
 
 import { backdropDismiss } from '@/lib/backdropDismiss';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { btn, btnDanger, btnPrimary } from '@/components/buttons';
 import { Printer, Download, Trash2, Share2, X, Check } from 'lucide-react';
 import { authedFetch } from '@/lib/authedFetch';
@@ -20,10 +20,15 @@ const BULK_SHARE_FIELD_ORDER: readonly BulkShareField[] = ['agency', 'email'];
 const bulkShareFieldId = (k: BulkShareField) => `bulk-share-${k}`;
 const BULK_EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 import {
-  downloadCsv, formatDate, initials, matchInputFor,
+  downloadCsv, formatDate, matchInputFor,
   REFERRAL_STAGES, STAGE_ACCENT, STAGE_LABEL, SOURCE_LABEL,
   type Referral, type ReferralStage,
 } from './types';
+import styles from './Referrals.module.css';
+import { withSelectChevron } from '@/lib/selectChevron';
+import { todayEasternISO } from '@/lib/documentDate';
+import { formatDateUS } from '@/lib/dateFormat';
+import { PROGRAMS } from '@/lib/programs';
 import ShareBadge from './ShareBadge';
 import ProviderListBadge from './ProviderListBadge';
 import FitBadge from './FitBadge';
@@ -31,8 +36,22 @@ import PartnerMatchBadge from './PartnerMatchBadge';
 
 type SortKey =
   | 'clientName' | 'program' | 'county' | 'source'
-  | 'submittedAt' | 'stage' | 'assigneeName' | 'fit' | 'partner';
+  | 'submittedAt' | 'stage' | 'assigneeName' | 'fit' | 'partner' | 'nextFollowUp' | 'lastOutreachAt';
 type SortDir = 'asc' | 'desc';
+
+const columns: { key: SortKey; label: string }[] = [
+  { key: 'clientName', label: 'Name' }, { key: 'stage', label: 'Stage' },
+  { key: 'assigneeName', label: 'Assigned' }, { key: 'nextFollowUp', label: 'Next follow-up' },
+  { key: 'lastOutreachAt', label: 'Last outreach' }, { key: 'submittedAt', label: 'Received' },
+  { key: 'program', label: 'Program' }, { key: 'county', label: 'County' },
+  { key: 'fit', label: 'Fit' }, { key: 'partner', label: 'Partners' }, { key: 'source', label: 'Source' },
+];
+
+function shortProgram(value: string) {
+  const name = value.toLowerCase();
+  return PROGRAMS.find(p => name === p.full.toLowerCase() ||
+    name === p.id || name.startsWith(p.label.toLowerCase() + ' - '))?.label ?? value;
+}
 
 /** Sort ranks: ascending puts the most actionable rows first, and rows with no
  *  verdict last in both columns (they're the ones needing data, not triage). */
@@ -48,7 +67,9 @@ function partnerSortValue(summary: PartnerMatchSummary | null): number {
 
 interface Props {
   referrals: Referral[];
-  onOpen: (referral: Referral, trigger: HTMLElement) => void;
+  stageFilter: ReferralStage | 'all';
+  dueOnly: boolean;
+  onOpen: (referral: Referral, trigger: HTMLElement, order: string[]) => void;
   onPrint: (list: Referral[]) => void;
   onDelete: (ids: string[]) => void;
   canDelete: boolean;
@@ -61,7 +82,18 @@ const STAGE_RANK: Record<ReferralStage, number> = REFERRAL_STAGES.reduce(
   {} as Record<ReferralStage, number>
 );
 
-export default function ReferralTable({ referrals, onOpen, onPrint, onDelete, canDelete, onChanged }: Props) {
+export default function ReferralTable({ referrals: candidates, stageFilter, dueOnly, onOpen, onPrint, onDelete, canDelete, onChanged }: Props) {
+  const [today, setToday] = useState(() => todayEasternISO());
+  useEffect(() => {
+    const update = () => setToday(todayEasternISO());
+    const timer = window.setInterval(update, 60_000);
+    window.addEventListener('focus', update);
+    return () => { window.clearInterval(timer); window.removeEventListener('focus', update); };
+  }, []);
+  const referrals = useMemo(() => candidates.filter(r =>
+    (stageFilter === 'all' || stageFilter === r.stage) &&
+    (!dueOnly || (r.stage !== 'closed' && r.nextFollowUp && r.nextFollowUp <= today))
+  ), [candidates, stageFilter, dueOnly, today]);
   const [sortKey, setSortKey] = useState<SortKey>('submittedAt');
   const [sortDir, setSortDir] = useState<SortDir>('desc');
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
@@ -101,6 +133,10 @@ export default function ReferralTable({ referrals, onOpen, onPrint, onDelete, ca
         cmp =
           (a.submittedAt ? Date.parse(a.submittedAt) : 0) -
           (b.submittedAt ? Date.parse(b.submittedAt) : 0);
+      } else if (sortKey === 'nextFollowUp' || sortKey === 'lastOutreachAt') {
+        const left = a[sortKey], right = b[sortKey];
+        if (!!left !== !!right) return left ? -1 : 1;
+        cmp = (left ?? '').localeCompare(right ?? '');
       } else if (sortKey === 'stage') {
         cmp = STAGE_RANK[a.stage] - STAGE_RANK[b.stage];
       } else if (sortKey === 'source') {
@@ -123,7 +159,7 @@ export default function ReferralTable({ referrals, onOpen, onPrint, onDelete, ca
       setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
     } else {
       setSortKey(key);
-      setSortDir(key === 'submittedAt' ? 'desc' : 'asc');
+      setSortDir(key === 'submittedAt' || key === 'lastOutreachAt' ? 'desc' : 'asc');
     }
   };
   const sortIndicator = (key: SortKey) =>
@@ -213,11 +249,17 @@ export default function ReferralTable({ referrals, onOpen, onPrint, onDelete, ca
         />
       )}
 
-      <div style={tableWrapStyle}>
-        <table style={tableStyle}>
+      <div className={styles.mobileSort}>
+        <label>Sort by <select style={withSelectChevron({})} value={sortKey} onChange={e => setSort(e.target.value as SortKey)}>
+          {columns.map(c => <option key={c.key} value={c.key}>{c.label}</option>)}
+        </select></label>
+        <button type="button" onClick={() => setSort(sortKey)}>{sortDir === 'asc' ? 'Ascending ↑' : 'Descending ↓'}</button>
+      </div>
+      <div className={styles.tableWrap}>
+        <table className={styles.callTable} aria-label="Referral call list">
           <thead>
             <tr>
-              <th style={{ ...thStyle, width: 40 }}>
+              <th scope="col" className={styles.selectColumn}>
                 <input
                   type="checkbox"
                   checked={allVisibleSelected}
@@ -229,54 +271,25 @@ export default function ReferralTable({ referrals, onOpen, onPrint, onDelete, ca
                   style={{ cursor: 'pointer' }}
                 />
               </th>
-              <th style={{ ...thStyle, width: 48, textAlign: 'right' }}>#</th>
-              <th style={sortThStyle} onClick={() => setSort('clientName')} aria-sort={ariaSort('clientName')}>
-                Name{sortIndicator('clientName')}
-              </th>
-              <th style={sortThStyle} onClick={() => setSort('program')} aria-sort={ariaSort('program')}>
-                Program{sortIndicator('program')}
-              </th>
-              <th style={sortThStyle} onClick={() => setSort('county')} aria-sort={ariaSort('county')}>
-                County{sortIndicator('county')}
-              </th>
-              <th style={sortThStyle} onClick={() => setSort('fit')} aria-sort={ariaSort('fit')}>
-                Fit{sortIndicator('fit')}
-              </th>
-              <th style={sortThStyle} onClick={() => setSort('partner')} aria-sort={ariaSort('partner')}>
-                Partners{sortIndicator('partner')}
-              </th>
-              <th style={sortThStyle} onClick={() => setSort('source')} aria-sort={ariaSort('source')}>
-                Source{sortIndicator('source')}
-              </th>
-              <th style={thStyle}>Shared</th>
-              <th style={sortThStyle} onClick={() => setSort('assigneeName')} aria-sort={ariaSort('assigneeName')}>
-                Assigned{sortIndicator('assigneeName')}
-              </th>
-              <th style={sortThStyle} onClick={() => setSort('submittedAt')} aria-sort={ariaSort('submittedAt')}>
-                Received{sortIndicator('submittedAt')}
-              </th>
-              <th style={sortThStyle} onClick={() => setSort('stage')} aria-sort={ariaSort('stage')}>
-                Stage{sortIndicator('stage')}
-              </th>
+              <th scope="col" className={styles.rowNumber}>#</th>
+              {columns.map(({ key, label }) => (
+                <th scope="col" key={key} aria-sort={ariaSort(key)}>
+                  <button type="button" onClick={() => setSort(key)}>{label}{sortIndicator(key)}</button>
+                </th>
+              ))}
+              <th scope="col">Shared</th>
             </tr>
           </thead>
           <tbody>
             {sorted.map((r, i) => (
               <tr
                 key={r.id}
-                onClick={(e) => onOpen(r, e.currentTarget)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    onOpen(r, e.currentTarget);
-                  }
+                onClick={e => {
+                  const button = e.currentTarget.querySelector<HTMLButtonElement>('button');
+                  if (button) onOpen(r, button, sorted.map(item => item.id));
                 }}
-                tabIndex={0}
-                role="button"
-                aria-label={`Open referral from ${r.clientName || 'unknown'}`}
-                style={{ cursor: 'pointer' }}
               >
-                <td style={tdStyle} onClick={(e) => e.stopPropagation()}>
+                <td className={styles.selectColumn} onClick={(e) => e.stopPropagation()}>
                   <input
                     type="checkbox"
                     checked={selectedIds.has(r.id)}
@@ -285,28 +298,39 @@ export default function ReferralTable({ referrals, onOpen, onPrint, onDelete, ca
                     style={{ cursor: 'pointer' }}
                   />
                 </td>
-                <td style={indexTdStyle}>{i + 1}</td>
-                <td style={{ ...tdStyle, fontWeight: 600 }}>{r.clientName || '—'}</td>
-                <td style={tdStyle}>{r.program || '—'}</td>
-                <td style={tdStyle}>{r.county || '—'}</td>
-                <td style={tdStyle}>
+                <td className={styles.rowNumber}>{i + 1}</td>
+                <td className={styles.clientCell}>
+                  <button type="button" aria-label={`Open referral from ${r.clientName || 'unknown'}`}>
+                    {r.clientName || 'Unknown name'}
+                  </button>
+                </td>
+                <td className={styles.stageCell}><StageBadge stage={r.stage} /></td>
+                <td data-label="Assigned">{r.assigneeName || 'Unassigned'}</td>
+                <td data-label="Next follow-up" className={styles.dateCell}>
+                  {r.nextFollowUp ? <time dateTime={r.nextFollowUp}>{formatDateUS(r.nextFollowUp)}</time> : '—'}
+                </td>
+                <td data-label="Last outreach" className={styles.dateCell}>{formatDate(r.lastOutreachAt ?? null) || '—'}</td>
+                <td data-label="Received" className={styles.dateCell}>{formatDate(r.submittedAt)}</td>
+                <td className={styles.secondary} title={r.program}>{shortProgram(r.program || '') || '—'}</td>
+                <td className={styles.secondary}>{r.county || '—'}</td>
+                <td className={styles.secondary}>
                   {verdicts.get(r.id)?.fit ? (
                     <FitBadge referral={r} />
                   ) : (
                     <span style={{ color: '#cbd5e1' }}>—</span>
                   )}
                 </td>
-                <td style={tdStyle}>
+                <td className={styles.secondary}>
                   {verdicts.get(r.id)?.partner ? (
                     <PartnerMatchBadge referral={r} />
                   ) : (
                     <span style={{ color: '#cbd5e1' }}>—</span>
                   )}
                 </td>
-                <td style={tdStyle}>
+                <td className={styles.secondary}>
                   <span style={sourceBadge}>{SOURCE_LABEL[r.source] ?? r.source}</span>
                 </td>
-                <td style={tdStyle}>
+                <td className={styles.secondary}>
                   {(r.shareSummary && r.shareSummary.total > 0) || r.providerListSentAt ? (
                     <span style={{ display: 'inline-flex', gap: 4, flexWrap: 'wrap' }}>
                       <ShareBadge summary={r.shareSummary} />
@@ -316,24 +340,11 @@ export default function ReferralTable({ referrals, onOpen, onPrint, onDelete, ca
                     <span style={{ color: '#cbd5e1' }}>—</span>
                   )}
                 </td>
-                <td style={tdStyle}>
-                  {r.assigneeName ? (
-                    <span style={assigneeCellStyle}>
-                      <span style={miniAvatarStyle}>{initials(r.assigneeName)}</span>
-                      {r.assigneeName}
-                    </span>
-                  ) : (
-                    <span style={{ color: '#9ca3af' }}>—</span>
-                  )}
-                </td>
-                <td style={tdStyle}>{formatDate(r.submittedAt)}</td>
-                <td style={tdStyle}>
-                  <StageBadge stage={r.stage} />
-                </td>
               </tr>
             ))}
           </tbody>
         </table>
+        {sorted.length === 0 && <p className={styles.empty} role="status">No referrals match these filters.</p>}
       </div>
     </div>
   );
@@ -551,6 +562,7 @@ const modalSelectStyle: React.CSSProperties = {
 };
 
 const actionsBarStyle: React.CSSProperties = {
+  flexWrap: 'wrap',
   display: 'flex',
   alignItems: 'center',
   gap: 10,
@@ -566,48 +578,6 @@ const linkBtnStyle: React.CSSProperties = {
   fontFamily: 'inherit',
   textDecoration: 'underline',
 };
-const tableWrapStyle: React.CSSProperties = {
-  background: 'white',
-  border: '1px solid #e5e7eb',
-  borderRadius: 10,
-  // Twelve columns don't fit a laptop viewport: scroll the table rather than
-  // crushing the name and program cells.
-  overflowX: 'auto',
-};
-const tableStyle: React.CSSProperties = {
-  width: '100%',
-  minWidth: 1180,
-  borderCollapse: 'collapse',
-  fontSize: 14,
-};
-const thStyle: React.CSSProperties = {
-  textAlign: 'left',
-  padding: '12px 16px',
-  fontSize: 12,
-  fontWeight: 700,
-  color: '#5c6b7a',
-  textTransform: 'uppercase',
-  letterSpacing: 0.4,
-  borderBottom: '1px solid #e5e7eb',
-  background: '#f9fafb',
-};
-const sortThStyle: React.CSSProperties = {
-  ...thStyle,
-  cursor: 'pointer',
-  userSelect: 'none',
-};
-const tdStyle: React.CSSProperties = {
-  padding: '12px 16px',
-  borderBottom: '1px solid #f1f5f9',
-  color: '#374151',
-};
-const indexTdStyle: React.CSSProperties = {
-  ...tdStyle,
-  width: 48,
-  textAlign: 'right',
-  color: '#94a3b8',
-  fontVariantNumeric: 'tabular-nums',
-};
 const sourceBadge: React.CSSProperties = {
   display: 'inline-block',
   background: '#eef5ff',
@@ -617,24 +587,6 @@ const sourceBadge: React.CSSProperties = {
   fontSize: 12,
   fontWeight: 600,
   whiteSpace: 'nowrap',
-};
-const assigneeCellStyle: React.CSSProperties = {
-  display: 'inline-flex',
-  alignItems: 'center',
-  gap: 7,
-};
-const miniAvatarStyle: React.CSSProperties = {
-  width: 22,
-  height: 22,
-  borderRadius: 999,
-  background: '#1a3a5c',
-  color: 'white',
-  fontSize: 10,
-  fontWeight: 700,
-  display: 'inline-flex',
-  alignItems: 'center',
-  justifyContent: 'center',
-  flexShrink: 0,
 };
 const stageBadgeStyle: React.CSSProperties = {
   display: 'inline-flex',
