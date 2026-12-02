@@ -455,6 +455,7 @@ describe('amendCarryForwardFields (what an amendment keeps from the original)', 
     expect(amendCarryForwardFields(stored)).toEqual({
       parameters: 'Give if SBP < 120',
       parametersChecked: true,
+      parametersNotChecked: false,
       parametersReading: 'BP 112/70',
       value: '30',
       valueLabel: 'Residual',
@@ -513,7 +514,7 @@ describe('amendCarryForwardFields (what an amendment keeps from the original)', 
 
   it('is blank-safe on legacy docs that predate these fields', () => {
     expect(amendCarryForwardFields({})).toEqual({
-      parameters: '', parametersChecked: false, parametersReading: '',
+      parameters: '', parametersChecked: false, parametersNotChecked: false, parametersReading: '',
       value: '', valueLabel: '', valueUnit: '',
     });
   });

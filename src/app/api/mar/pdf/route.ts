@@ -4,7 +4,7 @@ import { renderToBuffer, type DocumentProps } from '@react-pdf/renderer';
 import { requireRole, AdminAuthError } from '@/lib/adminAuthGuard';
 import { adminDb } from '@/lib/firebaseAdmin';
 import { getServerSettings } from '@/lib/settingsServer';
-import { cleanTimeLabels, compareMarOrders, resolveCurrentAdministrations, describeFrequency } from '@/lib/marShared';
+import { cleanTimeLabels, compareMarOrders, resolveCurrentAdministrations, describeFrequency, PARAMETERS_NOT_CHECKED_NOTE } from '@/lib/marShared';
 import { GLUCOSE_UNIT, parseSlidingScale, summarizeSlidingScale, type SlidingScaleRow } from '@/lib/slidingScale';
 import { formatDateUS, formatMonthUSFile } from '@/lib/dateFormat';
 import MarPDF, {
@@ -96,6 +96,7 @@ interface AdminDoc {
   initials: string;
   reason: string;
   parametersReading: string; // the reading checked against the order's parameters
+  parametersNotChecked: boolean; // dose given by someone else without checking the parameters
   prescriberNotified: boolean | null;
   outcome: string;
   /** Reading for a check-style order (gastric residual, etc.); '' for doses. */
@@ -236,6 +237,7 @@ export async function POST(request: Request) {
         initials: String(a.initials || ''),
         reason: String(a.reason || ''),
         parametersReading: String(a.parametersReading || ''),
+        parametersNotChecked: a.parametersNotChecked === true,
         // Tri-state: docs from before the attestation feature existed have no
         // field at all — printing "(prescriber not yet notified)" on them
         // would stamp a false negative assertion onto historical months.
@@ -401,11 +403,12 @@ export async function POST(request: Request) {
               ? `Scale called for ${a.scaleRange || 'a different amount'}; differs because: ${a.scaleDeviationReason}`
               : '',
             a.parametersReading ? `Checked: ${a.parametersReading}` : '',
+            a.parametersNotChecked ? PARAMETERS_NOT_CHECKED_NOTE : '',
             (a.status === 'held' || a.status === 'refused') && a.prescriberNotified === true
               ? `${a.reason || '-'} (prescriber notified)`
               : a.status === 'refused' && a.prescriberNotified === false
                 ? `${a.reason || '-'} (prescriber not yet notified)`
-                : a.reason || (a.glucoseReading || a.scaleDeviationReason ? '' : '-'),
+                : a.reason || (a.glucoseReading || a.scaleDeviationReason || a.parametersNotChecked ? '' : '-'),
           ]
             .filter(Boolean)
             .join(' · '),

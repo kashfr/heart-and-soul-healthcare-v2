@@ -15,7 +15,7 @@ import {
   type MarChangeRequest,
   type MarAdministration,
 } from '@/lib/mar';
-import { classifyDoseAgainstShift, doseTimeStatus, resolveCurrentAdministrations, slotAnchor, type DoseTimeStatus } from '@/lib/marShared';
+import { classifyDoseAgainstShift, doseTimeStatus, parametersNotCheckedByOther, resolveCurrentAdministrations, slotAnchor, type DoseTimeStatus } from '@/lib/marShared';
 import {
   lookupScaleDose,
   parseSlidingScale,
@@ -379,7 +379,19 @@ export default function FormPageFive({ formRef, register, watch, setValue, contr
     const parameters = (opts.parameters || '').trim();
     const parametersChecked = opts.rec?.parametersChecked === true;
     const parametersReading = opts.rec?.parametersReading || '';
-    const needsParametersReading = !!parameters && (status === 'given' || status === 'held');
+    // A dose someone else gave (family, proxy, the client): the nurse cannot
+    // attest to a check she did not see, so she answers whether the
+    // parameters were checked instead. "Not checked" is recorded on the MAR.
+    const parametersNotChecked = parametersNotCheckedByOther({
+      status,
+      parameters,
+      administeredByType: opts.rec?.administeredByType,
+      parametersChecked,
+      parametersNotChecked: opts.rec?.parametersNotChecked,
+    });
+    const parametersAnswer = parametersChecked ? 'yes' : parametersNotChecked ? 'no' : '';
+    const needsParametersReading =
+      !!parameters && (status === 'given' || status === 'held') && !parametersNotChecked;
     // The time pill's color reflects the dose's combined state. A documented
     // status (this draft, or a prior submitted entry) wins; an undocumented
     // SCHEDULED dose is colored by how its time compares to now (today only).
@@ -480,7 +492,7 @@ export default function FormPageFive({ formRef, register, watch, setValue, contr
             </label>
             <label style={marFieldStyle}>
               <span style={marFieldLabelStyle}>Administered by</span>
-              <select value={opts.rec?.administeredByType || 'nurse'} onChange={(e) => opts.onPatch({ administeredByType: e.target.value })} style={marSelectStyle}>
+              <select value={opts.rec?.administeredByType || 'nurse'} onChange={(e) => opts.onPatch({ administeredByType: e.target.value, parametersChecked: false, parametersNotChecked: false })} style={marSelectStyle}>
                 {ADMIN_BY_OPTIONS.map((o) => (<option key={o.value} value={o.value}>{o.label}</option>))}
               </select>
             </label>
@@ -512,26 +524,58 @@ export default function FormPageFive({ formRef, register, watch, setValue, contr
 
         {/* The parameters acknowledgment: a given dose against an order with
             hold / check criteria must confirm they were checked and met. */}
-        {status === 'given' && parameters && (
+        {status === 'given' && parameters && isNurseAdmin && (
           <label style={parametersChecked ? marParamCheckRowStyle : marParamCheckRowRequiredStyle}>
             <input
               type="checkbox"
               required
               aria-label={`Parameters checked before ${opts.medName} dose`}
               checked={parametersChecked}
-              onChange={(e) => opts.onPatch({ parametersChecked: e.target.checked })}
+              onChange={(e) => opts.onPatch({ parametersChecked: e.target.checked, parametersNotChecked: false })}
               style={{ marginTop: 2 }}
             />
             <span style={{ fontSize: 13, color: '#1f2937', lineHeight: 1.4 }}>
-              {isNurseAdmin
-                ? 'I checked the parameters above before giving this dose, and they were met. *'
-                : 'The parameters above were checked before this dose was given, and they were met. *'}
+              I checked the parameters above before giving this dose, and they were met. *
               {!parametersChecked && (
                 <span style={{ ...marRequiredHintStyle, display: 'block' }}>
                   Required: if the parameters were not met, mark the dose Held instead.
                 </span>
               )}
             </span>
+          </label>
+        )}
+
+        {/* Someone else gave the dose: ask whether the parameters were checked
+            instead of asking the nurse to attest to a check she did not see. */}
+        {status === 'given' && parameters && !isNurseAdmin && (
+          <label style={{ ...marFieldStyle, marginTop: 8 }}>
+            <span style={marFieldLabelStyle}>Were the parameters above checked before this dose was given? *</span>
+            <select
+              required
+              aria-label={`Whether the parameters were checked before ${opts.medName} dose`}
+              value={parametersAnswer}
+              onChange={(e) =>
+                opts.onPatch({
+                  parametersChecked: e.target.value === 'yes',
+                  parametersNotChecked: e.target.value === 'no',
+                })
+              }
+              style={parametersAnswer ? marSelectStyle : { ...marSelectStyle, border: '1px solid #d9a441' }}
+            >
+              <option value="">Select...</option>
+              <option value="yes">Yes, Checked and Met</option>
+              <option value="no">No, Not Checked</option>
+            </select>
+            {!parametersAnswer && (
+              <span style={marRequiredHintStyle}>
+                Required: choose No if the person who gave the dose did not check first.
+              </span>
+            )}
+            {parametersNotChecked && (
+              <span style={{ fontSize: 12.5, color: '#8a5a0d', lineHeight: 1.4 }}>
+                The MAR will show that the parameters were not checked before this dose.
+              </span>
+            )}
           </label>
         )}
 

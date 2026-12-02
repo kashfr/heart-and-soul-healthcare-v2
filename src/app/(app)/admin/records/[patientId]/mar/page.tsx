@@ -24,7 +24,7 @@ import { GLUCOSE_UNIT, isNoInsulinEntry, parseSlidingScale, summarizeSlidingScal
 import { authedFetch } from '@/lib/authedFetch';
 import { triggerDownload } from '@/lib/batchExport';
 import { formatMonthUSFile } from '@/lib/dateFormat';
-import { compareMarOrders, resolveCurrentAdministrations } from '@/lib/marShared';
+import { compareMarOrders, resolveCurrentAdministrations, PARAMETERS_NOT_CHECKED_NOTE } from '@/lib/marShared';
 import { useAuth, useEffectiveUser } from '@/components/AuthProvider';
 import AdministerDoseModal from './AdministerDoseModal';
 import ManageMedsModal from './ManageMedsModal';
@@ -370,6 +370,7 @@ export default function MonthlyMarPage() {
       if ((a.scaleDeviationReason || '').trim()) bits.push(`Differs from the scale: ${a.scaleDeviationReason}`);
     }
     if ((a.parametersReading || '').trim()) bits.push(`Checked: ${a.parametersReading}`);
+    if (a.parametersNotChecked === true) bits.push(PARAMETERS_NOT_CHECKED_NOTE);
     if (a.reason) bits.push(`Reason: ${a.reason}`);
     if (a.outcome) bits.push(`Result: ${a.outcome}`);
     if (a.noNoteAttestation) bits.push('Attested (no note was on file)');
@@ -752,6 +753,9 @@ export default function MonthlyMarPage() {
                             )}
                             {(a.parametersReading || '').trim() && (
                               <span style={{ display: 'block', fontSize: 11, color: '#8a5a0d' }}>Checked: {a.parametersReading}</span>
+                            )}
+                            {a.parametersNotChecked === true && (
+                              <span style={{ display: 'block', fontSize: 11, color: '#b45309', fontWeight: 600 }}>{PARAMETERS_NOT_CHECKED_NOTE}</span>
                             )}
                             {a.reason || '-'}
                             {a.voided === true && (
