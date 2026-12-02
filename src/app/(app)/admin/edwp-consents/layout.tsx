@@ -21,7 +21,7 @@ function Gate({ children }: { children: React.ReactNode }) {
   if (!ready) return null;
   if (!canUseEdwp(settings.edwp, uid, role)) {
     return (
-      <div style={{ maxWidth: 640, margin: '48px auto', padding: '0 20px', color: '#5c6b7a', fontSize: 14.5, lineHeight: 1.5 }}>
+      <div className="portal-page-width" style={{ marginBlock: 48, color: '#5c6b7a', fontSize: 14.5, lineHeight: 1.5 }}>
         You do not have access to EDWP Consents. Ask an admin to add you in Settings.
       </div>
     );

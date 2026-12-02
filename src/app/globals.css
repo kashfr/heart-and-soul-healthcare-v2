@@ -87,6 +87,7 @@
   /* Container */
   --container-max: 1280px;
   --container-padding: var(--space-6);
+  --portal-gutter: clamp(12px, 2vw, 20px);
 
   /* Space reserved for the fixed header (top bar + nav row) */
   --header-offset: 120px;

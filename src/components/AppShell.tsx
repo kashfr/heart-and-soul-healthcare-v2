@@ -744,7 +744,6 @@ export function AppShell({ children }: { children: ReactNode }) {
           text-decoration: none;
         }
         .app-shell-main {
-          --portal-gutter: clamp(12px, 2vw, 20px);
           flex: 1;
           display: flex;
           flex-direction: column;
