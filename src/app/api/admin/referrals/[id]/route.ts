@@ -2,7 +2,6 @@ import { NextResponse } from 'next/server';
 import { requireRole, AdminAuthError } from '@/lib/adminAuthGuard';
 import {
   moveReferral,
-  assignReferral,
   setReferralService,
   getReferral,
   deleteReferral,
@@ -25,8 +24,6 @@ interface PatchBody {
   order?: number;
   /** Legacy three-value status; mapped onto a stage for back-compat callers. */
   status?: string;
-  /** Present (possibly null) to (un)assign the referral. */
-  assignee?: { uid?: string; name?: string } | null;
   /** Present (possibly null) to override or clear the GAPP service line. */
   service?: string | null;
 }
@@ -75,7 +72,6 @@ export async function PATCH(
     stage = stageFromStatus(body.status);
   }
 
-  const hasAssignee = has('assignee');
   const hasOrder = has('order');
   const hasMove = stage !== undefined || hasOrder;
 
@@ -95,24 +91,8 @@ export async function PATCH(
     }
   }
 
-  if (!hasAssignee && !hasMove && !hasService) {
+  if (!hasMove && !hasService) {
     return NextResponse.json({ error: 'No changes supplied.' }, { status: 400 });
-  }
-
-  // Assignment (assignee: {uid,name} to assign, or null to unassign).
-  if (hasAssignee) {
-    const a = body.assignee;
-    let assignee: { uid: string; name: string } | null = null;
-    if (a) {
-      if (typeof a.uid !== 'string' || !a.uid || typeof a.name !== 'string' || !a.name.trim()) {
-        return NextResponse.json({ error: 'Invalid assignee.' }, { status: 400 });
-      }
-      assignee = { uid: a.uid, name: a.name };
-    }
-    const ok = await assignReferral(id, assignee, caller);
-    if (!ok) {
-      return NextResponse.json({ error: 'Referral not found.' }, { status: 404 });
-    }
   }
 
   // Service-line override (null clears it, restoring the intake fallback).

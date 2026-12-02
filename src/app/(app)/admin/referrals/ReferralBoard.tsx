@@ -13,7 +13,7 @@ import {
 import { CSS } from '@dnd-kit/utilities';
 import { Phone, Mail, ChevronRight, ChevronDown } from 'lucide-react';
 import {
-  orderBetween, formatRelative, initials,
+  orderBetween, formatRelative,
   REFERRAL_STAGES, STAGE_DESCRIPTION, STAGE_LABEL, SOURCE_LABEL,
   type Referral, type ReferralStage,
 } from './types';
@@ -264,14 +264,7 @@ function CardView({ referral, dragging }: { referral: Referral; dragging?: boole
         <span>{SOURCE_LABEL[referral.source] ?? referral.source}</span>
         <span>{formatRelative(referral.submittedAt)}</span>
       </div>
-      <strong className={styles.name}>
-        {referral.clientName || 'Referral'}
-        {referral.assigneeName && (
-          <span className={styles.assignee} title={`Assigned to ${referral.assigneeName}`} aria-label={`Assigned to ${referral.assigneeName}`}>
-            {initials(referral.assigneeName)}
-          </span>
-        )}
-      </strong>
+      <strong className={styles.name}>{referral.clientName || 'Referral'}</strong>
       {referral.program && <span>{referral.program}</span>}
       <div className={styles.contact}>
         {referral.clientPhone ? (

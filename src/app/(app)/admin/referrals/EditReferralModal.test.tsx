@@ -11,7 +11,7 @@ beforeEach(() => {
 
 const referral = {
   id: 'r1', source: 'gapp-website', stage: 'assessment', status: 'contacted', order: 0,
-  assigneeUid: null, assigneeName: null, statusUpdatedBy: null,
+  statusUpdatedBy: null,
   clientName: 'Jane Doe', clientEmail: '', clientPhone: '(828) 555-0123', county: 'Gwinnett', program: 'GAPP', referrerName: 'Pat Doe',
   details: [{ label: 'Seeking paid caregiver', value: 'No' }, { label: "Member's Medicaid ID", value: 'Will provide later' }],
 } as unknown as Referral & { source: 'gapp-website' };

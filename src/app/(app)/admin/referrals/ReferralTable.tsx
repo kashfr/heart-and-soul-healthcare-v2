@@ -36,12 +36,12 @@ import PartnerMatchBadge from './PartnerMatchBadge';
 
 type SortKey =
   | 'clientName' | 'program' | 'county' | 'source'
-  | 'submittedAt' | 'stage' | 'assigneeName' | 'fit' | 'partner' | 'nextFollowUp' | 'lastOutreachAt';
+  | 'submittedAt' | 'stage' | 'fit' | 'partner' | 'nextFollowUp' | 'lastOutreachAt';
 type SortDir = 'asc' | 'desc';
 
 const columns: { key: SortKey; label: string }[] = [
   { key: 'clientName', label: 'Name' }, { key: 'stage', label: 'Stage' },
-  { key: 'assigneeName', label: 'Assigned' }, { key: 'nextFollowUp', label: 'Next follow-up' },
+  { key: 'nextFollowUp', label: 'Next follow-up' },
   { key: 'lastOutreachAt', label: 'Last outreach' }, { key: 'submittedAt', label: 'Received' },
   { key: 'program', label: 'Program' }, { key: 'county', label: 'County' },
   { key: 'fit', label: 'Fit' }, { key: 'partner', label: 'Partners' }, { key: 'source', label: 'Source' },
@@ -305,7 +305,6 @@ export default function ReferralTable({ referrals: candidates, stageFilter, dueO
                   </button>
                 </td>
                 <td className={styles.stageCell}><StageBadge stage={r.stage} /></td>
-                <td data-label="Assigned">{r.assigneeName || 'Unassigned'}</td>
                 <td data-label="Next follow-up" className={styles.dateCell}>
                   {r.nextFollowUp ? <time dateTime={r.nextFollowUp}>{formatDateUS(r.nextFollowUp)}</time> : '—'}
                 </td>

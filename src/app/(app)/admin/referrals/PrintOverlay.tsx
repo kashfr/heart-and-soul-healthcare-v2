@@ -124,7 +124,6 @@ function ReferralPrintSheet({ referral }: { referral: Referral }) {
           <div>Source: {SOURCE_LABEL[referral.source] ?? referral.source}</div>
           <div>Received: {formatDate(referral.submittedAt)}</div>
           <div>Stage: {STAGE_LABEL[referral.stage]}</div>
-          {referral.assigneeName && <div>Assigned: {referral.assigneeName}</div>}
         </div>
       </div>
 

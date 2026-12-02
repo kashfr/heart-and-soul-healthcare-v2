@@ -34,18 +34,16 @@ import {
   fieldRows, formatDateTime, formatRelative, serviceForReferral,
   REFERRAL_STAGES, STAGE_ACCENT, STAGE_LABEL, SOURCE_LABEL,
   type Referral, type ReferralActivity, type ReferralActivityType,
-  type ReferralStage, type StaffOption, type ReferralShare, type ShareStatus,
+  type ReferralStage, type ReferralShare, type ShareStatus,
 } from './types';
 import styles from './ReferralDetail.module.css';
 import { attributionRows } from '@/lib/visitAttribution';
 
 interface Props {
   referral: Referral;
-  staff: StaffOption[];
   busy: boolean;
   onClose: () => void;
   onStageChange: (stage: ReferralStage) => void;
-  onAssign: (assignee: { uid: string; name: string } | null) => void;
   onServiceChange: (service: ServiceKey | null) => void;
   onPrint: (referral: Referral) => void;
   onDelete: () => void;
@@ -70,7 +68,7 @@ export default function ReferralDetail(props: Props) {
 }
 
 function ReferralContent({
-  referral, staff, busy, onClose, onStageChange, onAssign, onServiceChange,
+  referral, busy, onClose, onStageChange, onServiceChange,
   onPrint, onDelete, canDelete, onChanged, onContactLogged, nav, onNavigate, expanded, onToggle,
 }: Props & { expanded: boolean; onToggle: () => void }) {
   const { uid: viewerUid, role: viewerRole } = useEffectiveUser();
@@ -184,7 +182,7 @@ function ReferralContent({
   }, [nav, onNavigate, onClose, busy, moreOpen]);
 
   // Reload on open (id change) and whenever the referral is mutated elsewhere
-  // (stage move / assignment bumps updatedAt), so server-logged entries appear.
+  // (a stage move bumps updatedAt), so server-logged entries appear.
   useEffect(() => {
     loadActivity();
   }, [loadActivity, referral.updatedAt]);
@@ -312,7 +310,7 @@ function ReferralContent({
             )}
           </div>
 
-          {/* Stage + assignee controls */}
+          {/* Stage and care need */}
           <div style={controlsRowStyle}>
             <label style={controlBlockStyle}>
               <span style={controlLabelStyle}>Stage</span>
@@ -334,28 +332,6 @@ function ReferralContent({
                   ))}
                 </select>
               </div>
-            </label>
-
-            <label style={controlBlockStyle}>
-              <span style={controlLabelStyle}>Assigned to</span>
-              <select
-                value={referral.assigneeUid ?? ''}
-                disabled={busy}
-                onChange={(e) => {
-                  const uid = e.target.value;
-                  if (!uid) return onAssign(null);
-                  const member = staff.find((s) => s.uid === uid);
-                  onAssign(member ? { uid: member.uid, name: member.displayName } : null);
-                }}
-                style={selectStyle}
-              >
-                <option value="">Unassigned</option>
-                {staff.map((s) => (
-                  <option key={s.uid} value={s.uid}>
-                    {s.displayName}
-                  </option>
-                ))}
-              </select>
             </label>
 
             {/* Care-need override. The intake inference only sees what the
@@ -607,7 +583,6 @@ function ReferralContent({
       </div>}
       {editing && referral.source === 'phone' && (
         <PhoneReferralModal
-          staff={staff}
           editing={{ referralId: referral.id, intake: referral.phoneIntake ?? null }}
           onClose={() => setEditing(false)}
           onCreated={() => {

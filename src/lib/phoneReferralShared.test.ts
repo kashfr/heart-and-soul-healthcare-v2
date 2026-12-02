@@ -108,10 +108,11 @@ describe('helpers', () => {
 
 describe('editing', () => {
   it('keeps the answers without the assignee, and reopens them', () => {
-    const intake = toPhoneIntake(base({ assigneeUid: 'va1', county: 'Gwinnett ' }));
+    const legacy = { ...base({ county: 'Gwinnett ' }), assigneeUid: 'legacy' };
+    const intake = toPhoneIntake(legacy);
     expect(intake).not.toHaveProperty('assigneeUid');
     expect(intake.county).toBe('Gwinnett');
-    expect(phoneReferralFromIntake(intake)).toMatchObject({ callerName: 'Marcus Reed', county: 'Gwinnett', assigneeUid: '' });
+    expect(phoneReferralFromIntake(intake)).toMatchObject({ callerName: 'Marcus Reed', county: 'Gwinnett' });
     expect(phoneReferralFromIntake(null)).toEqual(emptyPhoneReferral());
   });
   it('names the fields an edit changed, in form order', () => {

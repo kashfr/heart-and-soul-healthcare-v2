@@ -23,7 +23,7 @@ import {
   REFERRAL_STAGES, STAGE_LABEL, matchInputFor,
   serviceForReferral,
   statusFromStage,
-  type Referral, type ReferralActivity, type ReferralStage, type StaffOption,
+  type Referral, type ReferralActivity, type ReferralStage,
   compareInStage,
 } from './types';
 
@@ -40,7 +40,6 @@ export default function ReferralsPage() {
   const { role } = useEffectiveUser();
   const canDelete = role === 'admin';
   const [referrals, setReferrals] = useState<Referral[]>([]);
-  const [staff, setStaff] = useState<StaffOption[]>([]);
   const [loggingCall, setLoggingCall] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -49,7 +48,6 @@ export default function ReferralsPage() {
   const [stageFilter, setStageFilter] = useState<ReferralStage | 'all'>('all');
   const [dueOnly, setDueOnly] = useState(false);
   const [q, setQ] = useState('');
-  const [assigneeFilter, setAssigneeFilter] = useState<string>('all');
   const [shareFilter, setShareFilter] = useState<'all' | 'shared' | 'unshared'>('all');
   const [fitFilter, setFitFilter] = useState<'all' | 'good' | 'partial' | 'none'>('all');
   const [partnerFilter, setPartnerFilter] = useState<'all' | 'match' | 'none'>('all');
@@ -99,31 +97,13 @@ export default function ReferralsPage() {
     setLoading(true);
     setError(null);
     try {
-      const [refRes, staffRes] = await Promise.all([
-        authedFetch('/api/admin/referrals'),
-        authedFetch('/api/admin/users'),
-      ]);
+      const refRes = await authedFetch('/api/admin/referrals');
       if (!refRes.ok) {
         const data = await refRes.json().catch(() => ({}));
         throw new Error(data.error || `Request failed (${refRes.status}).`);
       }
       const refData = await refRes.json();
       setReferrals(refData.referrals ?? []);
-
-      // Staff list powers the assignee picker; non-fatal if it fails.
-      if (staffRes.ok) {
-        const staffData = await staffRes.json();
-        const options: StaffOption[] = (staffData.users ?? [])
-          .filter((u: { active?: boolean }) => u.active !== false)
-          .map((u: { uid: string; displayName: string | null; role: string | null }) => ({
-            uid: u.uid,
-            displayName: u.displayName ?? '(unnamed)',
-            role: u.role ?? '',
-            active: true,
-          }))
-          .sort((a: StaffOption, b: StaffOption) => a.displayName.localeCompare(b.displayName));
-        setStaff(options);
-      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not load referrals.');
     } finally {
@@ -202,10 +182,6 @@ export default function ReferralsPage() {
   const filtered = useMemo(() => {
     const needle = q.trim().toLowerCase();
     return referrals.filter((r) => {
-      if (assigneeFilter === 'unassigned' && r.assigneeUid) return false;
-      if (assigneeFilter !== 'all' && assigneeFilter !== 'unassigned' && r.assigneeUid !== assigneeFilter) {
-        return false;
-      }
       // "Shared externally" = ever shared with a partner agency (any link, even
       // if it has since expired or been revoked — it's still part of the set
       // we've handed out).
@@ -231,7 +207,7 @@ export default function ReferralsPage() {
         `${r.clientName} ${r.clientEmail} ${r.clientPhone} ${r.county} ${r.program} ${r.referrerName ?? ''}`.toLowerCase();
       return hay.includes(needle);
     });
-  }, [referrals, q, assigneeFilter, shareFilter, fitFilter, settings.intake, partnerFilter, agencies]);
+  }, [referrals, q, shareFilter, fitFilter, settings.intake, partnerFilter, agencies]);
 
   // Keep the current call list while the drawer is open, even when logging a
   // contact moves the current referral out of the due queue.
@@ -355,17 +331,6 @@ export default function ReferralsPage() {
     [mutate, referrals]
   );
 
-  const handleAssign = useCallback(
-    (id: string, assignee: { uid: string; name: string } | null) =>
-      mutate(
-        id,
-        (r) => ({ ...r, assigneeUid: assignee?.uid ?? null, assigneeName: assignee?.name ?? null }),
-        { assignee },
-        'Could not assign referral.'
-      ),
-    [mutate]
-  );
-
   // Staff override of the service line. Optimistic like the others, so the fit
   // and partner badges re-derive the moment the select changes.
   const handleServiceChange = useCallback(
@@ -465,21 +430,6 @@ export default function ReferralsPage() {
           </div>
 
           <select
-            value={assigneeFilter}
-            onChange={(e) => setAssigneeFilter(e.target.value)}
-            style={filterSelectStyle}
-            aria-label="Filter by assignee"
-          >
-            <option value="all">All Assignees</option>
-            <option value="unassigned">Unassigned</option>
-            {staff.map((s) => (
-              <option key={s.uid} value={s.uid}>
-                {s.displayName}
-              </option>
-            ))}
-          </select>
-
-          <select
             value={shareFilter}
             onChange={(e) => setShareFilter(e.target.value as 'all' | 'shared' | 'unshared')}
             style={filterSelectStyle}
@@ -521,21 +471,15 @@ export default function ReferralsPage() {
               <option value="all">All stages</option>
               {REFERRAL_STAGES.map(stage => <option key={stage} value={stage}>{STAGE_LABEL[stage]}</option>)}
             </select>
-            <button type="button" aria-pressed={stageFilter === 'new' && assigneeFilter === 'unassigned'}
+            <button type="button" aria-pressed={stageFilter === 'new' && !dueOnly}
               onClick={() => {
-                const active = stageFilter === 'new' && assigneeFilter === 'unassigned';
-                setStageFilter(active ? 'all' : 'new');
-                setAssigneeFilter(active ? 'all' : 'unassigned');
+                setStageFilter(stageFilter === 'new' && !dueOnly ? 'all' : 'new');
                 setDueOnly(false);
-              }}>New &amp; unassigned</button>
-            <button type="button" aria-pressed={dueOnly}
-              onClick={() => {
-                if (!dueOnly && stageFilter === 'new' && assigneeFilter === 'unassigned') {
-                  setStageFilter('all');
-                  setAssigneeFilter('all');
-                }
-                setDueOnly(!dueOnly);
-              }}>Due today or overdue</button>
+              }}>New referrals</button>
+            <button type="button" aria-pressed={dueOnly} onClick={() => {
+              if (!dueOnly && stageFilter === 'new') setStageFilter('all');
+              setDueOnly(!dueOnly);
+            }}>Due today or overdue</button>
           </div>
         )}
 
@@ -583,11 +527,9 @@ export default function ReferralsPage() {
       {selected && (
         <ReferralDetail
           referral={selected}
-          staff={staff}
           busy={busyId === selected.id}
           onClose={() => setSelectedId(null)}
           onStageChange={(stage) => handleMove(selected.id, stage, selected.order)}
-          onAssign={(assignee) => handleAssign(selected.id, assignee)}
           onServiceChange={(service) => handleServiceChange(selected.id, service)}
           onPrint={(r) => openPrint([r])}
           onDelete={() => handleDelete(selected.id)}
@@ -601,7 +543,6 @@ export default function ReferralsPage() {
 
       {loggingCall && (
         <PhoneReferralModal
-          staff={staff}
           onClose={() => setLoggingCall(false)}
           onCreated={async (id) => {
             setLoggingCall(false);

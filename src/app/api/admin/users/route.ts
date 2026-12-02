@@ -167,8 +167,7 @@ export async function POST(request: Request) {
 }
 
 export async function GET(request: Request) {
-  // Staff list is visible to admins + supervisors (who manage staff) and to the
-  // VA read-only, so the referral assignee picker can list staff.
+  // The staff directory also permits read-only access for VAs.
   try {
     await requireRole(request, ['admin', 'supervisor', 'va']);
   } catch (err) {

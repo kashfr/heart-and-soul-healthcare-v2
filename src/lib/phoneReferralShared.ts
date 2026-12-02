@@ -58,8 +58,6 @@ export interface PhoneReferralInput {
   /** The office fax, where the plan-of-treatment request is sent. */
   physicianFax: string;
   callNotes: string;
-  /** Staff uid to hand it to, or ''. */
-  assigneeUid: string;
 }
 
 export type PhoneReferralField =
@@ -94,7 +92,7 @@ export function emptyPhoneReferral(): PhoneReferralInput {
     callerName: '', callerRelationship: '', callerPhone: '', callerEmail: '',
     clientName: '', dob: '', program: '', county: '', street: '', city: '', zip: '',
     medicaidId: '', diagnosis: '', service: '', hospitalStatus: '', hospitalName: '',
-    expectedDischarge: '', physicianName: '', physicianPhone: '', physicianFax: '', callNotes: '', assigneeUid: '',
+    expectedDischarge: '', physicianName: '', physicianPhone: '', physicianFax: '', callNotes: '',
   };
 }
 
@@ -189,7 +187,7 @@ export function phoneReferralDetails(r: PhoneReferralInput, today: string, taken
 }
 
 /** What is kept on the referral so the form can be reopened for editing. */
-export type PhoneIntake = Omit<PhoneReferralInput, 'assigneeUid'>;
+export type PhoneIntake = PhoneReferralInput;
 
 export const PHONE_INTAKE_LABELS: Record<keyof PhoneIntake, string> = {
   callerName: 'caller’s name',
@@ -223,7 +221,7 @@ export function toPhoneIntake(r: PhoneReferralInput): PhoneIntake {
 
 /** The form's fields from a stored intake (missing keys come back blank). */
 export function phoneReferralFromIntake(intake: Partial<PhoneIntake> | null | undefined): PhoneReferralInput {
-  return { ...emptyPhoneReferral(), ...(intake || {}), assigneeUid: '' } as PhoneReferralInput;
+  return phoneReferralFromBody(intake ?? {});
 }
 
 /** Which fields an edit changed, in form order, for the timeline. */
