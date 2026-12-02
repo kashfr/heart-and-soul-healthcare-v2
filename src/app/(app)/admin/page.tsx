@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Users, ClipboardList, UserCog, FileText, FilePlus, FileEdit, ShieldAlert, MessageCircleQuestion, Stethoscope, PhoneCall, HomeIcon } from 'lucide-react';
+import { Users, ClipboardList, UserCog, FileText, FilePlus, FileEdit, ShieldAlert, MessageCircleQuestion, Stethoscope, PhoneCall, HomeIcon, ChevronRight } from 'lucide-react';
 import { useAuth, useEffectiveUser } from '@/components/AuthProvider';
 import { loadDraft, subscribePendingDupCount, type NoteDraft } from '@/lib/drafts';
 import { subscribeMyOpenClarifications } from '@/lib/clarifications';
@@ -11,13 +11,15 @@ import { canAuthorSupervisoryVisit } from '@/lib/supervisoryVisit';
 import SupervisorFollowUp from '@/components/SupervisorFollowUp';
 import HandoffInbox, { HandoffInboxTitle } from '@/components/HandoffInbox';
 
+import layout from './Worklist.module.css';
+import styles from './Dashboard.module.css';
+
 interface Card {
   href: string;
   icon: React.ReactNode;
   title: string;
   description: string;
   allow: Role[];
-  disabled?: boolean;
 }
 
 // The "Submit a progress note" card is built dynamically below so the
@@ -63,7 +65,7 @@ const CARDS: Card[] = [
   },
 ];
 
-const ROLE_KICKER: Record<Role, string> = {
+const ROLE_LABEL: Record<Role, string> = {
   admin: 'Admin',
   supervisor: 'Supervisor',
   nurse: 'Nurse',
@@ -73,7 +75,7 @@ const ROLE_KICKER: Record<Role, string> = {
 export default function AdminDashboardPage() {
   const { user, profile } = useAuth();
   // Effective identity: the impersonated nurse when an admin is "viewing as",
-  // else the real user. The dashboard cards, kicker, and clarification banner
+  // else the real user. The dashboard links, role label, and clarification banner
   // render for the effective role so an admin previews the nurse dashboard.
   const { uid: effectiveUid, role, credential: effectiveCredential, isViewingAs } = useEffectiveUser();
   const [myDraft, setMyDraft] = useState<NoteDraft | null>(null);
@@ -189,28 +191,28 @@ export default function AdminDashboardPage() {
     allow: ['nurse', 'admin', 'supervisor'],
   };
 
-  const visibleCards = [
+  const clinicalLinks = [
     ...(canAuthorNote ? [noteCard] : []),
     ...(canAuthorOversight ? [oversightCard] : []),
     ...(canAuthorSupervisory ? [supervisoryCard] : []),
     ...(role !== 'va' ? [verbalOrderCard] : []),
     ...(role !== 'va' ? [medErrorCard] : []),
-    ...CARDS.filter((c) => role && c.allow.includes(role)),
   ];
-  const kicker = role ? ROLE_KICKER[role] : '';
+  const workspaceLinks = CARDS.filter((card) => role && card.allow.includes(role));
+  const roleLabel = role ? ROLE_LABEL[role] : '';
   const firstName = profile?.displayName?.split(' ')[0] ?? '';
 
   return (
-    <div style={containerStyle}>
+    <div className={layout.page}>
       <div className="portal-page-width">
-        <header style={headerStyle}>
+        <header className={layout.header}>
           <div>
-            <p style={kickerStyle}>{kicker}</p>
-            <h1 style={titleStyle}>Dashboard</h1>
-            <p style={subtitleStyle}>
+            <h1>Dashboard</h1>
+            <p>
               Welcome back{firstName ? `, ${firstName}` : ''}.
             </p>
           </div>
+          {roleLabel && <span className={styles.role}>{roleLabel}</span>}
         </header>
 
         {(role === 'admin' || role === 'supervisor') && <SupervisorFollowUp key={effectiveUid} />}
@@ -259,82 +261,37 @@ export default function AdminDashboardPage() {
           </section>
         )}
 
-        <section style={gridStyle}>
-          {visibleCards.map((c) => (
-            <NavCard key={c.href + c.title} {...c} />
-          ))}
-        </section>
+        <div className={styles.directory}>
+          <DashboardLinks title="Clinical documentation" cards={clinicalLinks} />
+          <DashboardLinks title="Workspace" cards={workspaceLinks} />
+        </div>
       </div>
     </div>
   );
 }
 
-function NavCard({
-  href,
-  icon,
-  title,
-  description,
-  disabled,
-}: {
-  href: string;
-  icon: React.ReactNode;
-  title: string;
-  description: string;
-  disabled?: boolean;
-}) {
-  const body = (
-    <div style={{ ...cardStyle, opacity: disabled ? 0.55 : 1, cursor: disabled ? 'not-allowed' : 'pointer' }}>
-      <div style={cardIconStyle}>{icon}</div>
-      <div style={{ fontWeight: 700, color: '#2c3e50', fontSize: 16 }}>{title}</div>
-      <div style={{ fontSize: 13, color: '#5c6b7a', lineHeight: 1.5 }}>{description}</div>
-    </div>
-  );
-
-  if (disabled) return body;
+function DashboardLinks({ title, cards }: { title: string; cards: Card[] }) {
+  if (!cards.length) return null;
   return (
-    <Link href={href} style={{ textDecoration: 'none', color: 'inherit', display: 'block', height: '100%' }}>
-      {body}
-    </Link>
+    <nav className={styles.group} aria-label={title}>
+      <h2>{title}</h2>
+      <ul>
+        {cards.map(card => (
+          <li key={card.href + card.title}>
+            <Link href={card.href} className={styles.link}>
+              <span className={styles.icon} aria-hidden>{card.icon}</span>
+              <span>
+                <strong>{card.title}</strong>
+                <span className={styles.description}>{card.description}</span>
+              </span>
+              <ChevronRight size={16} aria-hidden />
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </nav>
   );
 }
-
-const containerStyle: React.CSSProperties = {
-  minHeight: '70vh',
-  background: '#f5f7fa',
-  paddingBlock: 32,
-};
-
-
-const headerStyle: React.CSSProperties = {
-  marginBottom: 24,
-};
-
-const kickerStyle: React.CSSProperties = {
-  fontSize: 12,
-  fontWeight: 700,
-  letterSpacing: 1,
-  textTransform: 'uppercase',
-  color: '#27ae60',
-  margin: 0,
-};
-
-const titleStyle: React.CSSProperties = {
-  fontSize: 32,
-  color: '#2c3e50',
-  margin: '4px 0 0',
-};
-
-const subtitleStyle: React.CSSProperties = {
-  color: '#7f8c8d',
-  fontSize: 15,
-  marginTop: 6,
-};
-
-const gridStyle: React.CSSProperties = {
-  display: 'grid',
-  gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))',
-  gap: 16,
-};
 
 const alertBannerStyle: React.CSSProperties = {
   display: 'flex',
@@ -383,28 +340,4 @@ const handoffAllLinkStyle: React.CSSProperties = {
   fontSize: 12.5,
   fontWeight: 700,
   color: '#1a3a5c',
-};
-
-const cardStyle: React.CSSProperties = {
-  background: 'white',
-  border: '1px solid #e5e7eb',
-  borderRadius: 10,
-  padding: 20,
-  display: 'flex',
-  flexDirection: 'column',
-  gap: 10,
-  height: '100%',
-  transition: 'transform 0.12s, box-shadow 0.12s',
-  boxShadow: '0 1px 3px rgba(0,0,0,0.04)',
-};
-
-const cardIconStyle: React.CSSProperties = {
-  width: 40,
-  height: 40,
-  borderRadius: 8,
-  background: '#eef5ff',
-  color: '#1a3a5c',
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'center',
 };

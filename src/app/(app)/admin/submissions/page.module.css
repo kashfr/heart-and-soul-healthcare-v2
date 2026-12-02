@@ -1,206 +1,57 @@
-/*
- * Layout + small-screen styles for the Submissions list.
- *
- * Most of this page is styled inline. Inline styles can't carry media
- * queries, so everything that needs to reflow on phones either lives here
- * outright (page shell, header) or is overridden here inside the mobile
- * breakpoint. Overrides of inline declarations need !important; they are
- * all scoped to the breakpoint so desktop keeps its inline styles.
- */
-
-/* ---------- Page shell ---------- */
-
-.container {
-  padding-block: 20px;
-}
-
-.wrap {
-  background: white;
-  padding: 30px;
-  border-radius: 8px;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
-}
-
-/* ---------- Header ---------- */
-
-.header {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 16px 24px;
-  flex-wrap: wrap;
-  margin-bottom: 24px;
-  border-bottom: 3px solid #2c3e50;
-  padding-bottom: 16px;
-}
-
-/* A real flex-basis (not 0) is what lets the buttons wrap below the title
-   instead of crushing it into a one-word-wide column. */
-.headerText {
-  flex: 1 1 280px;
-  min-width: 0;
-}
-
-.title {
-  color: #2c3e50;
-  font-size: 24px;
-  line-height: 1.2;
-  margin: 0 0 4px;
-}
-
-.subtitle {
-  color: #7f8c8d;
+.worklist { container: worklist / inline-size; color: #243b50; }
+.actions, .tabs, .filterBar, .flagsRow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.actions { max-width: 100%; }
+.tabs, .filterBar, .flagsRow { background: white; border: 1px solid #d5dfe6; }
+.tabs { gap: 4px; padding: 8px 12px; border-radius: 10px 10px 0 0; }
+.tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: #4e6171;
+  font: inherit;
+  font-weight: 600;
   font-size: 14px;
-  line-height: 1.45;
-  margin: 0;
+  cursor: pointer;
 }
-
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
+.tab[aria-selected='true'] { background: #e9eff4; border-color: #c4d2dd; color: #193550; }
+.tab:hover, .flagChip:hover { background: #f1f5f8; }
+.count { font-size: 12px; font-variant-numeric: tabular-nums; }
+.filterBar { padding: 12px 14px 6px; border-block: 0; }
+.search { position: relative; flex: 2 1 15rem; min-width: 0; }
+.searchIcon { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: #526575; pointer-events: none; }
+.filterBar input, .filterBar select {
+  box-sizing: border-box;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  padding: 5px 10px;
+  border: 1px solid #bdcbd6;
+  background: white;
+  border-radius: 6px;
+  color: #243b50;
+  font: inherit;
+  font-size: 14px;
 }
-
-/* ---------- Phones ---------- */
-
-@media (max-width: 640px) {
-  .container {
-    padding-block: 12px;
-  }
-
-  .wrap {
-    padding: 20px 16px;
-    border-radius: 14px;
-    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08), 0 4px 16px rgba(15, 23, 42, 0.06);
-  }
-
-  /* Header: title and subtitle on top, full-width buttons underneath.
-     nowrap matters: a wrapping column flexbox sizes the button grid at its
-     narrowest (one column, buttons stacked) and keeps that height even
-     after the buttons settle side by side, doubling their height. */
-  .header {
-    flex-direction: column;
-    flex-wrap: nowrap;
-    align-items: stretch;
-    gap: 18px;
-    border-bottom-width: 2px;
-    padding-bottom: 20px;
-    margin-bottom: 18px;
-  }
-
-  .headerText {
-    flex: none;
-  }
-
-  .title {
-    font-size: 26px;
-    letter-spacing: -0.01em;
-    margin-bottom: 6px;
-  }
-
-  .subtitle {
-    font-size: 15px;
-  }
-
-  .actions {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
-    gap: 10px;
-  }
-
-  /* Tabs scroll sideways instead of wrapping. */
-  .tabs {
-    overflow-x: auto;
-    scrollbar-width: none;
-    -webkit-overflow-scrolling: touch;
-  }
-
-  .tabs::-webkit-scrollbar {
-    display: none;
-  }
-
-  .tab {
-    flex-shrink: 0;
-    white-space: nowrap;
-    padding: 10px 12px !important;
-  }
-
-  /* Filters: a tidy two-column grid, search across the top. */
-  .filterBar {
-    display: grid !important;
-    grid-template-columns: 1fr 1fr;
-    gap: 8px !important;
-  }
-
-  .search,
-  .rangeInputs,
-  .filterBar > .select:last-child:nth-child(even) {
-    grid-column: 1 / -1;
-    min-width: 0 !important;
-  }
-
-  .rangeInputs > input {
-    flex: 1;
-    min-width: 0;
-  }
-
-  /* 16px text stops iOS Safari from zooming in when a field is focused. */
-  .searchInput,
-  .select {
-    font-size: 16px !important;
-    min-height: 44px;
-  }
-
-  .searchInput {
-    padding-left: 34px !important;
-    border-radius: 8px !important;
-  }
-
-  .select {
-    width: 100%;
-    min-width: 0;
-    border-radius: 8px !important;
-    text-overflow: ellipsis;
-  }
-
-  /* Flag filters become tappable chips. */
-  .flagsRow {
-    gap: 8px !important;
-    padding: 0 !important;
-    background: none !important;
-    border: none !important;
-  }
-
-  .flagChip {
-    padding: 8px 12px;
-    border: 1px solid #dfe5ec;
-    border-radius: 999px;
-    background: #f8fafc;
-    font-size: 14px;
-    min-height: 36px;
-  }
-
-  .flagChip:has(input:checked) {
-    background: #eafaf1;
-    border-color: #27ae60;
-    color: #1e8449;
-    font-weight: 600;
-  }
-
-  .flagsSpacer {
-    display: none;
-  }
-
-  .clearFilters[aria-hidden='true'] {
-    display: none !important;
-  }
-
-  .clearFilters {
-    padding: 8px 12px !important;
-    border-radius: 999px !important;
-    font-size: 14px !important;
-  }
-
+.filterBar .searchInput { width: 100%; padding-left: 32px; }
+.select { flex: 1 1 9rem; text-overflow: ellipsis; }
+.rangeInputs { display: inline-flex; align-items: center; gap: 6px; }
+.flagsRow { gap: 4px 12px; padding: 4px 14px 10px; border-top: 0; border-radius: 0 0 10px 10px; margin-bottom: 14px; }
+.flagChip { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; padding-block: 4px; color: #384f62; font-size: 13px; }
+.flagChip input { accent-color: #214565; }
+.flagsSpacer { flex: 1; }
+.clearFilters[aria-hidden='true'] { visibility: hidden; }
+@container worklist (max-width: 650px) {
+  .filterBar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .search, .rangeInputs, .filterBar > [role='group'] { grid-column: 1 / -1; }
+  .rangeInputs > input, .filterBar > [role='group'] select { flex: 1; min-width: 0; }
+  .filterBar input, .filterBar select { font-size: 16px; min-height: 40px; }
+  .flagsRow { gap: 2px 12px; }
+  .flagChip { min-height: 34px; }
+  .flagsSpacer, .clearFilters[aria-hidden='true'] { display: none; }
   .bulkBar {
     flex-wrap: wrap;
   }
@@ -237,7 +88,13 @@
   container-type: inline-size;
   container-name: submissions;
   overflow-x: auto;
+  background: white;
+  border: 1px solid #d5dfe6;
+  border-radius: 10px;
 }
+
+.clientLink { color: #193550; font-weight: 600; overflow-wrap: anywhere; text-decoration: none; }
+.clientLink:hover, .clientLink:focus-visible { text-decoration: underline; }
 
 .compactLabel {
   display: none;
@@ -295,11 +152,8 @@
     gap: 6px 10px;
     align-items: center;
     padding: 14px 14px 12px 46px;
-    margin-bottom: 10px;
-    border: 1px solid #e2e8f0 !important;
-    border-radius: 12px;
+    border-bottom: 1px solid #dbe3e9 !important;
     background: white !important;
-    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
   }
 
   .row[data-selected='true'] {
@@ -310,7 +164,6 @@
   .row[data-draft='true'] {
     background: #fffbeb !important;
     border-color: #fcd34d !important;
-    border-left: 4px solid #f59e0b !important;
   }
 
   .row > td {
@@ -432,7 +285,6 @@
       'submitted submitted flags actions';
     column-gap: 12px;
     padding-block: 10px;
-    margin-bottom: 6px;
   }
 
   .cActions {
