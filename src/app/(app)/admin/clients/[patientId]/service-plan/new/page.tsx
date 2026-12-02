@@ -177,18 +177,18 @@ function Inner() {
   if (!user || !profile) return null;
   if (isViewingAs) {
     return (
-      <div style={containerStyle}><div style={wrapStyle}><div style={noticeStyle}><AlertTriangle size={16} /> View-as sessions are read-only. Exit View-As to write a service plan.</div></div></div>
+      <div style={containerStyle}><div className="portal-page-width"><div style={noticeStyle}><AlertTriangle size={16} /> View-as sessions are read-only. Exit View-As to write a service plan.</div></div></div>
     );
   }
   if (patient === null) {
     return (
-      <div style={containerStyle}><div style={wrapStyle}><div style={noticeStyle}><AlertTriangle size={16} /> That client was not found.</div></div></div>
+      <div style={containerStyle}><div className="portal-page-width"><div style={noticeStyle}><AlertTriangle size={16} /> That client was not found.</div></div></div>
     );
   }
   if (done) {
     return (
       <div style={containerStyle}>
-        <div style={wrapStyle}>
+        <div className="portal-page-width">
           <div style={{ ...cardStyle, textAlign: 'center', padding: '32px 24px' }}>
             <CheckCircle2 size={40} color="#27ae60" />
             <h1 style={{ ...titleStyle, fontSize: 24, marginTop: 10 }}>Service Plan Signed</h1>
@@ -207,7 +207,7 @@ function Inner() {
     );
   }
   if (!form || patient === undefined) {
-    return <div style={containerStyle}><div style={wrapStyle}><div style={{ color: '#7f8c8d', fontSize: 13.5 }}>Loading...</div></div></div>;
+    return <div style={containerStyle}><div className="portal-page-width"><div style={{ color: '#7f8c8d', fontSize: 13.5 }}>Loading...</div></div></div>;
   }
 
   const fe = (k: ServicePlanErrorKey) => (showErrors ? errors[k] : undefined);
@@ -217,7 +217,7 @@ function Inner() {
 
   return (
     <div style={containerStyle}>
-      <div style={wrapStyle}>
+      <div className="portal-page-width">
         <header style={{ marginBottom: 18 }}>
           <p style={kickerStyle}>Care Planning</p>
           <h1 style={titleStyle}><ClipboardList size={22} style={{ verticalAlign: -3, marginRight: 8 }} />{startedFrom ? 'Revise the Service Plan' : 'Write the Service Plan'}</h1>
@@ -489,8 +489,7 @@ function YesNoField({ id, label, value, error, onChange }: { id: string; label: 
 }
 
 const NAVY = '#1a3a5c';
-const containerStyle: CSSProperties = { minHeight: '70vh', background: '#f5f7fa', padding: '32px 20px' };
-const wrapStyle: CSSProperties = { maxWidth: 860, margin: '0 auto' };
+const containerStyle: CSSProperties = { minHeight: '70vh', background: '#f5f7fa', paddingBlock: 32 };
 const kickerStyle: CSSProperties = { fontSize: 12, fontWeight: 700, letterSpacing: 1, textTransform: 'uppercase', color: '#27ae60', margin: 0 };
 const titleStyle: CSSProperties = { fontSize: 28, color: '#2c3e50', margin: '4px 0 0' };
 const subtitleStyle: CSSProperties = { color: '#7f8c8d', fontSize: 14.5, marginTop: 6, lineHeight: 1.5 };

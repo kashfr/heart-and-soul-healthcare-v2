@@ -200,13 +200,13 @@ function Inner() {
   if (!user || !role) return null;
   if (!canFile) {
     return (
-      <div style={containerStyle}><div style={wrapStyle}><div style={noticeStyle}><AlertTriangle size={16} /> A clinical credential is required to file a medication error report. {isViewingAs ? 'View-as sessions are read-only.' : ''}</div></div></div>
+      <div style={containerStyle}><div className="portal-page-width"><div style={noticeStyle}><AlertTriangle size={16} /> A clinical credential is required to file a medication error report. {isViewingAs ? 'View-as sessions are read-only.' : ''}</div></div></div>
     );
   }
   if (done) {
     return (
       <div style={containerStyle}>
-        <div style={wrapStyle}>
+        <div className="portal-page-width">
           <div style={{ ...cardStyle, textAlign: 'center', padding: '32px 24px' }}>
             <CheckCircle2 size={40} color="#27ae60" />
             <h1 style={{ ...titleStyle, fontSize: 24, marginTop: 10 }}>Report Filed</h1>
@@ -234,7 +234,7 @@ function Inner() {
 
   return (
     <div style={containerStyle}>
-      <div style={wrapStyle}>
+      <div className="portal-page-width">
         <header style={{ marginBottom: 18 }}>
           <p style={kickerStyle}>Quality and Safety</p>
           <h1 style={titleStyle}><ShieldAlert size={22} style={{ verticalAlign: -3, marginRight: 8 }} />Report a Medication Error</h1>
@@ -494,8 +494,7 @@ function Inner() {
 }
 
 const NAVY = '#1a3a5c';
-const containerStyle: CSSProperties = { minHeight: '70vh', background: '#f5f7fa', padding: '32px 20px' };
-const wrapStyle: CSSProperties = { maxWidth: 820, margin: '0 auto' };
+const containerStyle: CSSProperties = { minHeight: '70vh', background: '#f5f7fa', paddingBlock: 32 };
 const kickerStyle: CSSProperties = { fontSize: 12, fontWeight: 700, letterSpacing: 1, textTransform: 'uppercase', color: '#27ae60', margin: 0 };
 const titleStyle: CSSProperties = { fontSize: 28, color: '#2c3e50', margin: '4px 0 0' };
 const subtitleStyle: CSSProperties = { color: '#7f8c8d', fontSize: 14.5, marginTop: 6, lineHeight: 1.5 };

@@ -35,8 +35,8 @@ export default function MyProfilePage() {
     setPhoneInit(true);
   }
 
-  if (loading) return <div style={containerStyle}><div style={cardStyle}>Loading…</div></div>;
-  if (!user || !profile) return <div style={containerStyle}><div style={cardStyle}>Not signed in.</div></div>;
+  if (loading) return <div className="portal-page-width" style={containerStyle}><div style={cardStyle}>Loading…</div></div>;
+  if (!user || !profile) return <div className="portal-page-width" style={containerStyle}><div style={cardStyle}>Not signed in.</div></div>;
 
   const pendingRequest = profile.emailChangeRequest?.status === 'pending'
     ? profile.emailChangeRequest
@@ -128,7 +128,7 @@ export default function MyProfilePage() {
   };
 
   return (
-    <div style={containerStyle}>
+    <div className="portal-page-width" style={containerStyle}>
       <div style={cardStyle}>
         <h1 style={titleStyle}>My Profile</h1>
         <p style={subtitleStyle}>
@@ -257,7 +257,7 @@ export default function MyProfilePage() {
 }
 
 // --- styles ---
-const containerStyle: React.CSSProperties = { maxWidth: 720, margin: '0 auto', padding: 20 };
+const containerStyle: React.CSSProperties = { paddingBlock: 20 };
 const cardStyle: React.CSSProperties = { background: 'white', padding: 30, borderRadius: 8, boxShadow: '0 2px 10px rgba(0,0,0,0.1)' };
 const titleStyle: React.CSSProperties = { color: '#2c3e50', fontSize: 24, margin: '0 0 4px' };
 const subtitleStyle: React.CSSProperties = { color: '#5c6b7a', fontSize: 14, margin: '0 0 20px', lineHeight: 1.5 };

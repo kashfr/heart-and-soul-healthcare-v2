@@ -193,7 +193,7 @@ export default function SubmissionDetailPage({ params }: PageProps) {
 
   if (loading) {
     return (
-      <div className={styles.container}>
+      <div className={`portal-page-width ${styles.container}`}>
         <div className={styles.wrap}>
           <div style={{ textAlign: 'center', padding: '40px 20px' }}>
             <p>Loading submission...</p>
@@ -205,7 +205,7 @@ export default function SubmissionDetailPage({ params }: PageProps) {
 
   if (notFound || !formData) {
     return (
-      <div className={styles.container}>
+      <div className={`portal-page-width ${styles.container}`}>
         <div className={styles.wrap}>
           <div style={{ textAlign: 'center', padding: '40px 20px' }}>
             <p style={{ fontSize: 18, fontWeight: 600, color: '#c62828' }}>
@@ -452,7 +452,7 @@ export default function SubmissionDetailPage({ params }: PageProps) {
 
   return (
     <AmendmentContext.Provider value={fieldAmendments}>
-    <div className={styles.container}>
+    <div className={`portal-page-width ${styles.container}`}>
       <div className={styles.wrap}>
         {/* Actions bar - hidden on print */}
         <div className={`${styles.actionsBar} no-print`}>
@@ -1793,10 +1793,8 @@ const NAVY = '#1a3a5c';
 const LIGHT_BLUE = '#e8eef4';
 
 const stickyCosignBarStyle: React.CSSProperties = {
-  position: 'fixed',
+  position: 'sticky',
   bottom: 0,
-  left: 0,
-  right: 0,
   background: '#fff7ed',
   borderTop: '1px solid #fdba74',
   boxShadow: '0 -4px 12px rgba(15, 23, 42, 0.06)',
@@ -1805,8 +1803,6 @@ const stickyCosignBarStyle: React.CSSProperties = {
 };
 
 const stickyCosignInnerStyle: React.CSSProperties = {
-  maxWidth: 900,
-  margin: '0 auto',
   display: 'flex',
   alignItems: 'center',
   justifyContent: 'space-between',
