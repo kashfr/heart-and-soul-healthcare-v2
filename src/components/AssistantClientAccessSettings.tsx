@@ -12,8 +12,7 @@ export function AssistantClientAccessSettings({ value, staff, onChange }: {
   function update(uid: string, grant: AssistantClientGrant | null) {
     onChange({ grants: [...value.grants.filter((g) => g.uid !== uid), ...(grant ? [grant] : [])] });
   }
-  return <section style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 12, padding: 24, marginBottom: 20 }}>
-    <h2 style={{ fontSize: 19, fontWeight: 700, color: '#1a3a5c', marginBottom: 8 }}>Assistant Client Access</h2>
+  return <>
     <p style={{ color: '#5c6b7a', fontSize: 14, marginBottom: 16 }}>
       Give individual virtual assistants the client roster and dashboard. Choose their client scope, then enable
       editing and uploads as needed; with editing on, an assistant maintains client records the way staff do.
@@ -47,5 +46,5 @@ export function AssistantClientAccessSettings({ value, staff, onChange }: {
       </div>;
     })}
     {assistants.length === 0 && <p>No active virtual assistants available, or the staff list could not be loaded.</p>}
-  </section>;
+  </>;
 }
