@@ -48,7 +48,7 @@ function partnerSortValue(summary: PartnerMatchSummary | null): number {
 
 interface Props {
   referrals: Referral[];
-  onOpen: (referral: Referral) => void;
+  onOpen: (referral: Referral, trigger: HTMLElement) => void;
   onPrint: (list: Referral[]) => void;
   onDelete: (ids: string[]) => void;
   canDelete: boolean;
@@ -264,11 +264,11 @@ export default function ReferralTable({ referrals, onOpen, onPrint, onDelete, ca
             {sorted.map((r, i) => (
               <tr
                 key={r.id}
-                onClick={() => onOpen(r)}
+                onClick={(e) => onOpen(r, e.currentTarget)}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' || e.key === ' ') {
                     e.preventDefault();
-                    onOpen(r);
+                    onOpen(r, e.currentTarget);
                   }
                 }}
                 tabIndex={0}

@@ -169,18 +169,29 @@ export default function ReferralsPage() {
     [referrals, selectedId]
   );
 
-
-  // Close drawer / print preview on Escape.
+  const detailTrigger = useRef<HTMLElement | null>(null);
+  const detailOpen = Boolean(selected);
+  const openReferral = (referral: Referral, trigger: HTMLElement) => {
+    detailTrigger.current = trigger;
+    setSelectedId(referral.id);
+  };
   useEffect(() => {
-    if (!selectedId && !printList) return;
+    if (!detailOpen && detailTrigger.current) {
+      detailTrigger.current.focus({ preventScroll: true });
+      detailTrigger.current = null;
+    }
+  }, [detailOpen]);
+
+  // The print preview can also open directly from the table.
+  useEffect(() => {
+    if (!printList) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
-      if (printList) setPrintList(null);
-      else setSelectedId(null);
+      setPrintList(null);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [selectedId, printList]);
+  }, [printList]);
 
   const filtered = useMemo(() => {
     const needle = q.trim().toLowerCase();
@@ -504,11 +515,11 @@ export default function ReferralsPage() {
         ) : referrals.length === 0 ? (
           <div style={emptyStyle}>No referrals yet.</div>
         ) : view === 'board' ? (
-          <ReferralBoard referrals={filtered} onOpen={(r) => setSelectedId(r.id)} onMove={handleMove} />
+          <ReferralBoard referrals={filtered} onOpen={openReferral} onMove={handleMove} />
         ) : (
           <ReferralTable
             referrals={filtered}
-            onOpen={(r) => setSelectedId(r.id)}
+            onOpen={openReferral}
             onPrint={openPrint}
             onDelete={handleDeleteMany}
             canDelete={canDelete}
@@ -519,7 +530,6 @@ export default function ReferralsPage() {
 
       {selected && (
         <ReferralDetail
-          key={selected.id}
           referral={selected}
           staff={staff}
           busy={busyId === selected.id}
@@ -561,13 +571,6 @@ export default function ReferralsPage() {
           onDone={() => { setPendingReferOut(null); load(); }}
         />
       )}
-
-      <style>{`
-        @keyframes referralDrawerIn {
-          from { transform: translateX(24px); opacity: 0.6; }
-          to { transform: translateX(0); opacity: 1; }
-        }
-      `}</style>
     </div>
   );
 }

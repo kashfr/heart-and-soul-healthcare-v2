@@ -40,7 +40,7 @@ function buildColumns(referrals: Referral[]): Columns {
 
 interface Props {
   referrals: Referral[];
-  onOpen: (referral: Referral) => void;
+  onOpen: (referral: Referral, trigger: HTMLElement) => void;
   onMove: (id: string, stage: ReferralStage, order: number) => void;
 }
 
@@ -188,7 +188,7 @@ function Column({
   isOver: boolean;
   collapsed: boolean;
   onToggle: () => void;
-  onOpen: (r: Referral) => void;
+  onOpen: (r: Referral, trigger: HTMLElement) => void;
 }) {
   const { setNodeRef } = useDroppable({ id: stage });
   return (
@@ -224,7 +224,7 @@ function SortableCard({
   referral, onOpen,
 }: {
   referral: Referral;
-  onOpen: (r: Referral) => void;
+  onOpen: (r: Referral, trigger: HTMLElement) => void;
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } =
     useSortable({ id: referral.id });
@@ -239,13 +239,13 @@ function SortableCard({
       style={style}
       {...attributes}
       {...listeners}
-      onClick={() => onOpen(referral)}
+      onClick={(e) => onOpen(referral, e.currentTarget)}
       role="button"
       tabIndex={0}
       onKeyDown={(e) => {
         if (e.key === 'Enter' && !isDragging) {
           e.preventDefault();
-          onOpen(referral);
+          onOpen(referral, e.currentTarget);
         } else {
           listeners?.onKeyDown?.(e);
         }
