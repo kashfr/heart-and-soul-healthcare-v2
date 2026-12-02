@@ -78,3 +78,27 @@ it('saves a new fax as a draft without asking for the number twice', async () =>
   expect(await screen.findByText(/Draft saved/)).toBeInTheDocument();
   expect(await screen.findByText('Drafts (1)')).toBeInTheDocument();
 });
+
+it('previews the whole fax from the window without sending or saving anything', async () => {
+  const base = fetchMock.getMockImplementation()!;
+  fetchMock.mockImplementation(async (url: string, options?: RequestInit) => {
+    if (url === '/api/fax/preview') return { ok: true, status: 200, blob: async () => new Blob(['%PDF-'], { type: 'application/pdf' }) };
+    return base(url, options);
+  });
+  render(<FaxCenterPage />);
+  fireEvent.click(await screen.findByRole('button', { name: /Open to Send/ }));
+  fireEvent.click(screen.getByRole('button', { name: /Preview Fax/ }));
+  expect(await screen.findByText('Preview of Preview: Fax to Medical Records, Test Clinic')).toBeInTheDocument();
+  const call = fetchMock.mock.calls.find(([u]) => u === '/api/fax/preview');
+  expect(JSON.parse(call![1].body)).toMatchObject({ draftId: 'draft1', includeCover: true, attachments: [{ keep: 'aaaaaaaaaaaaaaaa' }] });
+  expect(JSON.parse(call![1].body)).not.toHaveProperty('confirmNumber');
+  expect(fetchMock.mock.calls.some(([u, o]) => String(u).endsWith('/send') || o?.method === 'PUT')).toBe(false);
+});
+
+it('asks for a PDF before previewing an empty fax', async () => {
+  render(<FaxCenterPage />);
+  fireEvent.click(await screen.findByRole('button', { name: /Send a Fax/ }));
+  fireEvent.click(screen.getByRole('button', { name: /Preview Fax/ }));
+  expect(await screen.findByText('Add at least one PDF to preview the fax.')).toBeInTheDocument();
+  expect(fetchMock.mock.calls.some(([u]) => u === '/api/fax/preview')).toBe(false);
+});

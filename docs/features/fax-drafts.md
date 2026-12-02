@@ -14,6 +14,16 @@ like the outbox), so one person can set a fax up and another can send it.
 A draft can be partial: a name alone, a document alone, or half a fax number
 saves. Everything a send needs is checked when it is sent.
 
+## Preview
+
+**Preview Fax** in the Send a Fax window shows the whole fax as it would go
+out: the cover sheet (when chosen) with the current To, Regarding, and Message,
+then every PDF in send order. Each PDF in the list also has its own **View**,
+saved on a draft or just picked. Nothing is stored, recorded, or sent, and the
+number does not have to be typed twice first. The real fax differs only in the
+cover's reference ("PREVIEW" here) and time. Route: `POST /api/fax/preview`
+(`previewOutboundFax` in `src/lib/faxCenterServer.ts`).
+
 ## Safety rules
 
 - **The second typing of the fax number is never saved.** Whoever sends a
