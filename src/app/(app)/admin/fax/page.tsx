@@ -579,7 +579,9 @@ function SendModal({
   const [note, setNote] = useState(draft?.note ?? '');
   const [includeCover, setIncludeCover] = useState(draft?.includeCover ?? true);
   const [items, setItems] = useState<FaxItem[]>(() => (draft?.attachments ?? []).map((a) => ({ kind: 'saved' as const, ...a })));
-  const [busy, setBusy] = useState<null | 'save' | 'send'>(null);
+  const [busy, setBusy] = useState<null | 'save' | 'send' | 'preview'>(null);
+  // A PDF shown over this window: one picked file, or the whole fax as it would go out.
+  const [viewing, setViewing] = useState<{ title: string; blob: Blob } | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [savedNote, setSavedNote] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<FaxSendField, string>>>({});
@@ -653,6 +655,34 @@ function SendModal({
       if (saved) setSavedNote(`Draft saved ${fmtDateTime(saved.updatedAt) || 'just now'}. Find it under Drafts on the Fax Center page.`);
     } catch (e2) {
       setErr(e2 instanceof Error && e2.message ? e2.message : 'Could not save the draft. Please try again.');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  /** Show the fax as it would go out right now: cover sheet, then every PDF in order. */
+  const onPreview = async () => {
+    if (busy) return;
+    setErr(null);
+    if (items.length === 0) {
+      applyFieldErrors({ file: 'Add at least one PDF to preview the fax.' }, SEND_FIELD_ORDER, setFieldErrors, sendFieldId);
+      return;
+    }
+    setBusy('preview');
+    try {
+      const attachments = await Promise.all(
+        items.map(async (it) => (it.kind === 'saved' ? { keep: it.id } : { fileName: it.file.name, pdfBase64: await readAsBase64(it.file) })),
+      );
+      const res = await authedFetch('/api/fax/preview', { method: 'POST', body: JSON.stringify({ ...draftInput(), draftId, attachments }) });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        if (data.fields && Object.keys(data.fields).length > 0) applyFieldErrors(data.fields, SEND_FIELD_ORDER, setFieldErrors, sendFieldId);
+        else setErr(data.error || `Request failed (${res.status}).`);
+        return;
+      }
+      setViewing({ title: `Preview: Fax to ${recipientName.trim() || 'Recipient'}${recipientOrg.trim() ? `, ${recipientOrg.trim()}` : ''}`, blob: await res.blob() });
+    } catch (e2) {
+      setErr(e2 instanceof Error && e2.message ? e2.message : 'Could not build the preview. Please try again.');
     } finally {
       setBusy(null);
     }
@@ -770,6 +800,9 @@ function SendModal({
                     {it.kind === 'saved' && draftId && (
                       <button type="button" className={`${btn} ${btnSm}`} disabled={!!busy} aria-label={`View ${it.fileName}`} onClick={() => onViewSaved(it.fileName, `/api/fax/drafts/${draftId}/file/${it.id}`)}>View</button>
                     )}
+                    {it.kind === 'new' && (
+                      <button type="button" className={`${btn} ${btnSm}`} disabled={!!busy} aria-label={`View ${it.file.name}`} onClick={() => setViewing({ title: it.file.name, blob: it.file })}>View</button>
+                    )}
                     <button type="button" className={`${btn} ${btnSm}`} disabled={!!busy || i === 0} aria-label={`Move ${itemName(it)} up`} onClick={() => moveItem(i, -1)}>Up</button>
                     <button type="button" className={`${btn} ${btnSm}`} disabled={!!busy || i === items.length - 1} aria-label={`Move ${itemName(it)} down`} onClick={() => moveItem(i, 1)}>Down</button>
                     <button type="button" className={`${btn} ${btnSm}`} disabled={!!busy} aria-label={`Remove ${itemName(it)}`} onClick={() => { edited(); setItems((current) => current.filter((_, n) => n !== i)); clearFieldError('file'); }}>Remove</button>
@@ -787,6 +820,9 @@ function SendModal({
           </div>
           <div style={modalFooterStyle}>
             <button type="button" onClick={onClose} className={btn} disabled={!!busy}>{draftId ? 'Close' : 'Cancel'}</button>
+            <button type="button" onClick={onPreview} className={btn} disabled={!!busy} title="See the whole fax as it will go out, cover sheet included">
+              <Eye size={14} /> {busy === 'preview' ? 'Building…' : 'Preview Fax'}
+            </button>
             <button type="button" onClick={onSaveDraft} className={btn} disabled={!!busy} title="Keep this fax under Drafts and send it later">
               <Save size={14} /> {busy === 'save' ? 'Saving…' : 'Save Draft'}
             </button>
@@ -796,6 +832,7 @@ function SendModal({
           </div>
         </form>
       </div>
+      {viewing && <PdfPreviewModal title={viewing.title} blob={viewing.blob} onClose={() => setViewing(null)} />}
     </div>
   );
 }
@@ -821,7 +858,7 @@ const metaStyle: React.CSSProperties = { fontSize: 12.5, color: '#7f8c8d', margi
 const backdropStyle: React.CSSProperties = { position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.45)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 };
 const modalStyle: React.CSSProperties = { background: 'white', borderRadius: 12, width: '100%', maxWidth: 620, maxHeight: '90vh', display: 'flex', flexDirection: 'column', boxShadow: '0 20px 60px rgba(0,0,0,0.25)' };
 const modalHeaderStyle: React.CSSProperties = { display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '16px 20px', borderBottom: '1px solid #e5e7eb' };
-const modalFooterStyle: React.CSSProperties = { display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 10, padding: '14px 20px', borderTop: '1px solid #e5e7eb' };
+const modalFooterStyle: React.CSSProperties = { display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 10, flexWrap: 'wrap', padding: '14px 20px', borderTop: '1px solid #e5e7eb' };
 const closeBtnStyle: React.CSSProperties = { background: 'transparent', border: 'none', color: '#94a3b8', cursor: 'pointer', display: 'inline-flex' };
 const twoColStyle: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 };
 const fieldStyle: React.CSSProperties = { display: 'grid', gap: 5 };

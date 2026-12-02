@@ -13,8 +13,11 @@ import { authedFetch } from '@/lib/authedFetch';
  * way (opening a tab after an await is often blocked). Download and "Open in
  * new tab" are real links, so they work where an embedded PDF doesn't (some
  * phones show only the first page).
+ *
+ * Pass `url` for a PDF behind a GET route, or `blob` for bytes the caller
+ * already holds (a file picked in a form, or the answer to a POST).
  */
-export default function PdfPreviewModal({ title, url, onClose }: { title: string; url: string; onClose: () => void }) {
+export default function PdfPreviewModal({ title, url, blob, onClose }: { title: string; url?: string; blob?: Blob; onClose: () => void }) {
   const [blobUrl, setBlobUrl] = useState<string | null>(null);
   const [fileName, setFileName] = useState('document.pdf');
   const [error, setError] = useState<string | null>(null);
@@ -24,14 +27,21 @@ export default function PdfPreviewModal({ title, url, onClose }: { title: string
     let made: string | null = null;
     (async () => {
       try {
+        if (blob) {
+          made = URL.createObjectURL(new Blob([blob], { type: 'application/pdf' }));
+          if (blob instanceof File && blob.name) setFileName(blob.name);
+          setBlobUrl(made);
+          return;
+        }
+        if (!url) throw new Error('Could not open the document.');
         const res = await authedFetch(url);
         if (!res.ok) {
           const data = await res.json().catch(() => ({}));
           throw new Error(data.error || `Request failed (${res.status}).`);
         }
         const name = /filename="([^"]+)"/.exec(res.headers.get('content-disposition') || '')?.[1];
-        const blob = await res.blob();
-        made = URL.createObjectURL(new Blob([blob], { type: 'application/pdf' }));
+        const body = await res.blob();
+        made = URL.createObjectURL(new Blob([body], { type: 'application/pdf' }));
         if (!live) return URL.revokeObjectURL(made);
         if (name) setFileName(name);
         setBlobUrl(made);
@@ -43,7 +53,7 @@ export default function PdfPreviewModal({ title, url, onClose }: { title: string
       live = false;
       if (made) URL.revokeObjectURL(made);
     };
-  }, [url]);
+  }, [url, blob]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();

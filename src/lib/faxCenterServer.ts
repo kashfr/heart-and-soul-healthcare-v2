@@ -251,6 +251,34 @@ export async function sendOutboundFax(p: {
   return { ok: true, fax };
 }
 
+/**
+ * The fax as it would go out right now (cover sheet first when chosen), for
+ * the Preview button in Send a Fax. Nothing is stored, recorded, or queued,
+ * so a preview works before the number is typed twice and with the fax
+ * service off. The real fax differs only in its reference and time.
+ */
+export async function previewOutboundFax(p: {
+  input: FaxSendInput;
+  pdf: Buffer;
+  caller: FaxSender;
+}): Promise<{ ok: true; bytes: Buffer; pages: number } | { ok: false; error: string }> {
+  let upload: PDFDocument;
+  try {
+    upload = await loadUpload(p.pdf);
+  } catch (err) {
+    if (err instanceof FaxDocumentError) return { ok: false, error: err.message };
+    throw err;
+  }
+  const built = await buildFaxPdf({
+    upload,
+    input: p.input,
+    toNumber: normalizeUSFaxNumber(p.input.toNumber) || '',
+    senderName: p.caller.profile.displayName || p.caller.email || '',
+    reference: 'PREVIEW',
+  });
+  return { ok: true, ...built };
+}
+
 /** `senderName` is who the fax is from (the cover's From line), which on a
  *  retry stays the original sender; `actor` is who pressed the button. */
 async function attempt(faxId: string, toNumber: string, fileName: string, pdf: Buffer, senderName: string, actor: { uid: string; name: string }): Promise<void> {
