@@ -1,4 +1,5 @@
 'use client';
+import layout from '../Worklist.module.css';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { btn, btnDanger, btnSm } from '@/components/buttons';
@@ -146,10 +147,10 @@ export default function EsignPage() {
     }
   };
 
-  if (!ready) return <div style={containerStyle}><div className="portal-page-width"><div style={emptyStyle}>Loading…</div></div></div>;
+  if (!ready) return <div className={layout.page}><div className="portal-page-width"><div style={emptyStyle}>Loading…</div></div></div>;
   if (!allowed) {
     return (
-      <div style={containerStyle}>
+      <div className={layout.page}>
         <div className="portal-page-width">
           <div style={emptyStyle}>
             <strong>You do not have access to E-Signatures.</strong>
@@ -219,13 +220,12 @@ export default function EsignPage() {
   };
 
   return (
-    <div style={containerStyle}>
+    <div className={layout.page}>
       <div className="portal-page-width">
-        <header style={headerStyle}>
+        <header className={layout.header}>
           <div>
-            <p style={kickerStyle}>Office</p>
-            <h1 style={titleStyle}>E-Signatures</h1>
-            <p style={subtitleStyle}>
+            <h1>E-Signatures</h1>
+            <p className={layout.description}>
               PandaDoc packets and where each one stands. Keep sending them from PandaDoc; this page updates on its own.
               {canFiles ? ' When a packet is complete, attach the signed PDF from PandaDoc here.' : ''}
             </p>
@@ -317,11 +317,6 @@ function StagePill({ stage }: { stage: PacketStage }) {
   );
 }
 
-const containerStyle: React.CSSProperties = { minHeight: '70vh', background: '#f5f7fa', paddingBlock: 32 };
-const headerStyle: React.CSSProperties = { marginBottom: 20, display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' };
-const kickerStyle: React.CSSProperties = { fontSize: 12, fontWeight: 700, letterSpacing: 1, textTransform: 'uppercase', color: '#27ae60', margin: 0 };
-const titleStyle: React.CSSProperties = { fontSize: 32, color: '#2c3e50', margin: '4px 0 0' };
-const subtitleStyle: React.CSSProperties = { color: '#7f8c8d', fontSize: 15, marginTop: 6, maxWidth: 640 };
 const sectionTitleStyle: React.CSSProperties = { fontSize: 15, fontWeight: 700, color: '#2c3e50', margin: '0 0 10px' };
 const warnBannerStyle: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 10, background: '#fef7e0', border: '1px solid #f3d27a', color: '#6b4a00', borderRadius: 8, padding: '10px 14px', fontSize: 13.5, marginBottom: 14 };
 const searchWrapStyle: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 8, background: 'white', border: '1px solid #d1d5db', borderRadius: 8, padding: '7px 12px', maxWidth: 360 };

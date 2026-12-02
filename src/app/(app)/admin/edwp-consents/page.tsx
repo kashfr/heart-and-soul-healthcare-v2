@@ -1,4 +1,5 @@
 'use client';
+import layout from '../Worklist.module.css';
 
 import { backdropDismiss } from '@/lib/backdropDismiss';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -116,13 +117,12 @@ export default function EdwpConsentsPage() {
   };
 
   return (
-    <div style={containerStyle}>
+    <div className={layout.page}>
       <div className="portal-page-width">
-        <header style={headerStyle}>
+        <header className={layout.header}>
           <div>
-            <p style={kickerStyle}>Admin</p>
-            <h1 style={titleStyle}>EDWP Consents</h1>
-            <p style={subtitleStyle}>
+            <h1>EDWP Consents</h1>
+            <p className={layout.description}>
               Client consent forms for CCSP and SOURCE services, signed online. Send the form to a client by
               email, or copy the link to share it any other way. Every signed form is also emailed to
               info@heartandsoulhc.org.
@@ -361,11 +361,6 @@ function SendModal({ onClose, onSent }: { onClose: () => void; onSent: (invite: 
 }
 
 // Visual language shared with the other admin list pages (see admin/agencies).
-const containerStyle: React.CSSProperties = { minHeight: '70vh', background: '#f5f7fa', paddingBlock: 32 };
-const headerStyle: React.CSSProperties = { marginBottom: 20, display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' };
-const kickerStyle: React.CSSProperties = { fontSize: 12, fontWeight: 700, letterSpacing: 1, textTransform: 'uppercase', color: '#27ae60', margin: 0 };
-const titleStyle: React.CSSProperties = { fontSize: 32, color: '#2c3e50', margin: '4px 0 0' };
-const subtitleStyle: React.CSSProperties = { color: '#7f8c8d', fontSize: 15, marginTop: 6, maxWidth: 620 };
 const sectionTitleStyle: React.CSSProperties = { fontSize: 15, fontWeight: 700, color: '#2c3e50', margin: '0 0 10px' };
 const searchWrapStyle: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 8, background: 'white', border: '1px solid #d1d5db', borderRadius: 8, padding: '7px 12px', maxWidth: 360 };
 const searchInputStyle: React.CSSProperties = { border: 'none', outline: 'none', fontSize: 14, flex: 1, fontFamily: 'inherit', color: '#111827' };

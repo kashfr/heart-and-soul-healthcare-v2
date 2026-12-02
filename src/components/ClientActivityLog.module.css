@@ -1,0 +1,40 @@
+.panel {
+  background: #fff;
+  color: #243b50;
+  border: 1px solid #d5dfe6;
+  border-radius: 10px;
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.heading, .entry, .footer { padding: 14px 18px; }
+.heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 16px; }
+.heading h2, .entry h3, .entry p, .footer p { margin: 0; }
+.heading h2 { line-height: 1.4; font-family: inherit; font-size: 17px; font-weight: 600; }
+.guide p { margin: 4px 0 0; max-width: 64ch; color: #4e6171; }
+.guide summary, .changes summary { width: fit-content; padding-block: 4px; cursor: pointer; color: #294f6b; font-weight: 600; }
+.guide summary:focus-visible, .changes summary:focus-visible { outline: 2px solid #3469a2; outline-offset: 2px; }
+.entry, .footer { border-top: 1px solid #dbe3e9; }
+.row { display: flex; align-items: baseline; flex-wrap: wrap; justify-content: space-between; gap: 6px 12px; }
+.client { font-weight: 600; }
+.entry h3 { font: inherit; font-size: 16px; font-weight: 650; }
+.meta { display: flex; flex-wrap: wrap; column-gap: 12px; color: #526575; font-size: 13px; }
+.meta strong { font-weight: 500; }
+.entry .context { margin-top: 4px; }
+.changes { margin-top: 4px; }
+.changes table { border-collapse: collapse; width: 100%; table-layout: fixed; margin-block: 4px; }
+.changes td, .changes th { padding: 7px 10px; text-align: left; vertical-align: top; border-bottom: 1px solid #dbe3e9; }
+.changes td { white-space: pre-wrap; }
+.changes th:first-child { width: 25%; }
+.changes thead { background: #f3f6f8; color: #4e6171; }
+.confirm { padding: 14px; border: 1px solid #ddc28f; background: #fffbf2; margin-top: 10px; border-radius: 8px; }
+.error, .notice { margin: 0; padding: 10px 18px; }
+.error { color: #a32e27; }
+.notice { color: #166534; }
+.footer button { margin-block: 4px; }
+@media (max-width: 600px) {
+  .heading, .entry, .footer { padding: 12px; }
+  .changes th, .changes td { padding: 6px 4px; }
+  .meta { row-gap: 2px; }
+  .changes summary, .guide summary { padding-block: 8px; }
+}

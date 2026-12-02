@@ -1,0 +1,42 @@
+.filters {
+  display: grid;
+  gap: 12px;
+  padding: 16px 18px;
+  margin-bottom: 16px;
+  background: white;
+  border: 1px solid #d5dfe6;
+  border-radius: 10px;
+}
+.selects, .dates { display: grid; align-items: end; gap: 10px 14px; }
+.selects { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.dates { grid-template-columns: repeat(2, minmax(0, 10rem)) auto; }
+.filters label { display: grid; min-width: 0; gap: 4px; color: #384f62; font-size: 13px; font-weight: 600; }
+.filters input, .filters select {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: 36px;
+  padding: 5px 10px;
+  border: 1px solid #bdcbd6;
+  border-radius: 6px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 400;
+  color: #243d52;
+  background: white;
+}
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.filters p { margin: 0; color: #526575; font-size: 13px; }
+.filters .error { color: #a32e27; }
+@media (max-width: 650px) {
+  .filters { padding: 12px; }
+  .selects { grid-template-columns: 1fr; }
+  .dates { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .actions { grid-column: 1 / -1; }
+  .filters input, .filters select { font-size: 16px; min-height: 40px; }
+}
+@media (min-width: 1350px) {
+  .filters { grid-template-columns: minmax(0, 1fr) auto; }
+  .dates { grid-template-columns: repeat(2, 7.5rem) auto; }
+  .filters p { grid-column: 1 / -1; }
+}

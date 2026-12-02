@@ -1,4 +1,5 @@
 'use client';
+import layout from '../Worklist.module.css';
 
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { btnDanger, btnIcon, btnPrimary, btnSm } from '@/components/buttons';
@@ -124,19 +125,22 @@ export default function AnnouncementsPage() {
   if (loading) return null;
   if (role !== 'admin') {
     return (
-      <div style={containerStyle}><div className="portal-page-width"><div style={noticeStyle}><AlertTriangle size={16} /> Announcements are managed by the administrator.</div></div></div>
+      <div className={layout.page}><div className="portal-page-width"><div style={noticeStyle}><AlertTriangle size={16} /> Announcements are managed by the administrator.</div></div></div>
     );
   }
 
   return (
-    <div style={containerStyle}>
+    <div className={layout.page}>
       <div className="portal-page-width">
-        <p style={kickerStyle}>Communication</p>
-        <h1 style={titleStyle}>Announcements</h1>
-        <p style={subtitleStyle}>
-          A short &ldquo;What&rsquo;s new&rdquo; message that opens as a popup the next time each person in the audience signs in or opens a
-          progress note. They must click <strong>Got It</strong> to continue, and that click is recorded here so you can see who has read it.
-        </p>
+        <header className={layout.header}>
+          <div>
+            <h1>Announcements</h1>
+            <p className={layout.description}>
+              A short &ldquo;What&rsquo;s new&rdquo; message that opens as a popup the next time each person in the audience signs in or opens a
+              progress note. They must click <strong>Got It</strong> to continue, and that click is recorded here so you can see who has read it.
+            </p>
+          </div>
+        </header>
 
         {toast && <div style={okStyle}><Check size={16} /> {toast}</div>}
 
@@ -281,10 +285,6 @@ function AnnouncementCard({ a, staff, testUids, retiring, onRetire }: { a: Annou
 }
 
 const NAVY = '#1a3a5c';
-const containerStyle: CSSProperties = { minHeight: '70vh', background: '#f5f7fa', paddingBlock: 32 };
-const kickerStyle: CSSProperties = { fontSize: 12, fontWeight: 700, letterSpacing: 1, textTransform: 'uppercase', color: '#27ae60', margin: 0 };
-const titleStyle: CSSProperties = { fontSize: 28, color: '#2c3e50', margin: '4px 0 0' };
-const subtitleStyle: CSSProperties = { color: '#7f8c8d', fontSize: 14.5, marginTop: 6, lineHeight: 1.5, marginBottom: 18 };
 const cardStyle: CSSProperties = { background: 'white', border: '1px solid #e5e7eb', borderRadius: 12, padding: '16px 18px', marginBottom: 14 };
 const sectionTitleStyle: CSSProperties = { fontSize: 15, fontWeight: 700, color: NAVY, margin: '0 0 8px' };
 const fieldStyle: CSSProperties = { display: 'flex', flexDirection: 'column', gap: 4, marginBottom: 10, minWidth: 0 };

@@ -5,7 +5,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { authedFetch } from '@/lib/authedFetch';
 import { isActivityUpload, undoInformationFields, activityDisplayFields, activityFieldLabel, type ClientActivity } from '@/lib/clientActivity';
 import { formatDateTimeUS, formatDateUS } from '@/lib/dateFormat';
-import { btn, btnDanger, btnPrimary } from './buttons';
+import { btn, btnDanger, btnPrimary, btnSm } from './buttons';
+import styles from './ClientActivityLog.module.css';
 
 export interface ActivityClient { id: string; name: string }
 export interface ActivityStaff { uid: string; name: string; active: boolean }
@@ -55,50 +56,71 @@ export function ClientActivityLog({ patientId, actorUid, changeType, filterClien
     } catch (err) { setError(err instanceof Error ? err.message : 'Could not undo this change.'); }
     finally { setSaving(false); }
   }
-  return <section style={{ padding: 20, background: '#fff', border: '1px solid #e2e8f0', borderRadius: 12, marginTop: 20 }}>
-    <h2 style={{ fontSize: 20, fontWeight: 700 }}>Activity Log</h2>
-    <p style={{ color: '#64748b', margin: '10px 0 20px' }}>Review recorded changes by staff across client information, documents, and linked chart records. New activity may take a moment to appear. Historical edits from before tracking was enabled are not available. Only eligible administrative changes offer Undo; clinical changes remain review-only, even when saved alongside basic information.</p>
-    {error && <p role="alert" style={{ color: '#b91c1c', marginBottom: 14 }}>{error}</p>}
-    {notice && <p role="status" style={{ color: '#166534', marginBottom: 14 }}>{notice}</p>}
-    {selected && <div role="region" aria-label="Confirm undo" style={{ border: '1px solid #f59e0b', background: '#fffbeb', padding: 16, borderRadius: 8, marginBottom: 18 }}>
-      {selected.patientName && <p style={{ fontWeight: 700, marginBottom: 8 }}>Client: {selected.patientName}</p>}
-      <strong>{isActivityUpload(selected) ? 'Archive this uploaded document?' : 'Undo this information change?'}</strong>
-      <p style={{ margin: '8px 0' }}>{selected.actorName} · {formatDateTimeUS(selected.at || '')}</p>
-      <p style={{ marginBottom: 12 }}>{isActivityUpload(selected)
-        ? `“${String(selected.after.title || 'Document')}” will move to Archived. Its file will be kept and can be restored from Documents.`
-        : 'Only the basic information fields listed below will return to their previous values. If a related record has been edited since, undo will be blocked. The reversal will be recorded in this log.'}</p>
-      {undoInformationFields(selected).length > 0 && <ul style={{ margin: '12px 0', paddingLeft: 20 }}>
-        {undoInformationFields(selected).map(key => <li key={key} style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}><strong>{activityFieldLabel(key)}:</strong> restore to {display(selected.before[key], key)}</li>)}
-      </ul>}
-      <button className={`${btn} ${btnDanger}`} disabled={saving} onClick={() => void undo()}>{saving ? 'Undoing…' : 'Confirm undo'}</button>{' '}
-      <button className={btn} disabled={saving} onClick={() => setSelected(null)}>Cancel</button>
-    </div>}
+  return <section className={styles.panel}>
+    <header className={styles.heading}>
+      <h2>{patientId ? 'Activity Log' : 'Recorded changes'}</h2>
+      <details className={styles.guide}>
+        <summary>About this log</summary>
+        <p>Tracking begins when logging is enabled. New entries can take a moment to appear. Undo is available for eligible administrative changes. Clinical changes are read-only, including those saved alongside basic information.</p>
+      </details>
+    </header>
+    {error && !selected && <p role="alert" className={styles.error}>{error}</p>}
+    {notice && <p role="status" className={styles.notice}>{notice}</p>}
     {entries.map(entry => {
       const keys = activityDisplayFields(entry);
       const upload = isActivityUpload(entry);
       const canUndo = entry.patientExists !== false && !entry.revertedAt && (upload || undoInformationFields(entry).length > 0);
-      return <article key={`${entry.patientId || patientId}:${entry.id}`} style={{ borderTop: '1px solid #e2e8f0', padding: '18px 0' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 12 }}>
-          <div>{entry.patientName && <p style={{ marginBottom: 6, fontWeight: 700 }}>{entry.patientExists ? <Link href={`/admin/clients/${encodeURIComponent(entry.patientId!)}?tab=activity`}>{entry.patientName}</Link> : entry.patientName}</p>}<strong>{entry.actorName}</strong>{entry.actorRole && <span style={{ color: '#64748b' }}> ({entry.actorRole === 'va' ? 'Assistant' : entry.actorRole})</span>} <span style={{ color: '#64748b' }}>· {formatDateTimeUS(entry.at || '')}</span>
-            <p>{entry.action.startsWith('record-') ? `${entry.action === 'record-created' ? 'Created' : entry.action === 'record-deleted' ? 'Deleted' : 'Updated'} ${entry.recordLabel || 'client record'}` : upload ? 'Uploaded a document' : entry.action === 'admin-undo' ? 'Undid a previous change' : 'Updated client information'}</p></div>
-          {canUndo && <button className={btn} disabled={saving} onClick={() => { setSelected(entry); setError(''); }}>Undo change</button>}
-        </div>
-        {upload && <p style={{ marginTop: 8 }}>{String(entry.after.title || entry.after.fileName || 'Document')} · {String(entry.after.category || '')} · {formatDateUS(String(entry.after.docDate || ''))}</p>}
-        {entry.action === 'admin-undo' && entry.documentId && <p>Archived: {String(entry.after.title || 'Document')}</p>}
-        {keys.map(key => <div key={key} style={{ marginTop: 12 }}>
-          <strong>{activityFieldLabel(key)}</strong>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))', gap: 10, marginTop: 6 }}>
-            <div style={{ background: '#f8fafc', padding: 10, borderRadius: 6, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}><span style={{ color: '#64748b' }}>Before</span><div>{display(entry.before[key], key)}</div></div>
-            <div style={{ background: '#eff6ff', padding: 10, borderRadius: 6, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}><span style={{ color: '#64748b' }}>After</span><div>{display(entry.after[key], key)}</div></div>
+      const action = entry.action.startsWith('record-')
+        ? `${entry.action === 'record-created' ? 'Created' : entry.action === 'record-deleted' ? 'Deleted' : 'Updated'} ${entry.recordLabel || 'client record'}`
+        : upload ? 'Uploaded a document' : entry.action === 'admin-undo' ? 'Undid a previous change' : 'Updated client information';
+      return <article key={`${entry.patientId || patientId}:${entry.id}`} className={styles.entry}>
+        <div className={styles.row}>
+          <div>
+            {entry.patientName && <p className={styles.client}>{entry.patientExists ? <Link href={`/admin/clients/${encodeURIComponent(entry.patientId!)}?tab=activity`}>{entry.patientName}</Link> : entry.patientName}</p>}
+            <h3>{action}</h3>
+            <div className={styles.meta}>
+              <span><strong>{entry.actorName}</strong>{entry.actorRole && ` (${entry.actorRole === 'va' ? 'Assistant' : entry.actorRole})`}</span>
+              <time dateTime={entry.at || undefined}>{formatDateTimeUS(entry.at || '')}</time>
+            </div>
           </div>
-        </div>)}
+          {canUndo && <button className={`${btn} ${btnSm}`} disabled={saving} onClick={() => { setSelected(entry); setError(''); }}>Undo change</button>}
+        </div>
+        {upload && <p className={styles.context}>{[entry.after.title || entry.after.fileName || 'Document', entry.after.category, formatDateUS(String(entry.after.docDate || ''))].filter(Boolean).join(' · ')}</p>}
+        {entry.action === 'admin-undo' && entry.documentId && <p>Archived: {String(entry.after.title || 'Document')}</p>}
+        {keys.length > 0 && <details className={styles.changes}>
+          <summary>Compare {keys.length} {keys.length === 1 ? 'field' : 'fields'}</summary>
+          <table aria-label="Field changes">
+            <thead><tr><th scope="col">Field</th><th scope="col">Before</th><th scope="col">After</th></tr></thead>
+            <tbody>{keys.map(key => <tr key={key}>
+              <th scope="row">{activityFieldLabel(key)}</th>
+              <td>{display(entry.before[key], key)}</td>
+              <td>{display(entry.after[key], key)}</td>
+            </tr>)}</tbody>
+          </table>
+        </details>}
         {entry.truncated && <p style={{ color: '#92400e' }}>Some large or protected values were shortened or omitted in this log. Review the source record for full details.</p>}
         {!upload && !keys.length && entry.action !== 'admin-undo' && <p style={{ color: '#64748b' }}>Saved without changing any information.</p>}
         {entry.revertedAt && <p style={{ color: '#166534', marginTop: 12 }}>Undone by {entry.revertedByName || 'Administrator'} · {formatDateTimeUS(entry.revertedAt)}</p>}
+        {selected && selected.id === entry.id && selected.patientId === entry.patientId && <div role="region" aria-label="Confirm undo" className={styles.confirm}>
+          {selected.patientName && <p style={{ fontWeight: 700, marginBottom: 8 }}>Client: {selected.patientName}</p>}
+          <strong>{isActivityUpload(selected) ? 'Archive this uploaded document?' : 'Undo this information change?'}</strong>
+          <p style={{ margin: '8px 0' }}>{selected.actorName} · {formatDateTimeUS(selected.at || '')}</p>
+          <p style={{ marginBottom: 12 }}>{isActivityUpload(selected)
+            ? `“${String(selected.after.title || 'Document')}” will move to Archived. Its file will be kept and can be restored from Documents.`
+            : 'Only the basic information fields listed below will return to their previous values. If a related record has been edited since, undo will be blocked. The reversal will be recorded in this log.'}</p>
+          {undoInformationFields(selected).length > 0 && <ul style={{ margin: '12px 0', paddingLeft: 20 }}>
+            {undoInformationFields(selected).map(key => <li key={key} style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}><strong>{activityFieldLabel(key)}:</strong> restore to {display(selected.before[key], key)}</li>)}
+          </ul>}
+          {error && <p role="alert" className={styles.error}>{error}</p>}
+          <button className={`${btn} ${btnDanger}`} disabled={saving} onClick={() => void undo()}>{saving ? 'Undoing…' : 'Confirm undo'}</button>{' '}
+          <button className={btn} disabled={saving} onClick={() => { setSelected(null); setError(''); }}>Cancel</button>
+        </div>}
       </article>;
     })}
-    {loading && <p role="status">Loading activity…</p>}
-    {!loading && !error && entries.length === 0 && <p>No activity {cursor ? 'matches on this page. Load older activity to continue searching.' : actorUid || filterClient || from || through || changeType ? 'matches these filters.' : patientId ? 'recorded for this client yet.' : 'recorded yet.'}</p>}
-    {cursor && <button className={`${btn} ${btnPrimary}`} disabled={loading || saving} onClick={() => void load(cursor)}>Load older activity</button>}
+    {(loading || !entries.length || cursor) && <div className={styles.footer}>
+      {loading && <p role="status">Loading activity…</p>}
+      {!loading && !error && entries.length === 0 && <p>No activity {cursor ? 'matches on this page. Load older activity to continue searching.' : actorUid || filterClient || from || through || changeType ? 'matches these filters.' : patientId ? 'recorded for this client yet.' : 'recorded yet.'}</p>}
+      {cursor && <button className={`${btn} ${btnPrimary}`} disabled={loading || saving} onClick={() => void load(cursor)}>Load older activity</button>}
+    </div>}
   </section>;
 }

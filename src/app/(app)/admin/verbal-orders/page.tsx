@@ -1,4 +1,5 @@
 'use client';
+import layout from '../Worklist.module.css';
 import FaxSupportingSendModal from '@/components/FaxSupportingSendModal';
 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
@@ -155,17 +156,16 @@ function VerbalOrdersInner() {
   if (role === 'va') return null;
 
   return (
-    <div style={containerStyle}>
+    <div className={layout.page}>
       {resending && <FaxSupportingSendModal title="Send verbal-order fax" description={`Fax the order to ${resending.physicianName} at ${resending.physicianFax}.`} onClose={() => setResending(null)} send={async (attachments) => {
         const r = await resendVerbalOrderFax(resending.id, attachments); if (!r.ok) throw new Error(r.error || 'Could not send fax.'); showToast('Fax queued.'); reload();
       }} />}
 
       <div className="portal-page-width">
-        <header style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', marginBottom: 20 }}>
+        <header className={layout.header}>
           <div>
-            <p style={kickerStyle}>Physician Orders</p>
-            <h1 style={titleStyle}>Verbal Orders</h1>
-            <p style={subtitleStyle}>
+            <h1>Verbal Orders</h1>
+            <p className={layout.description}>
               {isStaff
                 ? `Every telephone order and where its physician signature stands. Overdue after ${thresholds.overdueDays} days, escalated after ${thresholds.escalateDays}.`
                 : 'The verbal orders you have taken and whether the physician has signed them yet.'}
@@ -573,10 +573,6 @@ function urgencyRowStyle(u: VerbalOrderUrgency, faxFailed: boolean): CSSProperti
 }
 
 const NAVY = '#1a3a5c';
-const containerStyle: CSSProperties = { minHeight: '70vh', background: '#f5f7fa', paddingBlock: 32 };
-const kickerStyle: CSSProperties = { fontSize: 12, fontWeight: 700, letterSpacing: 1, textTransform: 'uppercase', color: '#27ae60', margin: 0 };
-const titleStyle: CSSProperties = { fontSize: 30, color: '#2c3e50', margin: '4px 0 0' };
-const subtitleStyle: CSSProperties = { color: '#7f8c8d', fontSize: 14.5, marginTop: 6, lineHeight: 1.5, maxWidth: 720 };
 const cardStyle: CSSProperties = { background: 'white', borderWidth: 1, borderStyle: 'solid', borderColor: '#e5e7eb', borderRadius: 12, padding: '16px 18px', marginBottom: 16 };
 const sectionTitleStyle: CSSProperties = { display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700, fontSize: 15, color: NAVY, marginBottom: 12 };
 const listStyle: CSSProperties = { listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 10 };

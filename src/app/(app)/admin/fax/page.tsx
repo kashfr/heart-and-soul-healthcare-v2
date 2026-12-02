@@ -1,4 +1,5 @@
 'use client';
+import layout from '../Worklist.module.css';
 
 import { backdropDismiss } from '@/lib/backdropDismiss';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -227,11 +228,11 @@ export default function FaxCenterPage() {
     }
   };
 
-  if (!ready) return <div style={containerStyle}><div className="portal-page-width"><div style={emptyStyle}>Loading…</div></div></div>;
+  if (!ready) return <div className={layout.page}><div className="portal-page-width"><div style={emptyStyle}>Loading…</div></div></div>;
 
   if (!allowed) {
     return (
-      <div style={containerStyle}>
+      <div className={layout.page}>
         <div className="portal-page-width">
           <div style={emptyStyle}>
             <strong>{settings.fax.enabled ? 'You do not have Fax Center access.' : 'The Fax Center is turned off.'}</strong>
@@ -247,13 +248,12 @@ export default function FaxCenterPage() {
   }
 
   return (
-    <div style={containerStyle}>
+    <div className={layout.page}>
       <div className="portal-page-width">
-        <header style={headerStyle}>
+        <header className={layout.header}>
           <div>
-            <p style={kickerStyle}>Office</p>
-            <h1 style={titleStyle}>Fax Center</h1>
-            <p style={subtitleStyle}>
+            <h1>Fax Center</h1>
+            <p className={layout.description}>
               Fax a PDF to a physician&apos;s office or anyone else, with a cover sheet, and see when it goes
               through. Replies come back to {returnFax ? formatUSFaxNumber(returnFax) : 'the portal fax line'}.
             </p>
@@ -801,11 +801,6 @@ function SendModal({
 }
 
 // Visual language shared with the other admin list pages (see admin/edwp-consents).
-const containerStyle: React.CSSProperties = { minHeight: '70vh', background: '#f5f7fa', paddingBlock: 32 };
-const headerStyle: React.CSSProperties = { marginBottom: 20, display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' };
-const kickerStyle: React.CSSProperties = { fontSize: 12, fontWeight: 700, letterSpacing: 1, textTransform: 'uppercase', color: '#27ae60', margin: 0 };
-const titleStyle: React.CSSProperties = { fontSize: 32, color: '#2c3e50', margin: '4px 0 0' };
-const subtitleStyle: React.CSSProperties = { color: '#7f8c8d', fontSize: 15, marginTop: 6, maxWidth: 620 };
 const warnBannerStyle: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 10, background: '#fef7e0', border: '1px solid #f3d27a', color: '#6b4a00', borderRadius: 8, padding: '10px 14px', fontSize: 13.5, marginBottom: 14 };
 const searchWrapStyle: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 8, background: 'white', border: '1px solid #d1d5db', borderRadius: 8, padding: '7px 12px', maxWidth: 360 };
 const searchInputStyle: React.CSSProperties = { border: 'none', outline: 'none', fontSize: 14, flex: 1, fontFamily: 'inherit', color: '#111827' };
