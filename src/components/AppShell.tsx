@@ -744,6 +744,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           text-decoration: none;
         }
         .app-shell-main {
+          --portal-gutter: clamp(12px, 2vw, 20px);
           flex: 1;
           display: flex;
           flex-direction: column;
@@ -753,7 +754,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           display: flex;
           align-items: center;
           gap: 12px;
-          padding: 10px 20px;
+          padding: 10px var(--portal-gutter);
           background: white;
           border-bottom: 1px solid #e5e7eb;
           position: sticky;
@@ -769,12 +770,9 @@ export function AppShell({ children }: { children: ReactNode }) {
           flex: 1;
           padding: 0;
         }
-        /* Portal lists and dashboards share the client roster's content edges. */
         .app-shell-content .portal-page-width {
-          --portal-gutter: clamp(12px, 2.5vw, 36px);
           box-sizing: border-box;
           width: calc(100% - 2 * var(--portal-gutter));
-          max-width: 1400px;
           min-width: 0;
           margin-inline: auto;
         }
@@ -857,7 +855,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         }
 
         @media (max-width: 480px) {
-          .app-shell-topbar { padding-inline: 12px; gap: 8px; }
+          .app-shell-topbar { gap: 8px; }
           .app-shell-topbar .user-menu-name { display: none; }
         }
         /* Mobile: sidebar becomes an overlay drawer sliding in from the left */

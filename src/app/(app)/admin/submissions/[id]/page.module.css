@@ -6,9 +6,7 @@
  */
 
 .container {
-  max-width: 900px;
-  margin: 0 auto;
-  padding: 20px;
+  padding-block: 20px;
 }
 
 .wrap {
@@ -48,7 +46,7 @@
 
 @media screen and (max-width: 640px) {
   .container {
-    padding: 12px;
+    padding-block: 12px;
   }
 
   .wrap {

@@ -86,7 +86,7 @@ export default function EditSubmissionPage({ params }: PageProps) {
 
   if (loading) {
     return (
-      <div style={containerStyle}>
+      <div className="portal-page-width" style={containerStyle}>
         <div style={wrapStyle}>
           <div style={{ textAlign: 'center', padding: '40px 20px' }}>
             <p>Loading submission...</p>
@@ -98,7 +98,7 @@ export default function EditSubmissionPage({ params }: PageProps) {
 
   if (notFound || !formData) {
     return (
-      <div style={containerStyle}>
+      <div className="portal-page-width" style={containerStyle}>
         <div style={wrapStyle}>
           <div style={{ textAlign: 'center', padding: '40px 20px' }}>
             <p style={{ fontSize: 18, fontWeight: 600, color: '#c62828' }}>
@@ -114,7 +114,7 @@ export default function EditSubmissionPage({ params }: PageProps) {
   }
 
   return (
-    <div style={containerStyle}>
+    <div className="portal-page-width" style={containerStyle}>
       <div style={wrapStyle}>
         {/* Actions bar */}
         <div style={actionsBarStyle}>
@@ -327,9 +327,7 @@ const NAVY = '#1a3a5c';
 const LIGHT_BLUE = '#e8eef4';
 
 const containerStyle: React.CSSProperties = {
-  maxWidth: 900,
-  margin: '0 auto',
-  padding: 20,
+  paddingBlock: 20,
 };
 
 const wrapStyle: React.CSSProperties = {
