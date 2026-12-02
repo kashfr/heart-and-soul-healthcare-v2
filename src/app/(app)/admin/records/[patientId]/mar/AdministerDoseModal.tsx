@@ -5,7 +5,7 @@ import { btn, btnPrimary } from '@/components/buttons';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { parseValueOptions, writeMarAdministrations, type MarOrder } from '@/lib/mar';
-import { decideNurseDoseGate, describeSlot, parseHHMM, orderParameters } from '@/lib/marShared';
+import { decideNurseDoseGate, describeSlot, parseHHMM, orderParameters, parametersNotCheckedByOther } from '@/lib/marShared';
 import {
   EMPTY_SCALE_ENTRY,
   SLIDING_SCALE_UNITS,
@@ -98,7 +98,18 @@ export default function AdministerDoseModal({
   // The reading checked against the parameters ("BP 116/74, HR 72"): required
   // for a given OR held dose, since the hold is only defensible with the number.
   const [parametersReading, setParametersReading] = useState('');
-  const needsParametersReading = !!parameters && (status === 'given' || status === 'held');
+  // A dose someone else gave: the documenter answers whether the parameters
+  // were checked ('yes' / 'no') instead of attesting to a check she did not see.
+  const [parametersAnswer, setParametersAnswer] = useState<'' | 'yes' | 'no'>('');
+  const parametersNotChecked = parametersNotCheckedByOther({
+    status,
+    parameters,
+    administeredByType,
+    parametersChecked,
+    parametersNotChecked: parametersAnswer === 'no',
+  });
+  const needsParametersReading =
+    !!parameters && (status === 'given' || status === 'held') && !parametersNotChecked;
   // Reading for a check-style order (e.g. gastric residual in mL).
   const [value, setValue] = useState('');
   // Sliding-scale order: the dose is looked up from the meter reading typed
@@ -207,8 +218,10 @@ export default function AdministerDoseModal({
           ? `Select the ${valueLabel.toLowerCase()} reading.`
           : `Enter the ${valueLabel.toLowerCase()} reading.`;
     }
-    if (status === 'given' && parameters && !parametersChecked) {
-      e.parameters = isCheck
+    if (status === 'given' && parameters && !parametersChecked && !parametersNotChecked) {
+      e.parameters = !isNurseAdmin
+        ? 'Choose whether the parameters were checked before this dose was given.'
+        : isCheck
         ? 'Confirm you reviewed the parameters before recording this check.'
         : 'Confirm the parameters were checked before this dose was given. If they were not met, mark the dose Held instead.';
     }
@@ -307,6 +320,7 @@ export default function AdministerDoseModal({
             indication,
             parameters,
             parametersChecked,
+            parametersNotChecked,
             parametersReading,
             outcome,
             prescriberNotified,
@@ -412,7 +426,7 @@ export default function AdministerDoseModal({
         </div>
         <FieldError message={errors.status} />
 
-        {status === 'given' && parameters && (
+        {status === 'given' && parameters && isNurseAdmin && (
           <label id={fieldId('parameters')} style={errors.parameters ? { ...paramCheckRow, ...FIELD_ERROR_WRAP_STYLE } : paramCheckRow}>
             <input
               type="checkbox"
@@ -421,10 +435,34 @@ export default function AdministerDoseModal({
               style={{ marginTop: 2 }}
             />
             <span style={{ fontSize: 13, color: '#1f2937', lineHeight: 1.4 }}>
-              {isNurseAdmin
-                ? `I checked the parameters above before ${isCheck ? 'recording this check' : 'giving this dose'}, and they were met. *`
-                : `The parameters above were checked before this ${isCheck ? 'check was done' : 'dose was given'}, and they were met. *`}
+              {`I checked the parameters above before ${isCheck ? 'recording this check' : 'giving this dose'}, and they were met. *`}
             </span>
+          </label>
+        )}
+        {status === 'given' && parameters && !isNurseAdmin && (
+          <label id={fieldId('parameters')} style={{ ...field, marginBottom: 6 }}>
+            <span style={fieldLabel}>
+              {`Were the parameters above checked before this ${isCheck ? 'check was done' : 'dose was given'}? *`}
+            </span>
+            <select
+              value={parametersAnswer}
+              onChange={(e) => {
+                const v = e.target.value as '' | 'yes' | 'no';
+                setParametersAnswer(v);
+                setParametersChecked(v === 'yes');
+                clearErr('parameters', 'parametersReading');
+              }}
+              style={{ ...select, ...hi('parameters') }}
+            >
+              <option value="">Select...</option>
+              <option value="yes">Yes, Checked and Met</option>
+              <option value="no">No, Not Checked</option>
+            </select>
+            {parametersNotChecked && (
+              <span style={{ fontSize: 12.5, color: '#8a5a0d', lineHeight: 1.4 }}>
+                The MAR will show that the parameters were not checked before this dose.
+              </span>
+            )}
           </label>
         )}
         <FieldError message={errors.parameters} />
@@ -491,7 +529,12 @@ export default function AdministerDoseModal({
               <span style={fieldLabel}>Administered by</span>
               <select
                 value={administeredByType}
-                onChange={(e) => { setAdministeredByType(e.target.value); clearErr('administratorName', 'shiftBlock', 'attest'); }}
+                onChange={(e) => {
+                  setAdministeredByType(e.target.value);
+                  setParametersChecked(false);
+                  setParametersAnswer('');
+                  clearErr('administratorName', 'shiftBlock', 'attest', 'parameters', 'parametersReading');
+                }}
                 style={select}
               >
                 {ADMIN_BY_OPTIONS.map((o) => (

@@ -45,8 +45,9 @@ import {
   getStagedChangesForNote,
   orderAppliesOn,
 } from '@/lib/mar';
-import { classifyDoseAgainstShift, computeRequiredDoseGaps, resolveCurrentAdministrations } from '@/lib/marShared';
-import { SLIDING_SCALE_UNITS, scaleMarkDoseGiven, scaleMarkProblems } from '@/lib/slidingScale';
+import { computeRequiredDoseGaps, resolveCurrentAdministrations } from '@/lib/marShared';
+import { SLIDING_SCALE_UNITS, scaleMarkDoseGiven } from '@/lib/slidingScale';
+import { doseMarkGaps, doseOutsideShift } from '@/lib/marMarkGaps';
 import { seizureGaps } from '@/lib/seizureShared';
 import { vitalsRecheckGaps } from '@/lib/vitalsRecheck';
 import { vitalsFollowUpApplies, vitalsFollowUpGaps } from '@/lib/vitalsFollowUp';
@@ -1672,58 +1673,7 @@ function ProgressNotePageInner() {
           patientId: marPid,
           sessionId: submissionIdRef.current,
         })) {
-          const med = m.medName || 'a medication';
-          const isPrnMark = m.isPRN || m.scheduledTime === 'PRN';
-          if ((m.status === 'held' || m.status === 'refused') && !(m.reason || '').trim()) {
-            incomplete.push(`${med}: reason it was ${m.status}`);
-          } else if (m.status === 'given' && isPrnMark) {
-            if (!(m.reason || '').trim()) incomplete.push(`${med}: reason the PRN dose was given`);
-            if (!(m.outcome || '').trim()) incomplete.push(`${med}: outcome / result of the PRN dose`);
-          }
-          // A given PRN / one-off mark has no scheduled slot to fall back on,
-          // so a blank "Time given" would make the dose untimed on the legal
-          // record AND slip past the shift-window gate below ('' classifies
-          // as 'unknown'). Scheduled marks fall back to the slot, so only the
-          // slotless kinds are required here.
-          if (
-            m.status === 'given' &&
-            (isPrnMark || m.scheduledTime === 'unscheduled') &&
-            !(m.actualTime || '').trim()
-          ) {
-            incomplete.push(`${med}: time the dose was given`);
-          }
-          // An order with hold / check-before-giving parameters: a given dose
-          // must carry the nurse's acknowledgment that she checked them. The
-          // criteria are snapshotted onto the mark when it is created, so the
-          // gate reads the mark, not the live order (which may have changed).
-          if (m.status === 'given' && (m.parameters || '').trim() && m.parametersChecked !== true) {
-            incomplete.push(`${med}: confirm the parameters were checked before the dose was given`);
-          }
-          // ...and the reading the decision was based on (given OR held): a
-          // "hold if BP above 120/80" order is only defensible with the BP.
-          if (
-            (m.status === 'given' || m.status === 'held') &&
-            (m.parameters || '').trim() &&
-            !(m.parametersReading || '').trim()
-          ) {
-            incomplete.push(`${med}: the reading you checked against the parameters (e.g., BP)`);
-          }
-          // Sliding-scale dose: the reading the dose was looked up from, and
-          // (when the amount given differs from the scale) the amount and why.
-          if (m.hasSlidingScale) {
-            for (const problem of scaleMarkProblems(m)) incomplete.push(`${med}: ${problem}`);
-          }
-          // A family/proxy dose is legal (starred on the MAR) but must say WHO
-          // gave it — an anonymous escape hatch would defeat the attestation.
-          if (
-            m.status === 'given' &&
-            m.administeredByType &&
-            m.administeredByType !== 'nurse' &&
-            m.administeredByType !== 'self' &&
-            !(m.administratorName || '').trim()
-          ) {
-            incomplete.push(`${med}: name of the person who administered it`);
-          }
+          incomplete.push(...doseMarkGaps(m));
         }
       }
       if (incomplete.length > 0) {
@@ -1759,22 +1709,12 @@ function ProgressNotePageInner() {
           patientId: gatePid,
           sessionId: submissionIdRef.current,
         })) {
-          if (m.status !== 'given') continue;
-          if (m.administeredByType && m.administeredByType !== 'nurse') continue;
-          const doseTime =
-            (m.actualTime || '').trim() ||
-            (m.scheduledTime && m.scheduledTime !== 'PRN' && m.scheduledTime !== 'unscheduled'
-              ? m.scheduledTime
-              : '');
-          const verdict = classifyDoseAgainstShift({
-            doseTime,
+          const hit = doseOutsideShift(m, {
             shiftStart: wShiftStart,
             shiftEnd: wShiftEnd,
             shiftEndsNextDay: wNextDay,
           });
-          if (verdict === 'outside') {
-            outside.push(`${m.medName || 'a medication'} at ${doseTime}`);
-          }
+          if (hit) outside.push(hit);
         }
       }
       if (outside.length > 0) {
@@ -2229,6 +2169,7 @@ function ProgressNotePageInner() {
             indication: r.indication || '',
             parameters: r.parameters || '',
             parametersChecked: r.parametersChecked === true,
+            parametersNotChecked: r.parametersNotChecked === true,
             parametersReading: r.parametersReading || '',
             outcome: r.outcome || '',
             prescriberNotified: r.prescriberNotified === true,

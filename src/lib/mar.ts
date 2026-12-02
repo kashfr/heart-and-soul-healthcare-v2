@@ -336,6 +336,9 @@ export interface MarAdministration {
   // no parameters; parametersChecked is forced false on held/refused doses.
   parametersSnapshot?: string;
   parametersChecked?: boolean;
+  // A given dose someone other than the nurse administered, where the
+  // documenter recorded that the parameters were NOT checked first.
+  parametersNotChecked?: boolean;
   // The reading(s) the nurse checked against the parameters ("BP 116/74,
   // HR 72") for a given OR held dose, so the record shows what the decision
   // was based on. Blank when the order has no parameters.
@@ -425,6 +428,7 @@ export interface MarAdministrationDraft {
   indication: string; // the order's standing indication, snapshotted
   parameters?: string; // the order's administration parameters, snapshotted
   parametersChecked?: boolean; // given dose: documenter confirmed she checked them
+  parametersNotChecked?: boolean; // dose given by someone else: parameters were not checked
   parametersReading?: string; // given/held: the reading checked against the parameters
   outcome?: string; // PRN effectiveness/result, when known at write time
   prescriberNotified?: boolean; // held/refused: documenter notified the prescriber

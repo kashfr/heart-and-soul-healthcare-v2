@@ -22,6 +22,7 @@ import {
   type NoteIssue,
 } from '@/lib/noteValidation';
 import { readVitalsRechecks, recheckBloodPressure } from '@/lib/vitalsRecheck';
+import { draftDoseGaps } from '@/lib/marMarkGaps';
 
 interface Row {
   draft: NoteDraft;
@@ -132,7 +133,16 @@ export default function InProgressPage() {
             conflictNoteId = null;
           }
         }
-        return { draft, flat, issues: getIncompleteRequired(flat), conflictNoteId };
+        // Medication dose problems live on the draft's dose marks, not in the
+        // note's own fields, so they are judged separately and listed under
+        // the Meds tab. Same rules the nurse's submit gate applies.
+        const doseIssues: NoteIssue[] = draftDoseGaps(draft).map((label, i) => ({
+          key: `dose-${i}`,
+          label,
+          tab: 5,
+          tabName: NOTE_TAB_NAMES[5],
+        }));
+        return { draft, flat, issues: [...getIncompleteRequired(flat), ...doseIssues], conflictNoteId };
       })
     );
   }, []);

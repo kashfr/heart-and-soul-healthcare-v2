@@ -19,6 +19,8 @@
 // The key alone is NOT a safety boundary (two notes for the same client reuse
 // the same keys), which is why the session/patient stamps exist.
 
+import { selectNoteMarks } from '@/lib/marMarkGaps';
+
 export type AdminStatus = '' | 'given' | 'held' | 'refused';
 
 export interface MarAdminRecord {
@@ -33,6 +35,7 @@ export interface MarAdminRecord {
   indication?: string; // the order's standing "what for", snapshotted at submit
   parameters?: string; // the order's hold / check-before-giving criteria, snapshotted
   parametersChecked?: boolean; // given dose: nurse confirmed she checked them (required when parameters exist)
+  parametersNotChecked?: boolean; // dose given by someone other than the nurse: she recorded the parameters were NOT checked
   parametersReading?: string; // given/held dose: the reading checked against the parameters (required when parameters exist)
   status: AdminStatus;
   administeredByType: string; // 'nurse' | 'family' | 'responsibleParty' | 'self' | 'proxy'
@@ -100,12 +103,7 @@ export function selectSubmittableMarks(
   records: MarAdminEntry[],
   opts: { patientId: string; sessionId: string },
 ): MarAdminEntry[] {
-  return records.filter(
-    (r) =>
-      r.patientId === opts.patientId &&
-      !!r.status &&
-      (!r.sessionId || r.sessionId === opts.sessionId),
-  );
+  return selectNoteMarks(records, opts);
 }
 
 /**

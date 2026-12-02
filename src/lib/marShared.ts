@@ -76,6 +76,11 @@ export interface MarAdminFieldInput {
   // no parameters.
   parameters?: string;
   parametersChecked?: boolean;
+  // A GIVEN dose someone other than the nurse administered (family, proxy,
+  // the client) where the documenter recorded that the parameters were NOT
+  // checked first. The honest alternative to parametersChecked for a dose the
+  // nurse did not give; never valid on a nurse-given dose.
+  parametersNotChecked?: boolean;
   // The reading checked against the parameters ("BP 116/74"). Kept for any
   // status when the order has parameters (a held dose's reading is the
   // justification for holding); blanked when there are no parameters.
@@ -131,8 +136,36 @@ export interface MarAdminFieldMeta {
  *    write time (recorded later via /api/mar/outcome for grid-charted doses).
  *  - the order's standing indication is snapshotted onto the record.
  */
+/** How a not-checked dose reads on the MAR (grid, day view, printed PDF). */
+export const PARAMETERS_NOT_CHECKED_NOTE = 'Parameters not checked before this dose';
+
+/**
+ * True when a dose mark validly records "the parameters were NOT checked":
+ * a GIVEN dose, on an order that has parameters, administered by someone other
+ * than the documenting nurse, with the not-checked answer chosen. A nurse
+ * cannot use this for her own dose (she must check, or hold), and it never
+ * coexists with the "checked and met" acknowledgment.
+ */
+export function parametersNotCheckedByOther(r: {
+  status?: string;
+  parameters?: string;
+  administeredByType?: string;
+  parametersChecked?: boolean;
+  parametersNotChecked?: boolean;
+}): boolean {
+  return (
+    r.status === 'given' &&
+    !!(r.parameters || '').trim() &&
+    !!r.administeredByType &&
+    r.administeredByType !== 'nurse' &&
+    r.parametersNotChecked === true &&
+    r.parametersChecked !== true
+  );
+}
+
 export function buildMarAdminFields(r: MarAdminFieldInput, meta: MarAdminFieldMeta) {
   const isNurse = !r.administeredByType || r.administeredByType === 'nurse';
+  const notChecked = parametersNotCheckedByOther(r);
   const isPRN = !!r.isPRN || r.scheduledTime === 'PRN';
   const glucose = (r.glucoseReading || '').trim();
   const scaleDose = (r.scaleDose || '').trim();
@@ -147,7 +180,10 @@ export function buildMarAdminFields(r: MarAdminFieldInput, meta: MarAdminFieldMe
     parametersSnapshot: (r.parameters || '').trim(),
     parametersChecked:
       r.status === 'given' && !!(r.parameters || '').trim() && r.parametersChecked === true,
-    parametersReading: (r.parameters || '').trim() ? (r.parametersReading || '').trim() : '',
+    parametersNotChecked: notChecked,
+    // No reading exists when someone else gave the dose without checking.
+    parametersReading:
+      (r.parameters || '').trim() && !notChecked ? (r.parametersReading || '').trim() : '',
     date: meta.date,
     scheduledTime: r.scheduledTime,
     // Persisted so later flows (amend rebuilds, displays) can tell an
@@ -206,11 +242,18 @@ export function amendCarryForwardFields(
   orig: Record<string, unknown>,
 ): Pick<
   MarAdminFieldInput,
-  'parameters' | 'parametersChecked' | 'parametersReading' | 'value' | 'valueLabel' | 'valueUnit'
+  | 'parameters'
+  | 'parametersChecked'
+  | 'parametersNotChecked'
+  | 'parametersReading'
+  | 'value'
+  | 'valueLabel'
+  | 'valueUnit'
 > {
   return {
     parameters: String(orig.parametersSnapshot || ''),
     parametersChecked: orig.parametersChecked === true,
+    parametersNotChecked: orig.parametersNotChecked === true,
     parametersReading: String(orig.parametersReading || ''),
     value: String(orig.value || ''),
     valueLabel: String(orig.valueLabelSnapshot || ''),
