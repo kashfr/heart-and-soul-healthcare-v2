@@ -58,7 +58,9 @@ import { getPatients } from '@/lib/patients';
 import { getProgram } from '@/lib/programs';
 import { formatDateUS, formatDateUSFile } from '@/lib/dateFormat';
 import { SUPERVISORY_NOTE_TYPE, canAuthorSupervisoryVisit } from '@/lib/supervisoryVisit';
+import layout from '../Worklist.module.css';
 import styles from './page.module.css';
+import { withSelectChevron } from '@/lib/selectChevron';
 
 const MAX_BATCH = 50;
 // PAGE_SIZE used to be a constant here; it's now driven by
@@ -1225,8 +1227,8 @@ export default function SubmissionsPage() {
     sortParam === key ? (dirParam === 'asc' ? ' ↑' : ' ↓') : '';
 
   return (
-    <div className={`portal-page-width ${styles.container}`}>
-      <div className={styles.wrap}>
+    <div className={layout.page}>
+      <div className={`portal-page-width ${styles.worklist}`}>
         {draftSavedToast && (
           <div
             role="status"
@@ -1282,10 +1284,10 @@ export default function SubmissionsPage() {
             ✓ Co-signed {cosignToast} {cosignToast === 1 ? 'note' : 'notes'}.
           </div>
         )}
-        <div className={styles.header}>
-          <div className={styles.headerText}>
-            <h1 className={styles.title}>Progress Note Submissions</h1>
-            <p className={styles.subtitle}>All submitted nursing progress notes</p>
+        <header className={layout.header}>
+          <div>
+            <h1>Progress Note Submissions</h1>
+            <p>Review submitted notes by client, staff member, or date of service.</p>
           </div>
           {(canAuthorProgressNote || canAuthorOversightNote || canAuthorSupervisory) && (
           <div className={styles.actions}>
@@ -1324,39 +1326,36 @@ export default function SubmissionsPage() {
           )}
           </div>
           )}
-        </div>
+        </header>
 
-        <div style={tabsStyle} className={styles.tabs} role="tablist" aria-label="Submissions view">
+        <div className={styles.tabs} role="tablist" aria-label="Submissions view">
           <button
             type="button"
             role="tab"
             aria-selected={scope === 'active'}
             onClick={() => setScope('active')}
-            style={scope === 'active' ? tabActiveStyle : tabStyle}
             className={styles.tab}
           >
-            Active <span style={tabCountStyle}>{activeCount}</span>
+            Active <span className={styles.count}>{activeCount}</span>
           </button>
           <button
             type="button"
             role="tab"
             aria-selected={scope === 'archived'}
             onClick={() => setScope('archived')}
-            style={scope === 'archived' ? tabActiveStyle : tabStyle}
             className={styles.tab}
           >
-            Archived <span style={tabCountStyle}>{archivedCount}</span>
+            Archived <span className={styles.count}>{archivedCount}</span>
           </button>
           <button
             type="button"
             role="tab"
             aria-selected={scope === 'all'}
             onClick={() => setScope('all')}
-            style={scope === 'all' ? tabActiveStyle : tabStyle}
             className={styles.tab}
             title="Search across active + archived"
           >
-            All <span style={tabCountStyle}>{allSubmissions.length}</span>
+            All <span className={styles.count}>{allSubmissions.length}</span>
           </button>
           {/* Care team tab — nurse-only. Surfaces notes for patients
               she's on the care team for that were authored by other
@@ -1367,25 +1366,23 @@ export default function SubmissionsPage() {
               role="tab"
               aria-selected={scope === 'team'}
               onClick={() => setScope('team')}
-              style={scope === 'team' ? tabActiveStyle : tabStyle}
-            className={styles.tab}
+              className={styles.tab}
               title="Notes from other nurses on patients you also work with"
             >
-              Care Team <span style={tabCountStyle}>{teamCount}</span>
+              Care Team <span className={styles.count}>{teamCount}</span>
             </button>
           )}
         </div>
 
         {/* Filter bar */}
-        <div style={filterBarStyle} className={styles.filterBar}>
-          <div style={searchWrapStyle} className={styles.search}>
-            <Search size={14} style={searchIconStyle} aria-hidden />
+        <div className={styles.filterBar}>
+          <div className={styles.search}>
+            <Search size={14} className={styles.searchIcon} aria-hidden />
             <input
               type="search"
               value={queryInput}
               onChange={(e) => setQueryInput(e.target.value)}
               placeholder="Search client, nurse, diagnosis, date…"
-              style={searchInputStyle}
               className={styles.searchInput}
               aria-label="Search submissions"
             />
@@ -1418,17 +1415,15 @@ export default function SubmissionsPage() {
             <MonthPicker
               value={monthParam}
               onChange={(month) => updateParams({ m: month || null, p: null })}
-              style={dateInputStyle}
             />
           )}
           {rangePreset === 'c' && (
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }} className={styles.rangeInputs}>
+            <span className={styles.rangeInputs}>
               <input
                 type="date"
                 value={fromParam}
                 max={toParam || undefined}
                 onChange={(e) => updateParams({ from: e.target.value || null, p: null })}
-                style={dateInputStyle}
                 aria-label="From date"
               />
               <span style={{ fontSize: 12, color: '#7f8c8d' }}>to</span>
@@ -1437,7 +1432,6 @@ export default function SubmissionsPage() {
                 value={toParam}
                 min={fromParam || undefined}
                 onChange={(e) => updateParams({ to: e.target.value || null, p: null })}
-                style={dateInputStyle}
                 aria-label="To date"
               />
             </span>
@@ -1462,7 +1456,7 @@ export default function SubmissionsPage() {
               value={nurseParam}
               onChange={(e) => updateParams({ nurse: e.target.value || null, p: null })}
               style={selectStyle}
-            className={styles.select}
+              className={styles.select}
               aria-label="Nurse"
             >
               <option value="">All Nurses</option>
@@ -1479,7 +1473,7 @@ export default function SubmissionsPage() {
               value={clientParam}
               onChange={(e) => updateParams({ client: e.target.value || null, p: null })}
               style={selectStyle}
-            className={styles.select}
+              className={styles.select}
               aria-label="Client"
             >
               <option value="">All Clients</option>
@@ -1516,8 +1510,8 @@ export default function SubmissionsPage() {
           </select>
         </div>
 
-        <div style={flagsRowStyle} className={styles.flagsRow}>
-          <label style={flagLabelStyle} className={styles.flagChip}>
+        <div className={styles.flagsRow}>
+          <label className={styles.flagChip}>
             <input
               type="checkbox"
               checked={flagAbnormal}
@@ -1525,7 +1519,7 @@ export default function SubmissionsPage() {
             />
             Abnormal Vitals
           </label>
-          <label style={flagLabelStyle} className={styles.flagChip}>
+          <label className={styles.flagChip}>
             <input
               type="checkbox"
               checked={flagIncident}
@@ -1533,7 +1527,7 @@ export default function SubmissionsPage() {
             />
             Incident Reported
           </label>
-          <label style={flagLabelStyle} className={styles.flagChip}>
+          <label className={styles.flagChip}>
             <input
               type="checkbox"
               checked={flagPhysNotified}
@@ -1541,7 +1535,7 @@ export default function SubmissionsPage() {
             />
             Physician Notified
           </label>
-          <label style={flagLabelStyle} className={styles.flagChip}>
+          <label className={styles.flagChip}>
             <input
               type="checkbox"
               checked={flagNeedsCosign}
@@ -1549,7 +1543,7 @@ export default function SubmissionsPage() {
             />
             Needs Co-Signature
           </label>
-          <label style={flagLabelStyle} className={styles.flagChip}>
+          <label className={styles.flagChip}>
             <input
               type="checkbox"
               checked={flagHospitalEr}
@@ -1557,7 +1551,7 @@ export default function SubmissionsPage() {
             />
             Hospital / ER Visit
           </label>
-          <label style={flagLabelStyle} className={styles.flagChip}>
+          <label className={styles.flagChip}>
             <input
               type="checkbox"
               checked={flagMedChange}
@@ -1565,7 +1559,7 @@ export default function SubmissionsPage() {
             />
             Med Change Reported
           </label>
-          <label style={flagLabelStyle} className={styles.flagChip} title="Notes with an open correction or clarification flag">
+          <label className={styles.flagChip} title="Notes with an open correction or clarification flag">
             <input
               type="checkbox"
               checked={flagOpen}
@@ -1574,7 +1568,7 @@ export default function SubmissionsPage() {
             Flagged
           </label>
 
-          <div style={{ flex: 1 }} className={styles.flagsSpacer} />
+          <div className={styles.flagsSpacer} />
 
           {/* Always rendered so its (taller-than-the-checkboxes) box reserves the
               row height — the row no longer grows when a filter is applied. Just
@@ -1582,11 +1576,7 @@ export default function SubmissionsPage() {
           <button
             type="button"
             onClick={clearAllFilters}
-            className={styles.clearFilters}
-            style={{
-              ...clearFiltersBtnStyle,
-              ...(hasAnyFilter ? {} : { visibility: 'hidden', pointerEvents: 'none' }),
-            }}
+            className={`${btn} ${btnSm} ${styles.clearFilters}`}
             aria-hidden={!hasAnyFilter}
             tabIndex={hasAnyFilter ? 0 : -1}
           >
@@ -1972,7 +1962,7 @@ export default function SubmissionsPage() {
                 </thead>
                 <tbody>
                   {showDraftRow && myDraft && (
-                    <tr className={styles.row} data-draft="true" style={{ background: '#fffbeb', borderLeft: '3px solid #f59e0b' }}>
+                    <tr className={styles.row} data-draft="true" style={{ background: '#fffbeb' }}>
                       <td style={tdStyle} className={styles.cSelect}>
                         {/* Draft rows are never bulk-selectable — batch export
                             and archive only apply to submitted notes. */}
@@ -2069,7 +2059,9 @@ export default function SubmissionsPage() {
                           {s.dateOfService}
                         </td>
                         <td style={tdStyle} className={styles.cClient}>
-                          {s.clientName}
+                          <Link href={viewHref} className={styles.clientLink} onClick={event => event.stopPropagation()}>
+                            {s.clientName}
+                          </Link>
                           {s.noteType === 'rn-oversight-visit' && (
                             <span
                               style={{
@@ -2488,115 +2480,13 @@ const bulkMetaStyle: React.CSSProperties = {
   borderRadius: 999,
 };
 
-const tabsStyle: React.CSSProperties = {
-  display: 'flex',
-  gap: 4,
-  marginBottom: 14,
-  borderBottom: '1px solid #e0e0e0',
-};
-
-const tabStyle: React.CSSProperties = {
-  background: 'transparent',
-  border: 'none',
-  borderBottom: '2px solid transparent',
-  padding: '10px 16px',
-  fontSize: 14,
-  fontWeight: 600,
-  color: '#5c6b7a',
-  cursor: 'pointer',
-  fontFamily: 'inherit',
-  marginBottom: -1,
-};
-
-const tabActiveStyle: React.CSSProperties = {
-  background: 'transparent',
-  border: 'none',
-  padding: '10px 16px',
-  fontSize: 14,
-  fontWeight: 700,
-  cursor: 'pointer',
-  fontFamily: 'inherit',
-  color: '#2c3e50',
-  borderBottom: '2px solid #27ae60',
-  marginBottom: -1,
-};
-
-const tabCountStyle: React.CSSProperties = {
-  display: 'inline-block',
-  marginLeft: 6,
-  padding: '1px 8px',
-  background: '#eef1f4',
-  borderRadius: 999,
-  fontSize: 12,
-  fontWeight: 700,
-  color: '#5c6b7a',
-};
-
-const filterBarStyle: React.CSSProperties = {
-  display: 'flex',
-  flexWrap: 'wrap',
-  alignItems: 'center',
-  gap: 8,
-  marginBottom: 10,
-};
-
-const searchWrapStyle: React.CSSProperties = {
-  position: 'relative',
-  flex: '1 1 260px',
-  minWidth: 220,
-};
-
-const searchIconStyle: React.CSSProperties = {
-  position: 'absolute',
-  left: 10,
-  top: '50%',
-  transform: 'translateY(-50%)',
-  color: '#7f8c8d',
-  pointerEvents: 'none',
-};
-
-const searchInputStyle: React.CSSProperties = {
-  width: '100%',
-  padding: '8px 10px 8px 30px',
-  border: '1px solid #dfe5ec',
-  borderRadius: 6,
-  fontSize: 14,
-  fontFamily: 'inherit',
-};
-
-const selectStyle: React.CSSProperties = {
-  // Custom chevron via inline SVG so the dropdown matches the contact page's
-  // form-select look. Native chevron is suppressed with appearance: none.
-  appearance: 'none',
-  WebkitAppearance: 'none',
-  MozAppearance: 'none',
-  padding: '8px 32px 8px 10px',
-  border: '1px solid #dfe5ec',
-  borderRadius: 6,
-  fontSize: 13,
-  fontFamily: 'inherit',
-  background:
-    "white url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23555' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E\") no-repeat right 10px center",
-  backgroundSize: '14px',
-  color: '#2c3e50',
-  cursor: 'pointer',
-};
-
-const dateInputStyle: React.CSSProperties = {
-  padding: '7px 10px',
-  border: '1px solid #dfe5ec',
-  borderRadius: 6,
-  fontSize: 13,
-  fontFamily: 'inherit',
-  color: '#2c3e50',
-  background: 'white',
-};
+const selectStyle = withSelectChevron({});
 
 const hoursStripStyle: React.CSSProperties = {
   marginBottom: 12,
   padding: '10px 14px',
-  background: '#f0f7ff',
-  border: '1px solid #c8def5',
+  background: 'white',
+  border: '1px solid #d5dfe6',
   borderRadius: 8,
 };
 
@@ -2750,27 +2640,6 @@ const pivotTdStyle: React.CSSProperties = {
   color: '#1e293b',
 };
 
-const flagsRowStyle: React.CSSProperties = {
-  display: 'flex',
-  alignItems: 'center',
-  flexWrap: 'wrap',
-  gap: 14,
-  marginBottom: 14,
-  padding: '8px 12px',
-  background: '#f8fafc',
-  borderRadius: 6,
-  border: '1px solid #eef1f4',
-  fontSize: 13,
-};
-
-const flagLabelStyle: React.CSSProperties = {
-  display: 'inline-flex',
-  alignItems: 'center',
-  gap: 6,
-  color: '#2c3e50',
-  cursor: 'pointer',
-};
-
 const resultBannerStyle: React.CSSProperties = {
   display: 'flex',
   alignItems: 'center',
@@ -2813,21 +2682,6 @@ const scopeJumpBtnStyle: React.CSSProperties = {
   fontFamily: 'inherit',
 };
 
-const clearFiltersBtnStyle: React.CSSProperties = {
-  display: 'inline-flex',
-  alignItems: 'center',
-  gap: 4,
-  background: 'white',
-  color: '#5c6b7a',
-  padding: '6px 10px',
-  borderRadius: 6,
-  border: '1px solid #dfe5ec',
-  fontSize: 12,
-  fontWeight: 600,
-  cursor: 'pointer',
-  fontFamily: 'inherit',
-};
-
 const loadingStyle: React.CSSProperties = {
   textAlign: 'center',
   padding: '40px 20px',
@@ -2836,8 +2690,9 @@ const loadingStyle: React.CSSProperties = {
 
 const emptyStyle: React.CSSProperties = {
   textAlign: 'center',
-  padding: '60px 20px',
-  background: '#f9f9f9',
+  padding: '32px 16px',
+  background: 'white',
+  border: '1px solid #d5dfe6',
   borderRadius: 8,
 };
 
@@ -2862,12 +2717,11 @@ const tableStyle: React.CSSProperties = {
 const thStyle: React.CSSProperties = {
   textAlign: 'left',
   padding: '10px 12px',
-  borderBottom: '2px solid #2c3e50',
+  borderBottom: '1px solid #d5dfe6',
+  background: '#f3f6f8',
   color: '#2c3e50',
   fontWeight: 700,
   fontSize: 13,
-  textTransform: 'uppercase',
-  letterSpacing: 0.5,
   whiteSpace: 'nowrap',
   userSelect: 'none',
 };
