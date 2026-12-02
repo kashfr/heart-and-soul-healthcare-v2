@@ -12,13 +12,13 @@ vi.mock('@/lib/authedFetch', () => ({ authedFetch: async () => Response.json({})
 it('keeps a draft through layout changes and clears it when navigating to a different referral', async () => {
   const referral: Referral = {
     id: 'first', source: 'phone', stage: 'new', status: 'new', order: 0,
-    assigneeUid: null, assigneeName: null, statusUpdatedBy: null, statusUpdatedByName: null,
+    statusUpdatedBy: null, statusUpdatedByName: null,
     clientName: 'Sample One', clientEmail: '', clientPhone: '', county: '', program: '',
     details: [], submittedAt: null, updatedAt: null,
   };
   const props = {
-    referral, staff: [], busy: false, canDelete: false, onClose: vi.fn(), onStageChange: vi.fn(),
-    onAssign: vi.fn(), onServiceChange: vi.fn(), onPrint: vi.fn(), onDelete: vi.fn(),
+    referral, busy: false, canDelete: false, onClose: vi.fn(), onStageChange: vi.fn(),
+    onServiceChange: vi.fn(), onPrint: vi.fn(), onDelete: vi.fn(),
   };
   const { rerender } = render(<ReferralDetail {...props} />);
   await screen.findByText('No activity yet.');

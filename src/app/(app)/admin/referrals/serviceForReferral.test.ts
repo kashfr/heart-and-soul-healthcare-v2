@@ -13,8 +13,6 @@ function referral(over: Partial<Referral>): Referral {
     stage: 'new',
     status: 'new',
     order: 0,
-    assigneeUid: null,
-    assigneeName: null,
     statusUpdatedBy: null,
     statusUpdatedByName: null,
     clientName: 'Test Child',

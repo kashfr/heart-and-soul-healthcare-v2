@@ -77,8 +77,6 @@ export interface Referral {
   stage: ReferralStage;
   status: ReferralStatus;
   order: number;
-  assigneeUid: string | null;
-  assigneeName: string | null;
   statusUpdatedBy: string | null;
   statusUpdatedByName: string | null;
   clientName: string;
@@ -151,13 +149,6 @@ export interface ReferralActivity {
   byRole: string | null;
   nextFollowUp?: string | null;
   at: string | null;
-}
-
-export interface StaffOption {
-  uid: string;
-  displayName: string;
-  role: string;
-  active: boolean;
 }
 
 export const REFERRAL_STAGES: ReferralStage[] = [
@@ -255,15 +246,6 @@ export function formatRelative(iso: string | null): string {
   return formatDate(iso);
 }
 
-/** Up-to-two-letter initials for an assignee avatar. */
-export function initials(name: string | null | undefined): string {
-  if (!name) return '?';
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return '?';
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
-}
-
 // Build the ordered field rows shown in both the detail view and the print sheet.
 export function fieldRows(r: Referral): ReferralDetail[] {
   return [
@@ -291,7 +273,7 @@ export function downloadCsv(list: Referral[], context: CsvMatchContext) {
   // saved spreadsheets keep their column positions.
   const headers = [
     'Name', 'Phone', 'Email', 'County', 'Program', 'Source', 'Stage',
-    'Assigned To', 'Received', 'Referred By', 'Details',
+    'Received', 'Referred By', 'Details',
     'Fit', 'Partner Matches', 'Matching Agencies', 'Last Outreach', 'Next Follow-up',
   ];
   const rows = list.map((r) => {
@@ -313,7 +295,6 @@ export function downloadCsv(list: Referral[], context: CsvMatchContext) {
       r.program,
       SOURCE_LABEL[r.source] ?? r.source,
       STAGE_LABEL[r.stage],
-      r.assigneeName ?? '',
       r.submittedAt ? new Date(r.submittedAt).toLocaleString('en-US') : '',
       r.referrerName ?? '',
       r.details.map((d) => `${d.label}: ${formatDateUS(d.value)}`).join(' | '),

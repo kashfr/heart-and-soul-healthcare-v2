@@ -26,9 +26,7 @@ covers it all.
   Physician phone) so "Create Client Record" reads them. A test pins that.
   Hospital, expected discharge, and call notes are rows of their own.
 
-The timeline's first entry says who logged the call. Assigning on save
-assigns the card and, when it goes to someone else, rings their bell with a
-link to the card. No email goes to the family or the office.
+The referral enters the shared New queue. The first timeline entry records who logged the call.
 
 ## Editing
 
@@ -37,7 +35,7 @@ form filled in from `phoneIntake`, the answers saved on the referral.
 `PUT /api/admin/referrals/[id]/phone` re-derives every field from the edited
 answers (`phoneReferralRecord` in `src/lib/referrals.ts`, shared with create),
 keeps who took the call (`takenByName`), and notes on the timeline which
-fields changed. Assignment is changed on the card, not in the form. Website
+fields changed. Website
 referrals can't be edited (they are the family's own words), and neither can
 a phone referral once a client record exists: correct the client record.
 Delete is the card's existing admin-only trash button.

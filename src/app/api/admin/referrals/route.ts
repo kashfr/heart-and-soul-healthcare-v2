@@ -1,11 +1,8 @@
 import { NextResponse } from 'next/server';
 import { requireRole, AdminAuthError } from '@/lib/adminAuthGuard';
-import type { Role } from '@/lib/auth';
-import { assignReferral, createReferral, listReferrals, phoneReferralRecord } from '@/lib/referrals';
+import { createReferral, listReferrals, phoneReferralRecord } from '@/lib/referrals';
 import { summarizeSharesByReferral } from '@/lib/referralShares';
-import { adminDb } from '@/lib/firebaseAdmin';
 import { agencyTodayISO } from '@/lib/verbalOrderServer';
-import { createPortalNotification } from '@/lib/notificationsServer';
 import { phoneReferralFromBody, validatePhoneReferral } from '@/lib/phoneReferralShared';
 
 export const runtime = 'nodejs';
@@ -36,19 +33,15 @@ export async function GET(request: Request) {
   return NextResponse.json({ referrals: withShares });
 }
 
-/** Who a phone referral can be handed to: the people who work the board. */
-const BOARD_ROLES: Role[] = ['admin', 'va'];
-
 /**
  * POST /api/admin/referrals  log a referral taken over the phone.
  * Body: PhoneReferralInput. Creates a 'phone' referral in New, records who
- * took the call, and, when handed to someone else, assigns it and rings
- * their bell. No family or office email: the caller is already talking to us.
+ * took the call. No family or office email: the caller is already talking to us.
  */
 export async function POST(request: Request) {
   let caller;
   try {
-    caller = await requireRole(request, BOARD_ROLES);
+    caller = await requireRole(request, ['admin', 'va']);
   } catch (err) {
     if (err instanceof AdminAuthError) {
       return NextResponse.json({ error: err.message }, { status: err.status });
@@ -68,32 +61,11 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: Object.values(errors)[0], fieldErrors: errors }, { status: 400 });
   }
 
-  let assignee: { uid: string; name: string } | null = null;
-  if (input.assigneeUid) {
-    const u = await adminDb().collection('users').doc(input.assigneeUid).get();
-    const d = u.data() || {};
-    if (!u.exists || d.active === false || !BOARD_ROLES.includes(String(d.role || '') as Role)) {
-      return NextResponse.json({ error: 'That person can’t be assigned referrals.' }, { status: 400 });
-    }
-    assignee = { uid: u.id, name: String(d.displayName || '') };
-  }
-
   const takenBy = caller.profile.displayName || '';
   const { id } = await createReferral(
     { source: 'phone', ...phoneReferralRecord(input, today, takenBy), takenByName: takenBy },
     { caller, text: `Phone referral logged${takenBy ? ` by ${takenBy}` : ''}` },
   );
 
-  if (assignee) {
-    await assignReferral(id, assignee, caller);
-    if (assignee.uid !== caller.uid) {
-      await createPortalNotification(adminDb(), {
-        userId: assignee.uid,
-        kind: 'referral',
-        text: `${takenBy || 'A team member'} logged a phone referral for ${input.clientName.trim()} and assigned it to you. Please follow up with ${input.callerName.trim()}.`,
-        href: `/admin/referrals?open=${encodeURIComponent(id)}`,
-      });
-    }
-  }
   return NextResponse.json({ ok: true, id });
 }

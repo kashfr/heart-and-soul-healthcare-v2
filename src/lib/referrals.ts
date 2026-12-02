@@ -102,7 +102,7 @@ export interface ReferralDetail {
 export type ReferralActivityType =
   | 'created'
   | 'stage_change'
-  | 'assignment'
+  | 'assignment' // Historical timeline entries.
   | 'service_change'
   | 'note'
   | 'contact'
@@ -167,9 +167,7 @@ export interface Referral extends Omit<ReferralInput, 'phoneIntake' | 'takenByNa
   status: ReferralStatus;
   /** Sort position within a stage column (ascending). Newer cards sort first. */
   order: number;
-  assigneeUid: string | null;
-  assigneeName: string | null;
-  /** Who last changed the stage/assignment (audit). Null on never-touched docs. */
+  /** Who last changed the stage (audit). Null on never-touched docs. */
   statusUpdatedBy: string | null;
   statusUpdatedByName: string | null;
   /** When the GAPP provider list (Appendix P) was sent to the family; null if never. */
@@ -267,8 +265,6 @@ export async function createReferral(
     // Negative creation time => newer referrals sort first in an ascending
     // board column, while still leaving room for fractional manual reordering.
     order: -Date.now(),
-    assigneeUid: null as string | null,
-    assigneeName: null as string | null,
     lastOutreachAt: null,
     clientName: clamp(input.clientName, MAX.name),
     clientEmail: clamp(input.clientEmail, MAX.email),
@@ -334,8 +330,6 @@ function toReferral(id: string, data: FirebaseFirestore.DocumentData): Referral 
     stage,
     status: (data.status as ReferralStatus) ?? statusFromStage(stage),
     order,
-    assigneeUid: data.assigneeUid ?? null,
-    assigneeName: data.assigneeName ?? null,
     statusUpdatedBy: data.statusUpdatedBy ?? null,
     statusUpdatedByName: data.statusUpdatedByName ?? null,
     providerListSentAt: toIso(data.providerListSentAt),
@@ -514,7 +508,7 @@ export async function addReferralActivity(
   return serializeActivity(docRef.id, { ...entry, at: created.writeTime });
 }
 
-// --- Mutations (board drag, assignment) ---
+// --- Mutations (board movements) ---
 
 /**
  * Move a referral to a new stage and/or board position. A stage change is
@@ -769,40 +763,6 @@ export async function setReferralService(
     byName: caller.profile.displayName || '',
     byRole: caller.role,
   });
-  return true;
-}
-
-/** Assign (or, with null, unassign) a referral to a staff member. */
-export async function assignReferral(
-  id: string,
-  assignee: { uid: string; name: string } | null,
-  caller: AuthedCaller
-): Promise<boolean> {
-  const ref = adminDb().collection(COLLECTION).doc(id);
-  const snap = await ref.get();
-  if (!snap.exists) return false;
-
-  const prev = snap.data() as FirebaseFirestore.DocumentData;
-  const prevUid: string | null = prev.assigneeUid ?? null;
-  const nextUid = assignee?.uid ?? null;
-
-  await ref.update({
-    assigneeUid: nextUid,
-    assigneeName: assignee?.name ?? null,
-    updatedAt: FieldValue.serverTimestamp(),
-    statusUpdatedBy: caller.uid,
-    statusUpdatedByName: caller.profile.displayName || '',
-  });
-
-  if (prevUid !== nextUid) {
-    await logReferralActivity(id, {
-      type: 'assignment',
-      text: assignee ? `Assigned to ${assignee.name.trim() || 'a team member'}` : 'Unassigned',
-      byUid: caller.uid,
-      byName: caller.profile.displayName || '',
-      byRole: caller.role,
-    });
-  }
   return true;
 }
 

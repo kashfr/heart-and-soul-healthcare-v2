@@ -9,8 +9,7 @@ export const dynamic = 'force-dynamic';
 
 /**
  * PUT /api/admin/referrals/[id]/phone  correct a phone referral's answers.
- * Body: the Log Phone Referral form (assignment is changed on the card, not
- * here). Same roles that can log one.
+ * Body: the Log Phone Referral form. Same roles that can log one.
  */
 export async function PUT(request: Request, { params }: { params: Promise<{ id: string }> }) {
   let caller;

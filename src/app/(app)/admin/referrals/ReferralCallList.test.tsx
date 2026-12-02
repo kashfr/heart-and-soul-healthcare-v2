@@ -15,14 +15,14 @@ function referral(id: string, stage: ReferralStage, nextFollowUp: string | null)
   return {
     id, clientName: id, stage, nextFollowUp, status: 'new', source: 'phone', order: 0,
     clientEmail: '', clientPhone: '', county: '', program: '', details: [],
-    assigneeUid: null, assigneeName: null, statusUpdatedBy: null, statusUpdatedByName: null,
+    statusUpdatedBy: null, statusUpdatedByName: null,
     submittedAt: null, updatedAt: null,
   };
 }
 
 it('keeps the sorted call list navigable when logging a contact moves a referral out of the due queue', async () => {
   const rows = [
-    referral('Bravo', 'contacted', todayEasternISO()), referral('Alpha', 'new', '2020-01-01'),
+    referral('Bravo', 'contacted', todayEasternISO()), { ...referral('Alpha', 'new', '2020-01-01'), assigneeUid: 'former-owner', assigneeName: 'Former Owner' },
     referral('Closed', 'closed', '2020-01-01'), referral('Future', 'new', '2099-01-01'),
   ];
   vi.mocked(authedFetch).mockImplementation(async (path, init) => {
@@ -37,6 +37,12 @@ it('keeps the sorted call list navigable when logging a contact moves a referral
   const button = (name: string) => screen.getByRole('button', { name });
   fireEvent.click(button('Table'));
   await screen.findByRole('table');
+  expect(screen.queryByRole('columnheader', { name: 'Assigned' })).toBeNull();
+  expect(screen.queryByRole('combobox', { name: 'Filter by assignee' })).toBeNull();
+  expect(vi.mocked(authedFetch).mock.calls.map(([url]) => url)).not.toContain('/api/admin/users');
+  fireEvent.click(button('New referrals'));
+  expect(button('Open referral from Alpha')).toBeInTheDocument();
+  expect(screen.queryByText('Former Owner')).toBeNull();
   fireEvent.click(button('Due today or overdue'));
   expect(screen.getByText('2 referrals')).toBeInTheDocument();
   fireEvent.click(button('Name'));

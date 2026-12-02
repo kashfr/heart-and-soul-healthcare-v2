@@ -15,7 +15,6 @@ import {
   emptyPhoneReferral, phoneReferralFromIntake, validatePhoneReferral,
   type PhoneIntake, type PhoneReferralField, type PhoneReferralInput,
 } from '@/lib/phoneReferralShared';
-import type { StaffOption } from './types';
 
 const fieldId = (k: PhoneReferralField) => `phone-referral-${k}`;
 
@@ -28,16 +27,13 @@ function agencyToday(): string {
  * so the notepad version never has to be retyped into a website form. Only
  * the caller's name, a callback number, and the client's name are required;
  * the rest is whatever came up on the call. Saving puts a "Phone Call" card in
- * New, optionally assigned (with a bell) to whoever will follow up.
+ * the shared New stage.
  */
 export default function PhoneReferralModal({
-  staff,
   onClose,
   onCreated,
   editing,
 }: {
-  /** Everyone on staff; only admins and VAs (who work the board) are offered. */
-  staff: StaffOption[];
   onClose: () => void;
   /** Called with the referral's id after a create or a saved edit. */
   onCreated: (id: string) => void;
@@ -48,7 +44,6 @@ export default function PhoneReferralModal({
   const [errors, setErrors] = useState<Partial<Record<PhoneReferralField, string>>>({});
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const assignable = staff.filter((s) => s.role === 'admin' || s.role === 'va');
 
   const set = <K extends keyof PhoneReferralInput>(k: K, v: PhoneReferralInput[K]) => {
     setF((prev) => ({ ...prev, [k]: v }));
@@ -231,21 +226,11 @@ export default function PhoneReferralModal({
             </section>
 
             <section style={section}>
-              <div style={sectionTitle}>{editing ? 'Notes' : 'Notes and Follow-Up'}</div>
+              <div style={sectionTitle}>Notes</div>
               <label style={field}>
                 <span style={label}>Call notes</span>
                 <textarea value={f.callNotes} maxLength={5000} rows={5} onChange={(e) => set('callNotes', e.target.value)} style={{ ...inp, resize: 'vertical' }} placeholder="Anything else from the call: equipment, current services, best time to call back, what you told them…" />
               </label>
-              {!editing && (
-              <label style={field}>
-                <span style={label}>Assign to</span>
-                <select value={f.assigneeUid} onChange={(e) => set('assigneeUid', e.target.value)} style={withSelectChevron({ ...inp, maxWidth: 320 })}>
-                  <option value="">Leave Unassigned</option>
-                  {assignable.map((s) => <option key={s.uid} value={s.uid}>{s.displayName}</option>)}
-                </select>
-                <span style={hint}>They get a notification with a link to the card.</span>
-              </label>
-              )}
             </section>
 
             {err && <div role="alert" style={{ color: '#b3261e', fontSize: 13, fontWeight: 600 }}>{err}</div>}
@@ -278,5 +263,4 @@ const sectionTitle: React.CSSProperties = { fontSize: 12, fontWeight: 700, textT
 const twoCol: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 };
 const field: React.CSSProperties = { display: 'grid', gap: 5, alignContent: 'start' };
 const label: React.CSSProperties = { fontSize: 12, color: '#5c6b7a', fontWeight: 600 };
-const hint: React.CSSProperties = { fontSize: 12, color: '#7f8c8d', lineHeight: 1.45, margin: 0 };
 const inp: React.CSSProperties = { width: '100%', boxSizing: 'border-box', border: '1px solid #d1d5db', borderRadius: 8, padding: '8px 10px', fontSize: 14, fontFamily: 'inherit', color: '#111827' };
