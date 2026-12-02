@@ -1,4 +1,5 @@
 'use client';
+import layout from '../Worklist.module.css';
 
 import { Suspense, useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { btn, btnPrimary, btnSm } from '@/components/buttons';
@@ -99,13 +100,12 @@ function Inner() {
   if (!role || role === 'va') return null;
 
   return (
-    <div style={containerStyle}>
+    <div className={layout.page}>
       <div className="portal-page-width">
-        <header style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', marginBottom: 20 }}>
+        <header className={layout.header}>
           <div>
-            <p style={kickerStyle}>Quality and Safety</p>
-            <h1 style={titleStyle}>Medication Errors</h1>
-            <p style={subtitleStyle}>
+            <h1>Medication Errors</h1>
+            <p className={layout.description}>
               {isReviewer ? 'Every reported medication error, its nursing review, and whether a DBHDD incident report is owed.' : 'The medication error reports you have filed and where their review stands.'}
             </p>
           </div>
@@ -314,10 +314,6 @@ function ReportDetail({ report: r, canReview, canMarkFiled, onClose, onReviewed,
 }
 
 const NAVY = '#1a3a5c';
-const containerStyle: CSSProperties = { minHeight: '70vh', background: '#f5f7fa', paddingBlock: 32 };
-const kickerStyle: CSSProperties = { fontSize: 12, fontWeight: 700, letterSpacing: 1, textTransform: 'uppercase', color: '#27ae60', margin: 0 };
-const titleStyle: CSSProperties = { fontSize: 30, color: '#2c3e50', margin: '4px 0 0' };
-const subtitleStyle: CSSProperties = { color: '#7f8c8d', fontSize: 14.5, marginTop: 6, lineHeight: 1.5, maxWidth: 720 };
 const cardStyle: CSSProperties = { background: 'white', borderWidth: 1, borderStyle: 'solid', borderColor: '#e5e7eb', borderRadius: 12, padding: '16px 18px', marginBottom: 16 };
 const sectionTitleStyle: CSSProperties = { display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700, fontSize: 15, color: NAVY, marginBottom: 12 };
 const listStyle: CSSProperties = { listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 10 };

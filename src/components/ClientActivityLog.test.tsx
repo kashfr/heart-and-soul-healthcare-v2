@@ -11,7 +11,10 @@ it('shows actor, US date, and old/new values and requires confirmation before un
  const onUndone=vi.fn(); render(<ClientActivityLog patientId="client" onUndone={onUndone}/>);
  expect(await screen.findByText('Rosita Lee')).toBeInTheDocument();
  expect(screen.getByText(/10\/15\/2026/)).toBeInTheDocument();
- expect(screen.getByText('Previous Name')).toBeInTheDocument();
+ const comparison = screen.getByText('Compare 1 field');
+ expect(comparison.parentElement).not.toHaveAttribute('open');
+ fireEvent.click(comparison);
+ expect(screen.getByRole('table', {name:'Field changes'})).toHaveTextContent('Previous Name');
  fireEvent.click(screen.getByRole('button',{name:'Undo change'}));
  expect(authedFetch).toHaveBeenCalledTimes(1);
  expect(screen.getByRole('region',{name:'Confirm undo'})).toHaveTextContent('Previous Name');
