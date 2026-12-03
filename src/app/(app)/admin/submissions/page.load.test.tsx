@@ -40,10 +40,14 @@ it('queries the list once as the portal settings arrive', async () => {
     .mockResolvedValueOnce(Response.json({ rows: ids.slice(5).map(row) }));
   vi.mocked(useSettings).mockReturnValue(settings);
   const view = render(<SubmissionsPage />);
+  expect(screen.getByRole('status')).toHaveTextContent('Loading submissions…');
+  expect(screen.getByRole('tab', { name: 'Active —' })).toBeVisible();
   expect(fetchPage).not.toHaveBeenCalled();
   vi.mocked(useSettings).mockReturnValue({ ...settings, ready: true });
   view.rerender(<SubmissionsPage />);
   expect(await screen.findByText('Test client 0')).toBeVisible();
+  expect(screen.queryByText('Loading submissions…')).toBeNull();
+  expect(screen.getByRole('tab', { name: 'Active 7' })).toBeVisible();
   expect(screen.queryByText('Test client 6')).toBeNull();
   vi.mocked(useSettings).mockReturnValue({ ...settings, ready: true, settings: structuredClone(DEFAULT_SETTINGS) });
   view.rerender(<SubmissionsPage />);
