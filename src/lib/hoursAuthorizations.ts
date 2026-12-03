@@ -10,7 +10,7 @@ import {
   where,
 } from 'firebase/firestore';
 import { db } from './firebase';
-import type { HoursAuthorization, HoursBucket, RateBasis } from './shiftHours';
+import type { HoursAuthorization } from './shiftHours';
 
 /**
  * Authorized nursing hours per client, transcribed from the payer's paperwork:
@@ -26,39 +26,8 @@ import type { HoursAuthorization, HoursBucket, RateBasis } from './shiftHours';
  * the patient) so the roster can load every client's authorizations in one
  * query without a collection-group index.
  */
-export const HOURS_AUTH_COLLECTION = 'hoursAuthorizations';
-
-type Raw = Record<string, unknown>;
-
-function toAuth(id: string, data: Raw): HoursAuthorization {
-  const overridesRaw = (data.monthOverrides as Record<string, unknown> | undefined) ?? {};
-  const monthOverrides: Record<string, number> = {};
-  for (const [k, v] of Object.entries(overridesRaw)) {
-    if (typeof v === 'number' && Number.isFinite(v)) monthOverrides[k] = v;
-  }
-  const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
-  // Lines written before the NOW/COMP work carried only hoursPerWeek; read
-  // them as a weekly shift-hours rate so nothing needs a migration to render.
-  const legacyWeekly = num(data.hoursPerWeek);
-  const rateBasis: RateBasis =
-    data.rateBasis === 'day' || data.rateBasis === 'month' || data.rateBasis === 'week' ? data.rateBasis : 'week';
-  const covers: HoursBucket = data.covers === 'oversight' ? 'oversight' : 'shift';
-  return {
-    id,
-    patientId: String(data.patientId || ''),
-    paNumber: String(data.paNumber || ''),
-    kind: data.kind === 'unskilled' ? 'unskilled' : 'skilled',
-    covers,
-    rateBasis,
-    rateHours: 'rateHours' in data ? num(data.rateHours) : legacyWeekly,
-    from: String(data.from || ''),
-    to: String(data.to || ''),
-    monthOverrides,
-    totalUnits: num(data.totalUnits),
-    serviceCode: typeof data.serviceCode === 'string' ? data.serviceCode : '',
-    note: typeof data.note === 'string' ? data.note : '',
-  };
-}
+import { HOURS_AUTH_COLLECTION, toAuth } from './hoursAuthorizationsData';
+export { HOURS_AUTH_COLLECTION } from './hoursAuthorizationsData';
 
 function sortByFromDesc(list: HoursAuthorization[]): HoursAuthorization[] {
   return list.sort((a, b) => b.from.localeCompare(a.from));
@@ -68,7 +37,7 @@ function sortByFromDesc(list: HoursAuthorization[]): HoursAuthorization[] {
 export async function getHoursAuthorizationsForPatient(patientId: string): Promise<HoursAuthorization[]> {
   const q = query(collection(db, HOURS_AUTH_COLLECTION), where('patientId', '==', patientId));
   const snap = await getDocs(q);
-  return sortByFromDesc(snap.docs.map((d) => toAuth(d.id, d.data() as Raw)));
+  return sortByFromDesc(snap.docs.map((d) => toAuth(d.id, d.data() as Record<string, unknown>)));
 }
 
 /** Every client's authorizations (admin roster badges), keyed by patientId. */
@@ -76,7 +45,7 @@ export async function getAllHoursAuthorizations(): Promise<Map<string, HoursAuth
   const snap = await getDocs(collection(db, HOURS_AUTH_COLLECTION));
   const out = new Map<string, HoursAuthorization[]>();
   for (const d of snap.docs) {
-    const a = toAuth(d.id, d.data() as Raw);
+    const a = toAuth(d.id, d.data() as Record<string, unknown>);
     if (!a.patientId) continue;
     const list = out.get(a.patientId) ?? [];
     list.push(a);

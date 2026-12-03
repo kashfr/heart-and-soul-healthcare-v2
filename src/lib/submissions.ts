@@ -14,17 +14,14 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import type { Role } from './auth';
-import { clarificationBlocksNotes, clarificationTurn } from './clarificationShared';
+import { readShiftWindow } from './submissionSummary';
+export { readShiftWindow } from './submissionSummary';
 import type { NoteClarification, ClarificationKind, ClarificationTurn } from './clarificationShared';
 import { db } from './firebase';
-import { VITAL_KEYS, baselineNoteKey } from './vitalRanges';
-import { readVitalsRechecks, recheckBloodPressure, vitalsRecheckFieldKey, MAX_VITALS_RECHECKS, VITALS_RECHECK_COUNT_KEY } from './vitalsRecheck';
-import { hasCriticalVital } from './criticalVitals';
+import { readVitalsRechecks, recheckBloodPressure } from './vitalsRecheck';
 import { normalizeName } from './levenshtein';
 import { noteIsActiveDuplicate } from './duplicateMatch';
 import { normalizeDateISO, sortNotesDesc, type DashboardNote } from './clientDashboardShared';
-import { formatDateUS } from './dateFormat';
-import { readShiftChange } from './shiftChange';
 import { emptyBucketDayHours, splitShiftByDay, type BucketDayHours, type HoursBucket } from './shiftHours';
 
 /**
@@ -246,7 +243,6 @@ export {
   clarificationTurn,
   clarificationTurnLabel,
 } from './clarificationShared';
-import { SUPERVISORY_NOTE_TYPE } from './supervisoryVisit';
 export type { ClarificationKind, ClarificationMessage, ClarificationTurn, NoteClarification } from './clarificationShared';
 
 export interface SubmissionSummary {
@@ -422,214 +418,6 @@ export async function findDuplicateSubmission(args: {
     };
   }
   return null;
-}
-
-// "No incident" sentinel values from the radio options — treat as clean.
-// Shared between getSubmissionListRows and the care-team variant via the
-// mapping helper below.
-const NO_INCIDENT_VALUES = new Set([
-  '',
-  'none',
-  'no',
-  'no incidents',
-  'no incident',
-  'n/a',
-  'na',
-]);
-
-/**
- * The documented clock window of a note, whichever type it is. Shift notes
- * carry q7/q62 start + end (end date included); RN oversight visit notes
- * carry ov_timeIn / ov_timeOut on the visit date. Returning both in one
- * shape lets shiftHours.ts split and total either kind with the same code,
- * while noteType keeps them in separate buckets everywhere they are shown.
- */
-export function readShiftWindow(data: Record<string, unknown>): {
-  shiftStart: string;
-  shiftEnd: string;
-  shiftEndDate: string;
-  totalHours: string;
-} {
-  // A home supervisory visit is not a billed service: no window, so it never
-  // counts toward shift or oversight hours anywhere.
-  if ((data.noteType as string) === SUPERVISORY_NOTE_TYPE) {
-    return { shiftStart: '', shiftEnd: '', shiftEndDate: '', totalHours: '' };
-  }
-  if ((data.noteType as string) === 'rn-oversight-visit') {
-    return {
-      shiftStart: (data.ov_timeIn as string) || '',
-      shiftEnd: (data.ov_timeOut as string) || '',
-      shiftEndDate: normalizeDateISO((data.q6_dateofService as string) || ''),
-      totalHours: '',
-    };
-  }
-  return {
-    shiftStart: (data.q7_shiftStart as string) || '',
-    shiftEnd: (data.q62_shiftEndTime as string) || '',
-    shiftEndDate: (data.q62_shiftEndDate as string) || '',
-    totalHours: (data.q9_totalHours as string) || '',
-  };
-}
-
-// Keep only the vital inputs the list uses. Changes to configured ranges
-// can then update the flags locally without downloading the notes again.
-export type SubmissionListRow = Omit<SubmissionSummary, 'hasAbnormalVitals'> & {
-  vitalFields: Record<string, unknown>;
-};
-
-const listVitalKeys = [
-  'q5_ageYears', 'q4_dateofBirth', 'q16_temperature', 'q17_bloodPressure',
-  'q18_pulse', 'q19_respiration', 'q20_oxygenSaturation', VITALS_RECHECK_COUNT_KEY,
-  ...VITAL_KEYS.flatMap((key) => [baselineNoteKey(key, 'low'), baselineNoteKey(key, 'high')]),
-];
-
-function mapDocToListRow(d: { id: string; data(): Record<string, unknown> }): SubmissionListRow {
-  const data = d.data();
-  const vitalFields: Record<string, unknown> = {};
-  for (const key of listVitalKeys) {
-    if (data[key] != null) vitalFields[key] = data[key];
-  }
-  const count = Math.min(Number(data[VITALS_RECHECK_COUNT_KEY]), MAX_VITALS_RECHECKS);
-  for (let i = 1; i <= count; i++) {
-    for (const vital of VITAL_KEYS) {
-      const key = vitalsRecheckFieldKey(i, vital);
-      if (data[key] != null) vitalFields[key] = data[key];
-    }
-  }
-  const submittedAt = data.submittedAt as Timestamp | null;
-  const archivedAt = data.archivedAt as Timestamp | null | undefined;
-  const nurseArchivedAt = data.nurseArchivedAt as Timestamp | null | undefined;
-  const incidentType = String(data.q56_incidents || '').trim();
-  const incidentDetails = String(data.q57_incidentDetails || '').trim();
-  const hasIncident = Boolean(
-    incidentDetails || !NO_INCIDENT_VALUES.has(incidentType.toLowerCase())
-  );
-  const cosignedAt = data.cosignedAt as Timestamp | null | undefined;
-  const shiftChange = readShiftChange(data);
-  return {
-    id: d.id,
-    clientName: (data.q3_clientName as string) || '',
-    nurseName: (data.q11_nurseName as string) || '',
-    noteType: (data.noteType as string) || '',
-    nonBillable: data.ov_nonBillable === 'Yes',
-    credential: (data.q12_credential as string) || '',
-    nurseId: (data.nurseId as string) || '',
-    diagnosis: (data.q10_primaryDiagnosis as string) || '',
-    dateOfService: formatDateUS((data.q6_dateofService as string) || ''),
-    dateISO: normalizeDateISO((data.q6_dateofService as string) || ''),
-    patientId: (data.patientId as string) || '',
-    ...readShiftWindow(data),
-    submittedAt: submittedAt ? submittedAt.toDate() : null,
-    status: (data.status as string) || 'submitted',
-    archivedAt: archivedAt ? archivedAt.toDate() : null,
-    nurseArchivedAt: nurseArchivedAt ? nurseArchivedAt.toDate() : null,
-    vitalFields,
-    hasCriticalVitals: hasCriticalVital(data),
-    hasIncident,
-    physicianNotified: String(data.q52_physicianNotify || '').toLowerCase() === 'yes',
-    hospitalAdmission: shiftChange.hospitalAdmission,
-    erUrgentCare: shiftChange.erUrgentCare,
-    medChangeReported: shiftChange.medChange,
-    cosignedAt: cosignedAt ? cosignedAt.toDate() : null,
-    cosignedByName: (data.cosignedByName as string) || '',
-    cosignedCredential: (data.cosignedCredential as string) || '',
-    clarificationStatus:
-      ((data.clarification as { status?: string } | undefined)?.status as
-        | 'open'
-        | 'resolved'
-        | undefined) ?? null,
-    clarificationKind:
-      ((data.clarification as { kind?: string } | undefined)?.kind as ClarificationKind | undefined) ?? null,
-    clarificationBlocksNotes: clarificationBlocksNotes(
-      (data.clarification as NoteClarification | undefined) ?? null,
-    ),
-    clarificationTurn: clarificationTurn(
-      (data.clarification as NoteClarification | undefined) ?? null,
-      (data.nurseId as string) || undefined,
-    ),
-  };
-}
-
-/**
- * Get progress note submissions, ordered by date descending.
- * Pass { nurseId } to scope the list to a single nurse (used by nurses viewing
- * their own notes; admin + supervisor call with no args to see everything).
- */
-export async function getSubmissionListRows(
-  options?: { nurseId?: string },
-): Promise<SubmissionListRow[]> {
-  try {
-    const notesRef = collection(db, 'progressNotes');
-    const q = options?.nurseId
-      ? query(notesRef, where('nurseId', '==', options.nurseId))
-      : query(notesRef, orderBy('submittedAt', 'desc'));
-    const snapshot = await getDocs(q);
-
-    const rows = snapshot.docs.map(mapDocToListRow);
-
-    // When filtering by nurseId we skip the orderBy (avoids needing a composite
-    // index) and sort client-side instead.
-    if (options?.nurseId) {
-      rows.sort((a, b) => (b.submittedAt?.getTime() ?? 0) - (a.submittedAt?.getTime() ?? 0));
-    }
-    return rows;
-  } catch (error) {
-    console.error('Error fetching submissions:', error);
-    return [];
-  }
-}
-
-// Firestore caps `in` queries at 30 values. We chunk patientIds at
-// that boundary when querying the care-team's notes; anything above
-// would fire as separate query batches.
-const FIRESTORE_IN_LIMIT = 30;
-
-/**
- * Get every progress note this nurse is allowed to read — her own
- * authored notes PLUS notes for any patient she's on the care team
- * for. Powers the nurse view of /admin/submissions in Phase 3.
- *
- * Three reads:
- *   1. patients where assignedNurseIds array-contains uid → collect
- *      patientIds she has team access to.
- *   2. progressNotes where nurseId == uid → her authored set
- *      (covers notes with NO patientId — those stay author-only).
- *   3. progressNotes where patientId in [chunk] → care-team notes,
- *      chunked at the Firestore `in` cap.
- *
- * Merged by doc id (set-based dedupe so notes she authored for a
- * care-team patient aren't double-counted), then sorted by
- * submittedAt descending client-side. Both list queries return the same fields.
- *
- * Aligned with the Firestore rule's allow-read disjuncts: any note
- * fetched here is either author-matched or care-team-matched.
- */
-export async function getNurseSubmissionListRows(uid: string): Promise<SubmissionListRow[]> {
-  try {
-    const notes = collection(db, 'progressNotes');
-    const [authoredSnap, patientsSnap] = await Promise.all([
-      getDocs(query(notes, where('nurseId', '==', uid))),
-      getDocs(query(collection(db, 'patients'), where('assignedNurseIds', 'array-contains', uid))),
-    ]);
-    const teamIds = patientsSnap.docs.map((patient) => patient.id);
-    const docs = new Map(authoredSnap.docs.map((note) => [note.id, note]));
-    for (let i = 0; i < teamIds.length; i += FIRESTORE_IN_LIMIT) {
-      const chunk = teamIds.slice(i, i + FIRESTORE_IN_LIMIT);
-      const snapshot = await getDocs(query(notes, where('patientId', 'in', chunk)));
-      for (const note of snapshot.docs) {
-        if (!docs.has(note.id)) docs.set(note.id, note);
-      }
-    }
-    const merged = Array.from(docs.values(), mapDocToListRow);
-
-    // No composite index → sort client-side, same pattern as the
-    // nurseId-filtered path of getSubmissionListRows.
-    merged.sort((a, b) => (b.submittedAt?.getTime() ?? 0) - (a.submittedAt?.getTime() ?? 0));
-    return merged;
-  } catch (error) {
-    console.error('Error fetching nurse-accessible submissions:', error);
-    return [];
-  }
 }
 
 /**

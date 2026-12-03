@@ -3,22 +3,20 @@
 import { backdropDismiss } from '@/lib/backdropDismiss';
 import MonthPicker from '@/components/MonthPicker';
 
-import { useCallback, useMemo, useState, useEffect, useRef } from 'react';
+import { useCallback, useMemo, useState, useEffect } from 'react';
 import { btn, btnDanger, btnPrimary, btnSm } from '@/components/buttons';
 import Link from 'next/link';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { Archive as ArchiveIcon, Download, RotateCcw, X, Search, Plus, CheckCircle2, Clock, FileSpreadsheet } from 'lucide-react';
 import {
-  getSubmissionListRows,
-  getNurseSubmissionListRows,
-  type SubmissionListRow,
   setSubmissionsArchive,
   needsCosign,
   clarificationTurnLabel,
   type ArchiveView,
   type SubmissionSummary,
 } from '@/lib/submissions';
-import { hasAnyAbnormalVital } from '@/lib/vitalRanges';
+import { listHours, type HoursPivotRow } from '@/lib/submissionListHours';
+import { useSubmissionPages } from './useSubmissionPages';
 import { loadDraft, deleteDraft, type NoteDraft } from '@/lib/drafts';
 import { authedFetch } from '@/lib/authedFetch';
 import CoSignModal from '@/components/CoSignModal';
@@ -39,25 +37,11 @@ import {
   fmtDollars,
   fmtH,
   fmtUnits,
-  hoursInRange,
-  segmentsToDollars,
   segmentsToUnits,
-  oversightVisitBilling,
-  splitShiftByDay,
-  type HoursAuthorization,
   type OversightVisitBilling,
-  type OversightVisitWindow,
   totalOfSegments,
-  touchesRange,
-  type DaySegment,
-  type HoursBucket,
   type QtyView,
 } from '@/lib/shiftHours';
-import { getAllHoursAuthorizations } from '@/lib/hoursAuthorizations';
-import { getBillingRates, type BillingRate } from '@/lib/billingRates';
-import { resolveRate, resolveRateRow } from '@/lib/billingRatesShared';
-import { getPatients } from '@/lib/patients';
-import { getProgram } from '@/lib/programs';
 import { formatDateUS, formatDateUSFile } from '@/lib/dateFormat';
 import { SUPERVISORY_NOTE_TYPE, canAuthorSupervisoryVisit } from '@/lib/supervisoryVisit';
 import layout from '../Worklist.module.css';
@@ -82,45 +66,10 @@ type Scope = 'active' | 'archived' | 'all' | 'team';
 type SortKey = 'submittedAt' | 'dateOfService' | 'clientName' | 'nurseName' | 'hours' | 'credential' | 'flags';
 type SortDir = 'asc' | 'desc';
 
-function parseDateOfService(mmddyyyy: string): Date | null {
-  const [m, d, y] = mmddyyyy.split('/').map(Number);
-  if (!m || !d || !y) return null;
-  return new Date(y, m - 1, d);
-}
-
 /** Local calendar date as 'YYYY-MM-DD' (the date-of-service convention). */
 function localTodayISO(): string {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
-
-const CREDENTIAL_RANK: Record<string, number> = { RN: 0, LPN: 1, CNA: 2, HHA: 3 };
-function credentialRank(c: string): number {
-  return CREDENTIAL_RANK[(c || '').toUpperCase()] ?? 9;
-}
-
-/** Hours per client/nurse for the pivot under the totals strip. Shift hours
- *  and RN oversight hours are kept apart (they are paid from different
- *  authorization lines and are never summed). */
-interface HoursPivotRow {
-  key: string;
-  hours: number;
-  /** Billable units (each calendar day rounded up separately). */
-  units: number;
-  shifts: number;
-  rnHours: number;
-  rnUnits: number;
-  visits: number;
-  /** Dollars at each client's line rate; null when any counted row lacks a rate. */
-  dollars: number | null;
-  rnDollars: number | null;
-  /** By-day pivot only: who worked that day. By-nurse pivot: the nurse's credential(s). */
-  who?: string;
-}
-
-function csvCell(v: string | number): string {
-  const str = String(v ?? '');
-  return /[",\n]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
 }
 
 function useDebounced<T>(value: T, delay = 250): T {
@@ -142,6 +91,12 @@ function oversightBillTitle(s: SubmissionSummary, b: OversightVisitBilling | und
 }
 
 export default function SubmissionsPage() {
+  const { user } = useAuth();
+  const viewer = useEffectiveUser();
+  return <SubmissionList key={JSON.stringify([user?.uid, viewer.uid, viewer.role])} />;
+}
+
+function SubmissionList() {
   const { user, profile, loading: authLoading } = useAuth();
   // Effective identity: the impersonated nurse when an admin is "viewing as".
   // The list scopes to the effective nurse so an admin previews her view.
@@ -166,14 +121,9 @@ export default function SubmissionsPage() {
     [appSettings.cosign.requiredCredentials],
   );
 
-  const scope: Scope =
-    searchParams.get('view') === 'archived'
-      ? 'archived'
-      : searchParams.get('view') === 'all'
-      ? 'all'
-      : searchParams.get('view') === 'team'
-      ? 'team'
-      : (subDefaults.defaultScope as Scope);
+  const view = searchParams.get('view');
+  const scope: Scope = view === 'active' || view === 'archived' || view === 'all' || view === 'team'
+    ? view : subDefaults.defaultScope;
   const qParam = searchParams.get('q') ?? '';
   // Default sort + direction now come from settings/global so an admin
   // can flip them from /admin/settings without a code change. URL
@@ -202,18 +152,13 @@ export default function SubmissionsPage() {
   const flagHospitalEr = searchParams.get('hosp') === '1';
   const flagMedChange = searchParams.get('med') === '1';
   const flagOpen = searchParams.get('flag') === '1';
-  const page = Math.max(1, Number(searchParams.get('p') || '1'));
+  const requestedPage = Number(searchParams.get('p'));
+  const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
   // Current filter/sort state, carried to the note detail page so its
   // "Back to Submissions" returns to this exact filtered view.
   const returnQs = searchParams.toString();
 
-  const [rows, setRows] = useState<SubmissionListRow[]>([]);
-  const allSubmissions = useMemo<SubmissionSummary[]>(() => rows.map(({ vitalFields, ...summary }) => ({
-    ...summary,
-    hasAbnormalVitals: hasAnyAbnormalVital(vitalFields, appSettings.vitals.rangesByAgeGroup),
-  })), [rows, appSettings.vitals.rangesByAgeGroup]);
-  const [loading, setLoading] = useState(true);
-  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [selected, setSelected] = useState<Map<string, SubmissionSummary>>(new Map());
   const [modalOpen, setModalOpen] = useState(false);
   const [format, setFormat] = useState<ExportFormat>('zip');
   const [exporting, setExporting] = useState(false);
@@ -260,27 +205,6 @@ export default function SubmissionsPage() {
     }, 5000);
     return () => clearTimeout(t);
   }, [searchParams, router]);
-
-  const requestId = useRef(0);
-  const signedInUid = user?.uid;
-  const reloadSubmissions = useCallback(async () => {
-    if (!signedInUid || !effectiveUid || !role || role === 'va') return;
-    const request = ++requestId.current;
-    const next = role === 'nurse'
-      ? await getNurseSubmissionListRows(effectiveUid)
-      : await getSubmissionListRows();
-    if (request === requestId.current) {
-      setRows(next);
-      setLoading(false);
-    }
-  }, [signedInUid, effectiveUid, role]);
-
-  useEffect(() => {
-    setRows([]);
-    setLoading(true);
-    if (!authLoading) void reloadSubmissions();
-    return () => { requestId.current++; };
-  }, [authLoading, reloadSubmissions]);
 
   // Load the caller's own draft (if any). Re-runs when the draftSaved toast
   // fires so the banner reflects a just-saved draft without a hard refresh.
@@ -360,55 +284,6 @@ export default function SubmissionsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isRn, authLoading, settingsReady, subDefaults.rnDefaultsToNeedsCosign]);
 
-  // Scope filter (independent per role).
-  // The 'team' scope is nurse-only — it shows notes for patients
-  // she's on the care team for BUT was authored by someone else.
-  // Archive state still applies via the nurse-personal archive field
-  // so a nurse can hide team notes from her view without affecting
-  // anyone else.
-  const scoped = useMemo(() => {
-    const key: 'archivedAt' | 'nurseArchivedAt' = isNurse ? 'nurseArchivedAt' : 'archivedAt';
-    if (scope === 'team') {
-      const myUid = effectiveUid;
-      return allSubmissions.filter(
-        (s) => s[key] == null && s.nurseId && s.nurseId !== myUid,
-      );
-    }
-    if (scope === 'all') return allSubmissions;
-    return allSubmissions.filter((s) =>
-      scope === 'archived' ? s[key] != null : s[key] == null
-    );
-  }, [allSubmissions, scope, isNurse, effectiveUid]);
-
-  const activeCount = useMemo(() => {
-    const key: 'archivedAt' | 'nurseArchivedAt' = isNurse ? 'nurseArchivedAt' : 'archivedAt';
-    return allSubmissions.filter((s) => s[key] == null).length;
-  }, [allSubmissions, isNurse]);
-  const archivedCount = allSubmissions.length - activeCount;
-  // Team count: only relevant for nurses. Counts active (non-personally-
-  // archived) notes authored by other care-team members. Used to label
-  // the Care team tab and to suppress the tab entirely when she has no
-  // team-visible notes yet.
-  const teamCount = useMemo(() => {
-    if (!isNurse) return 0;
-    const myUid = effectiveUid;
-    return allSubmissions.filter(
-      (s) => s.nurseArchivedAt == null && s.nurseId && s.nurseId !== myUid,
-    ).length;
-  }, [allSubmissions, isNurse, effectiveUid]);
-
-  // List of unique nurses for the admin filter dropdown.
-  const nurseOptions = useMemo(() => {
-    const set = new Set<string>();
-    allSubmissions.forEach((s) => s.nurseName && set.add(s.nurseName));
-    return Array.from(set).sort();
-  }, [allSubmissions]);
-  const clientOptions = useMemo(() => {
-    const set = new Set<string>();
-    allSubmissions.forEach((s) => s.clientName && set.add(s.clientName));
-    return Array.from(set).sort();
-  }, [allSubmissions]);
-
   // Memoized so the range does not shift under a midnight boundary mid-session.
   const todayIso = useMemo(() => localTodayISO(), []);
   const { fromISO: rangeFrom, toISO: rangeTo } = useMemo(
@@ -417,151 +292,31 @@ export default function SubmissionsPage() {
   );
   const rangeActive = Boolean(rangeFrom || rangeTo);
 
-  // Each note's hours cut at midnight (shiftHours.ts), computed once per load.
-  // Drives the range filter (a 19:00 to 07:00 shift on 8/31 belongs to
-  // September too), the Hours column, and the totals strip, so the numbers
-  // agree with the client Hours tab and the roster badges.
-  // Each client's authorizations, so RN oversight visits bill only up to the
-  // month's authorized hours (the same cap the client Hours tab applies).
-  const [authsByPatient, setAuthsByPatient] = useState<Map<string, HoursAuthorization[]>>(new Map());
-  // RN oversight: the month's first visit bills the authorization, later
-  // visits that month bill nothing (shiftHours.oversightVisitBilling).
-  // Archived notes are not billed and do not use up the month.
-  const oversightBillingById = useMemo(() => {
-    const byPatient = new Map<string, OversightVisitWindow[]>();
-    for (const s of allSubmissions) {
-      if (s.noteType !== 'rn-oversight-visit' || s.archivedAt || !s.patientId || !s.dateISO || !s.shiftStart || !s.shiftEnd) continue;
-      const list = byPatient.get(s.patientId) ?? [];
-      list.push({ id: s.id, dateISO: s.dateISO, timeIn: s.shiftStart, timeOut: s.shiftEnd });
-      byPatient.set(s.patientId, list);
-    }
-    const out = new Map<string, OversightVisitBilling>();
-    for (const [pid, visits] of byPatient) {
-      for (const [id, b] of oversightVisitBilling(authsByPatient.get(pid) ?? [], visits)) out.set(id, b);
-    }
-    return out;
-  }, [allSubmissions, authsByPatient]);
+  const params = new URLSearchParams();
+  for (const name of ['q', 'cred', 'nurse', 'client', 'abn', 'inc', 'phy', 'cosign', 'hosp', 'med', 'flag']) {
+    const value = searchParams.get(name);
+    if (value) params.set(name, value);
+  }
+  params.set('view', scope);
+  params.set('sort', sortParam);
+  params.set('dir', dirParam);
+  if (rangeFrom) params.set('from', rangeFrom);
+  if (rangeTo) params.set('to', rangeTo);
+  const listQuery = params.toString();
+  const target = isViewingAs ? effectiveUid ?? undefined : undefined;
+  const { index, rows, pageSize: loadedPageSize, loading, error: loadError, refresh: reloadSubmissions } =
+    useSubmissionPages(listQuery, page, !authLoading && settingsReady && !!user && !!effectiveUid && !!role && role !== 'va', target);
+  const submissions = rows ?? [];
+  const ids = index?.ids;
+  const matchCount = ids?.length ?? 0;
+  const { activeCount = 0, archivedCount = 0, teamCount = 0, clientOptions = [], nurseOptions = [], crossScopeCounts, hoursStats } = index ?? {};
+  const totalCount = activeCount + archivedCount;
+  const scopeCount = scope === 'team' ? teamCount : scope === 'all' ? totalCount : scope === 'archived' ? archivedCount : activeCount;
 
-  const segmentsById = useMemo(() => {
-    const m = new Map<string, DaySegment[]>();
-    for (const s of allSubmissions) {
-      const bill = oversightBillingById.get(s.id);
-      // A zero-hour segment keeps a non-billable visit inside date-range views.
-      m.set(s.id, bill ? [{ dateISO: s.dateISO, hours: bill.billableHours }] : splitShiftByDay(s));
-    }
-    return m;
-  }, [allSubmissions, oversightBillingById]);
-
-  // Hours a row contributes to the current view: the in-range slice when a
-  // range is set, else the whole shift / visit. RN oversight visits (time in
-  // to time out) are a separate bucket: shown in a blue chip, totalled apart,
-  // never added to shift hours. null when the note has no usable window.
-  const rowHours = useCallback(
-    (s: SubmissionSummary): number | null => {
-      const segs = segmentsById.get(s.id) ?? [];
-      if (segs.length === 0) return null;
-      return rangeActive ? hoursInRange(segs, rangeFrom, rangeTo) : totalOfSegments(segs);
-    },
-    [segmentsById, rangeActive, rangeFrom, rangeTo],
-  );
-  const isOversight = (s: SubmissionSummary) => s.noteType === 'rn-oversight-visit';
-  /** How many flag badges the Flags column shows for a row (the Flags sort). */
-  const flagCount = (s: SubmissionSummary): number =>
-    [
-      s.hasCriticalVitals || s.hasAbnormalVitals,
-      s.hasIncident,
-      s.physicianNotified,
-      s.hospitalAdmission || s.erUrgentCare,
-      s.medChangeReported,
-      needsCosign(s, requiredCosignCreds),
-      s.clarificationStatus === 'open',
-      s.clarificationBlocksNotes,
-    ].filter(Boolean).length;
-
-  // A note is in range when any of its days is. Notes with no usable day
-  // segments (no hours and no times) fall back to the date of service.
-  const noteTouchesRange = useCallback(
-    (s: SubmissionSummary): boolean => {
-      const segs = segmentsById.get(s.id) ?? [];
-      if (segs.length > 0) return touchesRange(segs, rangeFrom, rangeTo);
-      if (!s.dateISO) return false;
-      if (rangeFrom && s.dateISO < rangeFrom) return false;
-      if (rangeTo && s.dateISO > rangeTo) return false;
-      return true;
-    },
-    [segmentsById, rangeFrom, rangeTo],
-  );
-
-  // Hours are an owner-only surface (billing + parent questions); the
-  // effective role hides the column while previewing a nurse's view.
   const showHours = role === 'admin';
-
-  // The billing rate table (owner-only) plus each client's program, so the
-  // dollar view can price every day at the rate in force for that program
-  // and bucket on that date.
-  const [rates, setRates] = useState<BillingRate[]>([]);
-  const [programByPatient, setProgramByPatient] = useState<Map<string, string>>(new Map());
-  useEffect(() => {
-    if (!showHours) return;
-    let cancelled = false;
-    Promise.all([getBillingRates(), getPatients(), getAllHoursAuthorizations()])
-      .then(([r, patients, auths]) => {
-        if (cancelled) return;
-        setRates(r);
-        setProgramByPatient(new Map(patients.map((p) => [p.id || '', p.program || ''])));
-        setAuthsByPatient(auths);
-      })
-      .catch((err) => console.error('Billing rates load failed:', err));
-    return () => { cancelled = true; };
-  }, [showHours]);
-
-  const bucketOf = (s: SubmissionSummary): HoursBucket => (s.noteType === 'rn-oversight-visit' ? 'oversight' : 'shift');
-  const rateResolverFor = useCallback(
-    (s: SubmissionSummary) => {
-      const program = s.patientId ? programByPatient.get(s.patientId) || '' : '';
-      const bucket = bucketOf(s);
-      // The note author's credential picks a credential-specific row (GAPP
-      // pays LPN and RN shifts differently); an "any nurse" row is the fallback.
-      return (dateISO: string) => resolveRate(rates, program, bucket, dateISO, s.credential);
-    },
-    [rates, programByPatient],
-  );
-  /** The row's day segments inside the current range. */
-  const rowSegments = useCallback(
-    (s: SubmissionSummary): DaySegment[] =>
-      (segmentsById.get(s.id) ?? []).filter(
-        (seg) => (!rangeActive || !rangeFrom || seg.dateISO >= rangeFrom) && (!rangeActive || !rangeTo || seg.dateISO <= rangeTo),
-      ),
-    [segmentsById, rangeActive, rangeFrom, rangeTo],
-  );
-  /** "45 units × $24.36 (NOW/COMP, any nurse)" for the $ cell's tooltip. */
-  const rateHint = useCallback(
-    (s: SubmissionSummary): string => {
-      const program = s.patientId ? programByPatient.get(s.patientId) || '' : '';
-      const segs = rowSegments(s);
-      const first = segs[0];
-      if (!program || !first) return 'Not linked to a client on the roster, so no program to price by.';
-      const row = resolveRateRow(rates, program, bucketOf(s), first.dateISO, s.credential);
-      const programLabel = getProgram(program)?.label || program;
-      if (!row) return `No billing rate for ${programLabel} ${bucketOf(s) === 'oversight' ? 'RN oversight' : 'shift hours'}${s.credential ? ` (${s.credential})` : ''}. Add one under Settings → Billing Rates.`;
-      return `${fmtUnits(segmentsToUnits(segs))} units × ${fmtDollars(row.ratePerUnit)} (${programLabel}, ${row.credential || 'any nurse'}${row.serviceCode ? `, ${row.serviceCode}${row.modifier ? ` ${row.modifier}` : ''}` : ''})`;
-    },
-    [rates, programByPatient, rowSegments],
-  );
-  /** Billable units for a row (each day rounded up to whole units). */
-  const rowUnits = useCallback((s: SubmissionSummary): number => segmentsToUnits(rowSegments(s)), [rowSegments]);
-  // Dollars for a row's in-view hours: each day priced at the rate in force
-  // for the client's program. null when the note is unlinked, the program
-  // has no rate row, or any day is unpriced.
-  const rowDollars = useCallback(
-    (s: SubmissionSummary): number | null => {
-      if (!s.patientId) return null;
-      const segs = rowSegments(s);
-      if (segs.length === 0) return null;
-      return segmentsToDollars(segs, rateResolverFor(s));
-    },
-    [rowSegments, rateResolverFor],
-  );
+  const { segments, rowHours, rowUnits, rowDollars, rateHint, oversightBillingById } =
+    useMemo(() => listHours(index?.billing ?? null, rangeFrom, rangeTo), [index?.billing, rangeFrom, rangeTo]);
+  const isOversight = (s: SubmissionSummary) => s.noteType === 'rn-oversight-visit';
   /** A row's quantity in the chosen view. */
   const rowQty = useCallback(
     (s: SubmissionSummary, h: number): string => (qtyView === 'units' ? fmtUnits(rowUnits(s)) : fmtH(h)),
@@ -576,8 +331,6 @@ export default function SubmissionsPage() {
     [rowDollars],
   );
 
-  // Defined here (rather than after `sorted`) so the cross-scope-counts memo
-  // below can short-circuit when nothing is filtered.
   const hasAnyFilter =
     !!qParam ||
     !!credParam ||
@@ -594,264 +347,19 @@ export default function SubmissionsPage() {
     sortParam !== subDefaults.defaultSort ||
     dirParam !== subDefaults.defaultDir;
 
-  // Search + filters.
-  const filtered = useMemo(() => {
-    const q = qParam.trim().toLowerCase();
-    return scoped.filter((s) => {
-      if (q) {
-        const hay =
-          `${s.clientName} ${s.nurseName} ${s.diagnosis} ${s.dateOfService}`.toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
-      if (credParam && s.credential !== credParam) return false;
-      if (nurseParam && s.nurseName !== nurseParam) return false;
-      if (clientParam && s.clientName !== clientParam) return false;
-      if (flagAbnormal && !s.hasAbnormalVitals) return false;
-      if (flagIncident && !s.hasIncident) return false;
-      if (flagPhysNotified && !s.physicianNotified) return false;
-      if (flagNeedsCosign && !needsCosign(s, requiredCosignCreds)) return false;
-      if (flagHospitalEr && !(s.hospitalAdmission || s.erUrgentCare)) return false;
-      if (flagMedChange && !s.medChangeReported) return false;
-      if (flagOpen && s.clarificationStatus !== 'open') return false;
-      if (rangeActive && !noteTouchesRange(s)) return false;
-      return true;
-    });
-  }, [
-    scoped,
-    qParam,
-    credParam,
-    nurseParam,
-    clientParam,
-    flagAbnormal,
-    flagIncident,
-    flagPhysNotified,
-    flagNeedsCosign,
-    flagHospitalEr,
-    flagMedChange,
-    flagOpen,
-    rangeActive,
-    noteTouchesRange,
-  ]);
-
-  // Keep the bulk-action selection in lockstep with what's actually visible.
-  // Without this, narrowing the search after selecting (or switching scope
-  // tabs) leaves a stale "39 selected" pinned to the bulk bar even though
-  // only 17 rows match — confusing, and worse, the export would actually
-  // act on all 39. Re-trimming on every filter change keeps the counter
-  // honest and matches the user's mental model: "selection = what I see
-  // checked." Returns `prev` unchanged when no IDs were dropped so React
-  // skips an unnecessary re-render.
+  // Keep selections across pages; reconcile them against the full matching
+  // ID list when filters, permissions or writes change the result.
   useEffect(() => {
-    const visibleIds = new Set(filtered.map((s) => s.id));
-    setSelected((prev) => {
-      let dropped = false;
-      const next = new Set<string>();
-      for (const id of prev) {
-        if (visibleIds.has(id)) next.add(id);
-        else dropped = true;
-      }
-      return dropped ? next : prev;
+    if (!ids) return;
+    const matches = new Set(ids);
+    setSelected(prev => {
+      const next = new Map(prev);
+      for (const [id] of next) if (!matches.has(id)) next.delete(id);
+      for (const row of rows ?? []) if (next.has(row.id)) next.set(row.id, row);
+      return next.size !== prev.size || rows?.some(row => prev.has(row.id) && prev.get(row.id) !== row) ? next : prev;
     });
-  }, [filtered]);
+  }, [ids, rows]);
 
-  // Cross-scope match counts — apply every filter EXCEPT scope to the full
-  // submission set, then bucket by archived state. Powers the "0 in Active —
-  // try Archived (3)" affordance so a search that lands in the wrong tab
-  // doesn't dead-end. Skipped entirely when no filter is active.
-  const crossScopeCounts = useMemo(() => {
-    if (!hasAnyFilter) return null;
-    const q = qParam.trim().toLowerCase();
-    const archivedKey: 'archivedAt' | 'nurseArchivedAt' = isNurse
-      ? 'nurseArchivedAt'
-      : 'archivedAt';
-    let active = 0;
-    let archived = 0;
-    for (const s of allSubmissions) {
-      if (q) {
-        const hay = `${s.clientName} ${s.nurseName} ${s.diagnosis} ${s.dateOfService}`.toLowerCase();
-        if (!hay.includes(q)) continue;
-      }
-      if (credParam && s.credential !== credParam) continue;
-      if (nurseParam && s.nurseName !== nurseParam) continue;
-      if (clientParam && s.clientName !== clientParam) continue;
-      if (flagAbnormal && !s.hasAbnormalVitals) continue;
-      if (flagIncident && !s.hasIncident) continue;
-      if (flagPhysNotified && !s.physicianNotified) continue;
-      if (flagNeedsCosign && !needsCosign(s, requiredCosignCreds)) continue;
-      if (flagHospitalEr && !(s.hospitalAdmission || s.erUrgentCare)) continue;
-      if (flagMedChange && !s.medChangeReported) continue;
-      if (flagOpen && s.clarificationStatus !== 'open') continue;
-      if (rangeActive && !noteTouchesRange(s)) continue;
-      if (s[archivedKey] != null) archived++;
-      else active++;
-    }
-    return { active, archived, total: active + archived };
-  }, [
-    hasAnyFilter,
-    allSubmissions,
-    isNurse,
-    qParam,
-    credParam,
-    nurseParam,
-    clientParam,
-    flagAbnormal,
-    flagIncident,
-    flagPhysNotified,
-    flagNeedsCosign,
-    flagHospitalEr,
-    flagMedChange,
-    flagOpen,
-    rangeActive,
-    noteTouchesRange,
-  ]);
-
-  // Sort.
-  const sorted = useMemo(() => {
-    const copy = [...filtered];
-    copy.sort((a, b) => {
-      let av: string | number | null = '';
-      let bv: string | number | null = '';
-      if (sortParam === 'submittedAt') {
-        av = a.submittedAt?.getTime() ?? 0;
-        bv = b.submittedAt?.getTime() ?? 0;
-      } else if (sortParam === 'dateOfService') {
-        av = parseDateOfService(a.dateOfService)?.getTime() ?? 0;
-        bv = parseDateOfService(b.dateOfService)?.getTime() ?? 0;
-      } else if (sortParam === 'clientName') {
-        av = a.clientName.toLowerCase();
-        bv = b.clientName.toLowerCase();
-      } else if (sortParam === 'hours') {
-        av = rowHours(a) ?? -1;
-        bv = rowHours(b) ?? -1;
-      } else if (sortParam === 'credential') {
-        // Skill order (RN, LPN, CNA, HHA), not alphabetical.
-        av = credentialRank(a.credential);
-        bv = credentialRank(b.credential);
-      } else if (sortParam === 'flags') {
-        av = flagCount(a);
-        bv = flagCount(b);
-      } else {
-        av = a.nurseName.toLowerCase();
-        bv = b.nurseName.toLowerCase();
-      }
-      if (av < bv) return dirParam === 'asc' ? -1 : 1;
-      if (av > bv) return dirParam === 'asc' ? 1 : -1;
-      // Ties (same credential, same flag count) fall back to newest service
-      // date so a grouped column still reads chronologically.
-      return (parseDateOfService(b.dateOfService)?.getTime() ?? 0) - (parseDateOfService(a.dateOfService)?.getTime() ?? 0);
-    });
-    return copy;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filtered, sortParam, dirParam, rowHours, requiredCosignCreds]);
-
-  // Totals for the whole filtered list (not just the page): the number the
-  // owner reads off when a parent asks "how many hours did we use in
-  // September". Shift hours and RN oversight hours are totalled separately.
-  const hoursStats = useMemo(() => {
-    if (!showHours) return null;
-    let hours = 0;
-    let shifts = 0;
-    let rnHours = 0;
-    let visits = 0;
-    let dollars: number | null = 0;
-    let rnDollars: number | null = 0;
-    let unpriced = 0;
-    const byClient = new Map<string, HoursPivotRow>();
-    const byNurse = new Map<string, HoursPivotRow>();
-    const byDay = new Map<string, HoursPivotRow & { nurses: Set<string> }>();
-    const credsByNurse = new Map<string, Set<string>>();
-    let units = 0;
-    let rnUnits = 0;
-    const blank = (key: string): HoursPivotRow => ({ key, hours: 0, units: 0, shifts: 0, rnHours: 0, rnUnits: 0, visits: 0, dollars: 0, rnDollars: 0 });
-    const addMoney = (cur: number | null, add: number | null) => (cur == null || add == null ? null : cur + add);
-    const bump = (m: Map<string, HoursPivotRow>, key: string, h: number, u: number, d: number | null, rn: boolean) => {
-      const b = m.get(key) ?? blank(key);
-      if (rn) {
-        b.rnHours += h;
-        b.rnUnits += u;
-        b.visits += 1;
-        b.rnDollars = addMoney(b.rnDollars, d);
-      } else {
-        b.hours += h;
-        b.units += u;
-        b.shifts += 1;
-        b.dollars = addMoney(b.dollars, d);
-      }
-      m.set(key, b);
-    };
-    for (const s of sorted) {
-      const h = rowHours(s);
-      if (h == null) continue;
-      const rn = isOversight(s);
-      const u = rowUnits(s);
-      const d = rowDollars(s);
-      if (d == null) unpriced += 1;
-      if (rn) {
-        visits += 1;
-        rnHours += h;
-        rnUnits += u;
-        rnDollars = addMoney(rnDollars, d);
-      } else {
-        shifts += 1;
-        hours += h;
-        units += u;
-        dollars = addMoney(dollars, d);
-      }
-      bump(byClient, s.clientName || '(no client)', h, u, d, rn);
-      bump(byNurse, s.nurseName || '(no nurse)', h, u, d, rn);
-      if (s.credential) {
-        const set = credsByNurse.get(s.nurseName || '(no nurse)') ?? new Set<string>();
-        set.add(s.credential);
-        credsByNurse.set(s.nurseName || '(no nurse)', set);
-      }
-      // By day: each calendar day carries exactly the hours worked on it
-      // (an overnight shift lands on two days), rounded and priced per day.
-      const rateFor = rateResolverFor(s);
-      for (const seg of rowSegments(s)) {
-        const b = byDay.get(seg.dateISO) ?? { ...blank(seg.dateISO), nurses: new Set<string>() };
-        const segDollars = s.patientId ? segmentsToDollars([seg], rateFor) : null;
-        const segUnits = segmentsToUnits([seg]);
-        if (rn) {
-          b.rnHours += seg.hours;
-          b.rnUnits += segUnits;
-          b.visits += 1;
-          b.rnDollars = addMoney(b.rnDollars, segDollars);
-        } else {
-          b.hours += seg.hours;
-          b.units += segUnits;
-          b.shifts += 1;
-          b.dollars = addMoney(b.dollars, segDollars);
-        }
-        if (s.nurseName) b.nurses.add(s.nurseName);
-        byDay.set(seg.dateISO, b);
-      }
-    }
-    const round = (n: number) => Math.round(n * 100) / 100;
-    const roundMoney = (n: number | null) => (n == null ? null : round(n));
-    const finish = (m: Map<string, HoursPivotRow>) =>
-      Array.from(m.values())
-        .map((b) => ({ ...b, hours: round(b.hours), rnHours: round(b.rnHours), dollars: roundMoney(b.dollars), rnDollars: roundMoney(b.rnDollars) }))
-        .sort((a, b) => b.hours - a.hours || b.rnHours - a.rnHours || a.key.localeCompare(b.key));
-    const days = Array.from(byDay.values())
-      .map((b) => ({ ...b, hours: round(b.hours), rnHours: round(b.rnHours), dollars: roundMoney(b.dollars), rnDollars: roundMoney(b.rnDollars), who: Array.from(b.nurses).sort().join(', ') }))
-      .sort((a, b) => b.key.localeCompare(a.key));
-    return {
-      hours: round(hours),
-      units,
-      shifts,
-      rnHours: round(rnHours),
-      rnUnits,
-      visits,
-      dollars: roundMoney(dollars),
-      rnDollars: roundMoney(rnDollars),
-      unpriced,
-      clients: byClient.size,
-      nurses: byNurse.size,
-      byClient: finish(byClient),
-      byNurse: finish(byNurse).map((b) => ({ ...b, who: Array.from(credsByNurse.get(b.key) ?? []).sort().join(' / ') })),
-      byDay: days,
-    };
-  }, [sorted, rowHours, rowUnits, rowDollars, rowSegments, rateResolverFor, showHours]);
   const [pivot, setPivot] = useState<'' | 'client' | 'nurse' | 'day'>('');
   // Pivot column sort. Resets to each pivot's natural order when you switch
   // pivots (days newest first, clients / nurses by most hours).
@@ -878,69 +386,36 @@ export default function SubmissionsPage() {
   // CSV of the filtered list with per-row hours: the billing worksheet. Same
   // rows as the totals strip, so what is exported is what was on screen.
   const exportHoursCsv = async () => {
-    if (!user || !hoursStats) return;
-    const header = [
-      'Date of service', 'Client', 'Nurse', 'Credential', 'Note type', 'Start', 'End date', 'End',
-      'Total hours', 'Shift hours in range', 'RN oversight hours in range', 'Units in range', 'Amount in range', 'Submitted at', 'Note ID',
-    ];
-    const lines = [header.join(',')];
-    for (const s of sorted) {
-      const h = rowHours(s);
-      const rn = isOversight(s);
-      lines.push([
-        s.dateOfService,
-        s.clientName,
-        s.nurseName,
-        s.credential,
-        rn ? 'RN oversight visit' : s.noteType === SUPERVISORY_NOTE_TYPE ? 'Home supervisory visit' : 'Shift note',
-        s.shiftStart,
-        formatDateUS(s.shiftEndDate),
-        s.shiftEnd,
-        s.totalHours,
-        h == null || rn ? '' : fmtH(h),
-        h == null || !rn ? '' : fmtH(h),
-        h == null ? '' : fmtUnits(rowUnits(s)),
-        (() => { const d = rowDollars(s); return d == null ? '' : d.toFixed(2); })(),
-        s.submittedAt ? s.submittedAt.toLocaleString('en-US') : '',
-        s.id,
-      ].map(csvCell).join(','));
+    if (!user || !hoursStats || busy) return;
+    setBusy(true);
+    try {
+      const response = await authedFetch('/api/admin/submissions/search', {
+        method: 'POST', body: JSON.stringify({ query: listQuery, exportCsv: true, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }),
+      });
+      if (!response.ok) throw new Error('Could not export submission hours. Please retry.');
+      const result = await response.json() as { csv: string; ids: string[] };
+      const suffix = rangeActive ? `${formatDateUSFile(rangeFrom) || 'start'}_to_${formatDateUSFile(rangeTo) || 'today'}` : 'all-dates';
+      triggerDownload(new Blob([result.csv], { type: 'text/csv;charset=utf-8' }), `shift-notes-hours_${suffix}.csv`);
+      await logExport(user, { submissionIds: result.ids, count: result.ids.length, format: 'hours-csv',
+        dateRangeStart: rangeFrom || null, dateRangeEnd: rangeTo || null });
+    } catch (error) {
+      alert(error instanceof Error ? error.message : 'Could not export submission hours.');
+    } finally {
+      setBusy(false);
     }
-    lines.push('');
-    lines.push(['Shift hours', fmtH(hoursStats.hours)].join(','));
-    lines.push(['Shifts', String(hoursStats.shifts)].join(','));
-    lines.push(['RN oversight hours', fmtH(hoursStats.rnHours)].join(','));
-    lines.push(['RN visits', String(hoursStats.visits)].join(','));
-    lines.push(['Shift units', fmtUnits(hoursStats.units)].join(','));
-    lines.push(['RN oversight units', fmtUnits(hoursStats.rnUnits)].join(','));
-    lines.push(['Shift amount', hoursStats.dollars == null ? 'n/a (missing rate)' : hoursStats.dollars.toFixed(2)].join(','));
-    lines.push(['RN oversight amount', hoursStats.rnDollars == null ? 'n/a (missing rate)' : hoursStats.rnDollars.toFixed(2)].join(','));
-    lines.push(['Range', describeRange({ fromISO: rangeFrom, toISO: rangeTo })].join(','));
-    const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8' });
-    const suffix = rangeFrom || rangeTo
-      ? `${formatDateUSFile(rangeFrom) || 'start'}_to_${formatDateUSFile(rangeTo) || 'today'}`
-      : 'all-dates';
-    triggerDownload(blob, `shift-notes-hours_${suffix}.csv`);
-    await logExport(user, {
-      submissionIds: sorted.map((s) => s.id),
-      count: sorted.length,
-      format: 'hours-csv',
-      dateRangeStart: rangeFrom || null,
-      dateRangeEnd: rangeTo || null,
-    });
   };
 
   // Pagination — page size from /admin/settings, with a fallback for
   // the brief window before the settings hook hydrates on first paint.
-  const pageSize = subDefaults.pageSize || FALLBACK_PAGE_SIZE;
-  const pageCount = Math.max(1, Math.ceil(sorted.length / pageSize));
+  const pageSize = loadedPageSize || subDefaults.pageSize || FALLBACK_PAGE_SIZE;
+  const pageCount = Math.max(1, Math.ceil(matchCount / pageSize));
   const safePage = Math.min(page, pageCount);
   const pageStart = (safePage - 1) * pageSize;
-  const pageEnd = Math.min(pageStart + pageSize, sorted.length);
-  const submissions = sorted.slice(pageStart, pageEnd);
+  const pageEnd = Math.min(pageStart + pageSize, matchCount);
 
   const setScope = (next: Scope) => {
-    setSelected(new Set());
-    updateParams({ view: next === 'active' ? null : next, p: null });
+    setSelected(new Map());
+    updateParams({ view: next === subDefaults.defaultScope ? null : next, p: null });
   };
 
   const setSort = (key: SortKey) => {
@@ -953,7 +428,7 @@ export default function SubmissionsPage() {
 
   const clearAllFilters = () => {
     setQueryInput('');
-    setSelected(new Set());
+    setSelected(new Map());
     updateParams({
       q: null,
       cred: null,
@@ -976,10 +451,10 @@ export default function SubmissionsPage() {
     });
   };
 
-  const selectedIds = useMemo(() => Array.from(selected), [selected]);
+  const selectedIds = useMemo(() => Array.from(selected.keys()), [selected]);
   const selectedSubmissions = useMemo(
-    () => sorted.filter((s) => selected.has(s.id)),
-    [sorted, selected]
+    () => Array.from(selected.values()),
+    [selected]
   );
 
   const dateRange = useMemo(() => {
@@ -1028,11 +503,12 @@ export default function SubmissionsPage() {
     };
   }, [isRn, selectedSubmissions, user?.uid]);
 
-  const toggleRow = (id: string) => {
+  const toggleRow = (row: SubmissionSummary) => {
+    const id = row.id;
     setSelected((prev) => {
-      const next = new Set(prev);
+      const next = new Map(prev);
       if (next.has(id)) next.delete(id);
-      else next.add(id);
+      else next.set(id, row);
       return next;
     });
   };
@@ -1041,14 +517,14 @@ export default function SubmissionsPage() {
     setSelected((prev) => {
       const ids = submissions.map((s) => s.id);
       const allOnPage = ids.every((id) => prev.has(id));
-      const next = new Set(prev);
+      const next = new Map(prev);
       if (allOnPage) ids.forEach((id) => next.delete(id));
-      else ids.forEach((id) => next.add(id));
+      else submissions.forEach(row => next.set(row.id, row));
       return next;
     });
   };
 
-  const clearSelection = () => setSelected(new Set());
+  const clearSelection = () => setSelected(new Map());
 
   const handleBulkArchive = async (action: 'archive' | 'restore') => {
     if (!user || !role || isViewingAs) return;
@@ -1067,13 +543,7 @@ export default function SubmissionsPage() {
         action,
         { uid: user.uid, displayName: user.displayName, role }
       );
-      setRows((prev) =>
-        prev.map((s) => {
-          if (!selected.has(s.id)) return s;
-          const key = isNurse ? 'nurseArchivedAt' : 'archivedAt';
-          return { ...s, [key]: action === 'archive' ? new Date() : null };
-        })
-      );
+      reloadSubmissions();
       clearSelection();
     } catch (err) {
       console.error(`Failed to ${action}:`, err);
@@ -1099,15 +569,9 @@ export default function SubmissionsPage() {
         action,
         { uid: user.uid, displayName: user.displayName, role }
       );
-      setRows((prev) =>
-        prev.map((item) => {
-          if (item.id !== s.id) return item;
-          const key = isNurse ? 'nurseArchivedAt' : 'archivedAt';
-          return { ...item, [key]: action === 'archive' ? new Date() : null };
-        })
-      );
+      reloadSubmissions();
       setSelected((prev) => {
-        const next = new Set(prev);
+        const next = new Map(prev);
         next.delete(s.id);
         return next;
       });
@@ -1138,9 +602,9 @@ export default function SubmissionsPage() {
         const body = await res.json().catch(() => ({}));
         throw new Error(body.error || `Delete failed (${res.status})`);
       }
-      setRows((prev) => prev.filter((item) => item.id !== s.id));
+      reloadSubmissions();
       setSelected((prev) => {
-        const next = new Set(prev);
+        const next = new Map(prev);
         next.delete(s.id);
         return next;
       });
@@ -1352,7 +816,7 @@ export default function SubmissionsPage() {
             className={styles.tab}
             title="Search across active + archived"
           >
-            All <span className={styles.count}>{allSubmissions.length}</span>
+            All <span className={styles.count}>{totalCount}</span>
           </button>
           {/* Care team tab — nurse-only. Surfaces notes for patients
               she's on the care team for that were authored by other
@@ -1586,25 +1050,25 @@ export default function SubmissionsPage() {
             the current scope has zero hits, surfaces matches in other scopes
             as one-click switches so a search doesn't dead-end on the wrong
             tab. */}
-        {hasAnyFilter && (
+        {hasAnyFilter && index && (
           <div
             style={{
               ...resultBannerStyle,
-              ...(sorted.length === 0 && crossScopeCounts && crossScopeCounts.total > 0
+              ...(matchCount === 0 && crossScopeCounts && crossScopeCounts.total > 0
                 ? resultBannerEmptyStyle
-                : sorted.length === 0
+                : matchCount === 0
                   ? resultBannerNoneStyle
                   : resultBannerHitStyle),
             }}
           >
-            {sorted.length > 0 && (
+            {matchCount > 0 && (
               <>
                 <strong style={{ fontSize: 15, color: '#0f172a' }}>
-                  {sorted.length} {sorted.length === 1 ? 'match' : 'matches'}
+                  {matchCount} {matchCount === 1 ? 'match' : 'matches'}
                 </strong>
                 <span style={{ color: '#475569', fontSize: 13 }}>
-                  {sorted.length !== scoped.length && (
-                    <> · filtered from {scoped.length} in {scope === 'all' ? 'All' : scope === 'archived' ? 'Archived' : 'Active'}</>
+                  {matchCount !== scopeCount && (
+                    <> · filtered from {scopeCount} in {scope === 'all' ? 'All' : scope === 'archived' ? 'Archived' : 'Active'}</>
                   )}
                   {pageCount > 1 && (
                     <> · showing {pageStart + 1}–{pageEnd}</>
@@ -1612,7 +1076,7 @@ export default function SubmissionsPage() {
                 </span>
               </>
             )}
-            {sorted.length === 0 && (
+            {matchCount === 0 && (
               <>
                 <strong style={{ fontSize: 15, color: '#7c2d12' }}>
                   No matches in {scope === 'all' ? 'All' : scope === 'archived' ? 'Archived' : 'Active'}
@@ -1646,7 +1110,7 @@ export default function SubmissionsPage() {
         {/* Bulk actions stay hidden during view-as: archive/restore and
             co-sign are live writes, and a "(read-only)" preview must not
             offer them. */}
-        {!isViewingAs && selected.size > 0 && (
+        {!loading && !loadError && !isViewingAs && selected.size > 0 && (
           <div style={bulkBarStyle} className={styles.bulkBar}>
             <span style={{ fontWeight: 600, color: '#2c3e50' }}>
               {selected.size} selected
@@ -1707,7 +1171,7 @@ export default function SubmissionsPage() {
 
         {/* Hours strip (owner only): totals for the whole filtered list plus
             an optional by-client / by-nurse pivot and a CSV of the rows. */}
-        {!loading && hoursStats && sorted.length > 0 && (
+        {!loading && hoursStats && matchCount > 0 && (
           <div style={hoursStripStyle}>
             {/* Row 1: the numbers. Row 2: what they cover. Row 3: the
                 controls, always on their own line, so toggling $ (which adds
@@ -1872,17 +1336,19 @@ export default function SubmissionsPage() {
           </div>
         )}
 
-        {loading ? (
+        {loadError ? (
+          <div style={emptyStyle} role="alert"><p>{loadError}</p><button className={btn} onClick={reloadSubmissions}>Retry</button></div>
+        ) : loading ? (
           <div style={loadingStyle}>
             <p>Loading submissions...</p>
           </div>
-        ) : sorted.length === 0 && !showDraftRow ? (
+        ) : matchCount === 0 && !showDraftRow ? (
           <div style={emptyStyle}>
             <p style={emptyTitleStyle}>
-              {allSubmissions.length === 0 ? 'No Submissions Yet' : 'No Matches'}
+              {totalCount === 0 ? 'No Submissions Yet' : 'No Matches'}
             </p>
             <p style={emptySubStyle}>
-              {allSubmissions.length === 0
+              {totalCount === 0
                 ? 'Submitted progress notes will appear here.'
                 : 'Try clearing a filter or broadening your search.'}
             </p>
@@ -2044,7 +1510,7 @@ export default function SubmissionsPage() {
                             type="checkbox"
                             checked={isSelected}
                             disabled={isViewingAs}
-                            onChange={() => toggleRow(s.id)}
+                            onChange={() => toggleRow(s)}
                             aria-label={`Select ${s.clientName} ${s.dateOfService}`}
                             style={checkboxStyle}
                           />
@@ -2111,7 +1577,7 @@ export default function SubmissionsPage() {
                         {showHours && (() => {
                           const h = rowHours(s);
                           const rn = isOversight(s);
-                          const total = totalOfSegments(segmentsById.get(s.id) ?? []);
+                          const total = totalOfSegments(segments(s));
                           const partial = h != null && rangeActive && Math.abs(total - h) >= 0.01;
                           return (
                             <td
@@ -2136,7 +1602,7 @@ export default function SubmissionsPage() {
                               ) : (
                                 <>
                                   <strong style={{ color: '#0f172a' }}>{rowQty(s, h)}</strong>
-                                  {partial && <span style={{ color: '#94a3b8', fontSize: 11 }}> of {qtyView === 'units' ? fmtUnits(segmentsToUnits(segmentsById.get(s.id) ?? [])) : fmtH(total)}</span>}
+                                  {partial && <span style={{ color: '#94a3b8', fontSize: 11 }}> of {qtyView === 'units' ? fmtUnits(segmentsToUnits(segments(s))) : fmtH(total)}</span>}
                                 </>
                               )}
                               {h != null && <small className={styles.compactLabel}> {QTY_VIEW_LABEL[qtyView].toLowerCase()}</small>}
@@ -2440,11 +1906,11 @@ export default function SubmissionsPage() {
             // doesn't try to re-act on them, then reload from Firestore so the
             // pills + buttons reflect the new cosignedAt timestamps.
             setSelected((prev) => {
-              const next = new Set(prev);
+              const next = new Map(prev);
               for (const id of cosignedIds) next.delete(id);
               return next;
             });
-            await reloadSubmissions();
+            reloadSubmissions();
             // Auto-clear the toast after a few seconds.
             setTimeout(() => setCosignToast(0), 5000);
           }}
