@@ -24,6 +24,19 @@
 .search input { width: 100%; min-width: 0; height: 40px; font: inherit; font-size: 14px; border: 0; outline: 0; background: transparent; }
 .search:only-child { grid-column: 1 / -1; }
 .filter { height: 42px; }
+.checkFilters { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; padding: 8px 12px; background: white; border: 1px solid var(--rule); border-radius: 8px; }
+.checkFilters strong { margin-right: 6px; font-size: 14px; }
+.checkFilters button { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 4px 9px; border: 1px solid var(--rule); border-radius: 6px; background: white; color: var(--ink); font: 600 13px/1.3 system-ui, sans-serif; cursor: pointer; }
+.checkFilters button:hover { border-color: var(--quiet); }
+.checkFilters button[aria-pressed=true] { background: var(--ink); color: white; border-color: var(--ink); }
+.checkFilters button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.checkFilters button span { padding-inline: 5px; border-radius: 4px; background: #eaf2fa; color: var(--ink); font-variant-numeric: tabular-nums; }
+.findings { display: grid; gap: 4px; list-style: none; margin: 0 14px 10px; padding: 0; }
+.detail .findings { margin: 8px 0; }
+.findings li { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 8px; padding: 5px 10px; background: #fffaee; border-left: 3px solid #ce9943; color: var(--ink); font-size: 13px; overflow-wrap: anywhere; }
+.findings strong { color: #795214; }
+.findings [data-severity=error] { background: #fdf5f3; border-color: #be675d; }
+.findings [data-severity=error] strong { color: #8a3026; }
 .results { gap: 12px; margin: 0 0 8px; color: var(--quiet); font-size: 13px; }
 .results button { background: transparent; border: 0; cursor: pointer; }
 
@@ -65,6 +78,7 @@
   .clinical, .columnHeads > :nth-child(3) { display: none; }
 }
 @container (max-width: 620px) {
+  .checkFilters strong { width: 100%; }
   .toolbar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .search { grid-column: 1 / -1; }
   .header { margin: 8px 0 12px; }
