@@ -274,6 +274,8 @@ export type RateBasis = 'day' | 'week' | 'month';
 export const UNITS_PER_HOUR = 4;
 
 export interface HoursAuthorization {
+  /** Manual card placement. When absent, expired lines go in the archive. */
+  archived?: boolean;
   id?: string;
   patientId: string;
   /** Prior-authorization number as printed on the letter / Therap line. */
