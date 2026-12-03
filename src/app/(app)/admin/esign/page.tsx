@@ -1,4 +1,5 @@
 'use client';
+import { PortalLoadingPanel } from '@/components/PortalLoadingPanel';
 import layout from '../Worklist.module.css';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -147,7 +148,7 @@ export default function EsignPage() {
     }
   };
 
-  if (!ready) return <div className={layout.page}><div className="portal-page-width"><div style={emptyStyle}>Loading…</div></div></div>;
+  if (!ready) return <div className={layout.page}><div className="portal-page-width"><PortalLoadingPanel label="Loading signature requests…" /></div></div>;
   if (!allowed) {
     return (
       <div className={layout.page}>
@@ -259,7 +260,7 @@ export default function EsignPage() {
         </div>
 
         {loading && packets.length === 0 ? (
-          <div style={emptyStyle}>Loading…</div>
+          <PortalLoadingPanel label="Loading signature requests…" />
         ) : error ? (
           <div style={{ ...emptyStyle, color: '#b3261e' }}>
             <p role="alert">{error}</p>

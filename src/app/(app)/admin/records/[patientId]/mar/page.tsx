@@ -1,5 +1,6 @@
 'use client';
 
+import { PortalLoadingPanel } from '@/components/PortalLoadingPanel';
 import { useEffect, useMemo, useState } from 'react';
 import { btn, btnIcon, btnPrimary } from '@/components/buttons';
 import Link from 'next/link';
@@ -405,7 +406,7 @@ export default function MonthlyMarPage() {
         </div>
 
         {loading ? (
-          <div style={emptyStyle}>Loading…</div>
+          <PortalLoadingPanel label="Loading medication record…" />
         ) : !patient ? (
           <div style={emptyStyle}>Client not found.</div>
         ) : (
@@ -475,7 +476,7 @@ export default function MonthlyMarPage() {
             </div>
 
             {monthLoading ? (
-              <div style={emptyStyle}>Loading month…</div>
+              <PortalLoadingPanel label="Loading month…" compact />
             ) : rows.length === 0 ? (
               <div style={emptyStyle}>No medication orders applied during {monthLabel(month)}.</div>
             ) : (

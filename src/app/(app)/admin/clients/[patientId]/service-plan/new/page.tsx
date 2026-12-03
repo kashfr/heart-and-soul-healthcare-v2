@@ -1,5 +1,8 @@
 'use client';
 
+import AdminLoading from '@/app/(app)/admin/loading';
+
+import { PortalLoadingPanel } from '@/components/PortalLoadingPanel';
 import FromVisitBanner from '@/components/FromVisitBanner';
 import { btn, btnPrimary } from '@/components/buttons';
 import { Suspense, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
@@ -49,7 +52,7 @@ function todayAgencyISO(): string {
 export default function NewServicePlanPage() {
   return (
     <AuthGuard allow={['admin', 'supervisor']}>
-      <Suspense fallback={null}>
+      <Suspense fallback={<AdminLoading />}>
         <Inner />
       </Suspense>
     </AuthGuard>
@@ -207,7 +210,7 @@ function Inner() {
     );
   }
   if (!form || patient === undefined) {
-    return <div style={containerStyle}><div className="portal-page-width"><div style={{ color: '#7f8c8d', fontSize: 13.5 }}>Loading...</div></div></div>;
+    return <div style={containerStyle}><div className="portal-page-width"><PortalLoadingPanel label="Loading service plan…" /></div></div>;
   }
 
   const fe = (k: ServicePlanErrorKey) => (showErrors ? errors[k] : undefined);

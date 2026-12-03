@@ -1,5 +1,6 @@
 'use client';
 
+import { PortalLoadingPanel } from '@/components/PortalLoadingPanel';
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronLeft, ChevronRight, X, History, Pill } from 'lucide-react';
@@ -646,7 +647,7 @@ export default function MedChart({ patientId, patientName, initialDate, onClose,
 
         <div style={content}>
           {loading || dayLoading ? (
-            <div style={emptyCard}>Loading…</div>
+            <PortalLoadingPanel label="Loading medications…" compact />
           ) : rows.length === 0 && extras.length === 0 ? (
             <div style={emptyCard}>No medications were on the MAR for this day.</div>
           ) : (
@@ -696,7 +697,7 @@ export default function MedChart({ patientId, patientName, initialDate, onClose,
                   {expandedOrderId === order.id && (
                     <div style={timelineBox}>
                       {timelineLoading === order.id ? (
-                        <div style={timelineEmpty}>Loading history…</div>
+                        <PortalLoadingPanel label="Loading history…" compact />
                       ) : (timelines[order.id || ''] || []).length === 0 ? (
                         <div style={timelineEmpty}>No administrations recorded yet.</div>
                       ) : (

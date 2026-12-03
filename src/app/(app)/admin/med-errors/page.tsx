@@ -1,4 +1,7 @@
 'use client';
+
+import AdminLoading from '@/app/(app)/admin/loading';
+import { PortalLoadingPanel } from '@/components/PortalLoadingPanel';
 import layout from '../Worklist.module.css';
 
 import { Suspense, useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
@@ -21,7 +24,7 @@ import { formatDateUS } from '@/lib/dateFormat';
  */
 export default function MedErrorsPage() {
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<AdminLoading />}>
       <Inner />
     </Suspense>
   );
@@ -129,7 +132,7 @@ function Inner() {
             </span>
           </div>
           {reports === null ? (
-            <div style={mutedStyle}>Loading…</div>
+            <PortalLoadingPanel label="Loading medication error reports…" />
           ) : error ? (
             <div style={errRowStyle}><AlertTriangle size={14} /> Reports couldn&apos;t be loaded. <button type="button" className={`${btn} ${btnSm}`} style={{ marginLeft: 'auto' }} onClick={reload}>Retry</button></div>
           ) : visible.length === 0 ? (

@@ -1,5 +1,6 @@
 'use client';
 
+import { PortalLoadingPanel } from '@/components/PortalLoadingPanel';
 import { useEffect, useState, type CSSProperties } from 'react';
 import { btn, btnPrimary, btnSm } from '@/components/buttons';
 import Link from 'next/link';
@@ -82,7 +83,7 @@ export default function ServicePlanSection({ patientId, canAuthor }: Props) {
       </div>
 
       {loadError && <div style={errBox}>{loadError}</div>}
-      {!loadError && plans === undefined && <div style={muted}>Loading...</div>}
+      {!loadError && plans === undefined && <PortalLoadingPanel label="Loading service plans…" compact />}
       {!loadError && plans !== undefined && !current && (
         <div style={muted}>No service plan on file.{canAuthor ? ' Write one so the care team and a surveyor can see what services this client receives and why.' : ''}</div>
       )}

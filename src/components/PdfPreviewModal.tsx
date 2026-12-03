@@ -1,5 +1,6 @@
 'use client';
 
+import { PortalLoadingPanel } from '@/components/PortalLoadingPanel';
 import { backdropDismiss } from '@/lib/backdropDismiss';
 import { useEffect, useState } from 'react';
 import { btn } from '@/components/buttons';
@@ -86,7 +87,7 @@ export default function PdfPreviewModal({ title, url, blob, onClose }: { title: 
           ) : blobUrl ? (
             <iframe src={blobUrl} title={title} style={frameStyle} />
           ) : (
-            <div style={msgStyle}>Loading…</div>
+            <PortalLoadingPanel label="Loading document preview…" compact />
           )}
         </div>
       </div>

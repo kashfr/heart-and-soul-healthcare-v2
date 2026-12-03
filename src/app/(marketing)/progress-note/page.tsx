@@ -1,5 +1,6 @@
 'use client';
 
+import { PortalLoadingPanel } from '@/components/PortalLoadingPanel';
 import { useCallback, useMemo, useState, useEffect, useRef, Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { useViewAs, ViewAsWriteBlock } from '@/components/ImpersonationProvider';
@@ -2304,19 +2305,7 @@ function ProgressNotePageInner() {
   if (!firebaseLoaded) {
     return (
       <div className={`${styles.container} ${styles.wrap}`}>
-        <div style={{ textAlign: 'center', padding: '60px 20px' }}>
-          <div style={{
-            width: '40px',
-            height: '40px',
-            border: '4px solid #e0e0e0',
-            borderTop: '4px solid #27ae60',
-            borderRadius: '50%',
-            animation: 'spin 0.8s linear infinite',
-            margin: '0 auto 16px',
-          }} />
-          <p style={{ color: '#666', fontSize: '15px', margin: 0 }}>Loading patient data...</p>
-          <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
-        </div>
+        <PortalLoadingPanel label="Loading patient data…" />
       </div>
     );
   }
@@ -3329,7 +3318,7 @@ function ProgressNoteContent() {
 
 export default function ProgressNotePage() {
   return (
-    <Suspense fallback={<div style={{ textAlign: 'center', padding: '40px 20px' }}><p>Loading...</p></div>}>
+    <Suspense fallback={<PortalLoadingPanel label="Loading progress note…" />}>
       <ProgressNoteContent />
     </Suspense>
   );

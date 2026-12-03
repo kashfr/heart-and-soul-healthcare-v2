@@ -1,5 +1,6 @@
 'use client';
 
+import { PortalLoadingPanel } from '@/components/PortalLoadingPanel';
 import { useCallback, useEffect, useState } from 'react';
 import { btn, btnPrimary, btnSm } from '@/components/buttons';
 import Link from 'next/link';
@@ -492,7 +493,7 @@ export default function LinkNotesPage() {
       )}
 
       {loading ? (
-        <p style={subStyle}>Loading…</p>
+        <PortalLoadingPanel label="Loading notes…" />
       ) : (queue?.length ?? 0) === 0 ? (
         <div style={{ ...cardStyle, textAlign: 'center', color: '#5c6b7a' }}>
           <p style={{ margin: 0, fontSize: 14 }}>

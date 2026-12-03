@@ -1,4 +1,7 @@
 'use client';
+
+import AdminLoading from '@/app/(app)/admin/loading';
+import { PortalLoadingPanel } from '@/components/PortalLoadingPanel';
 import layout from '../Worklist.module.css';
 import FaxSupportingSendModal from '@/components/FaxSupportingSendModal';
 
@@ -36,7 +39,7 @@ import { confirmAsync } from '@/lib/confirmDialog';
  */
 export default function VerbalOrdersPage() {
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<AdminLoading />}>
       <VerbalOrdersInner />
     </Suspense>
   );
@@ -217,7 +220,7 @@ function VerbalOrdersInner() {
           </div>
 
           {orders === null ? (
-            <div style={mutedStyle}>Loading…</div>
+            <PortalLoadingPanel label="Loading verbal orders…" />
           ) : error ? (
             <div style={errRowStyle}><AlertTriangle size={14} /> Verbal orders couldn&apos;t be loaded. <button type="button" className={`${btn} ${btnSm}`} style={{ marginLeft: 'auto' }} onClick={reload}>Retry</button></div>
           ) : visible.length === 0 ? (

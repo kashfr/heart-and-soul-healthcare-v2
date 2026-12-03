@@ -1,5 +1,6 @@
 'use client';
 
+import { PortalLoadingPanel } from '@/components/PortalLoadingPanel';
 import { AssistantClientAccessSettings } from '@/components/AssistantClientAccessSettings';
 import { canCreateClientFromReferral } from '@/lib/referralPermissions';
 import type { Role } from '@/lib/auth';
@@ -205,18 +206,17 @@ export default function AdminSettingsPage() {
     if (!dirty) { setDraft(settings); setPpotScheduleText(formatPpotDays(settings.fax)); }
   }, [settings, dirty]);
 
-  if (authLoading) return null;
   // Wait for the SAVED settings before showing the form. SettingsProvider
   // serves DEFAULT_SETTINGS until the GET resolves; rendering the form against
   // those defaults shows values that aren't actually saved (e.g. the cosign
   // auto-apply toggle defaults to ON), with the button reading "Saved" — which
   // misleads the admin about the current config and risks saving defaults over
   // real values. Hold until `ready` so the form always reflects what's stored.
-  if (!ready) {
+  if (authLoading || !ready) {
     return (
       <div className={`${layout.page} ${styles.settings}`}>
         <div className="portal-page-width">
-          <p style={{ color: '#7f8c8d' }}>Loading settings…</p>
+          <PortalLoadingPanel label="Loading settings…" />
         </div>
       </div>
     );

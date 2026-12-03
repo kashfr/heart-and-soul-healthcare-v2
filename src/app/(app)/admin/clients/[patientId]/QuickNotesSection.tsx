@@ -1,5 +1,6 @@
 'use client';
 
+import { PortalLoadingPanel } from '@/components/PortalLoadingPanel';
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useViewAsGuard } from '@/components/ImpersonationProvider';
 import { btn, btnPrimary, btnSm } from '@/components/buttons';
@@ -145,7 +146,7 @@ export default function QuickNotesSection({ patientId, actor, onToast }: QuickNo
       </div>
 
       {!loaded ? (
-        <div style={emptyStyle}>Loading…</div>
+        <PortalLoadingPanel label="Loading quick notes…" compact />
       ) : loadError ? (
         <div style={errorRowStyle}>
           <AlertTriangle size={14} style={{ flexShrink: 0 }} /> Quick notes couldn&apos;t be loaded.

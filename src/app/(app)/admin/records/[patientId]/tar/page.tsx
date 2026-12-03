@@ -1,5 +1,6 @@
 'use client';
 
+import { PortalLoadingPanel } from '@/components/PortalLoadingPanel';
 import { useEffect, useMemo, useState } from 'react';
 import { btn, btnIcon, btnPrimary } from '@/components/buttons';
 import Link from 'next/link';
@@ -212,7 +213,7 @@ export default function MonthlyTarPage() {
   if (loading) {
     return (
       <div style={containerStyle}>
-        <div className="portal-page-width"><div style={emptyStyle}>Loading…</div></div>
+        <div className="portal-page-width"><PortalLoadingPanel label="Loading treatment record…" /></div>
       </div>
     );
   }
@@ -390,7 +391,7 @@ export default function MonthlyTarPage() {
               performed by family or another non-agency caregiver, recorded by the nurse. Entries cannot be
               edited once saved; a correction is recorded as a new entry. A future day can&apos;t be
               charted: you record what happened, not what will.
-              {monthLoading ? ' Loading this month…' : ''}
+              {monthLoading && <PortalLoadingPanel label="Loading this month…" compact />}
             </div>
 
             {!canChartAny && (

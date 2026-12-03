@@ -1,5 +1,6 @@
 'use client';
 
+import { PortalLoadingPanel } from '@/components/PortalLoadingPanel';
 import { backdropDismiss } from '@/lib/backdropDismiss';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { btn, btnDanger, btnPrimary, btnSm } from '@/components/buttons';
@@ -118,7 +119,7 @@ export default function AgenciesPage() {
         </div>
 
         {loading ? (
-          <div style={emptyStyle}>Loading…</div>
+          <PortalLoadingPanel label="Loading agencies…" />
         ) : error ? (
           <div style={{ ...emptyStyle, color: '#b3261e' }}>
             {error}

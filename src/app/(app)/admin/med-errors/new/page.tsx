@@ -1,5 +1,8 @@
 'use client';
 
+import { PortalLoadingPanel } from '@/components/PortalLoadingPanel';
+import AdminLoading from '@/app/(app)/admin/loading';
+
 import { Suspense, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { btn, btnPrimary } from '@/components/buttons';
 import Link from 'next/link';
@@ -8,7 +11,7 @@ import { AlertTriangle, CheckCircle2, ShieldAlert, X } from 'lucide-react';
 import { useAuth, useEffectiveUser } from '@/components/AuthProvider';
 import SignatureCanvas, { type SignatureCanvasHandle } from '@/components/SignatureCanvas';
 import { getPatients, getPatientsForNurse, type Patient } from '@/lib/patients';
-import { getAdministrationsForDay, getMarOrders, type MarAdministration, type MarOrder } from '@/lib/mar';
+import { getAdministrationsForDayStrict, getMarOrdersStrict, type MarAdministration, type MarOrder } from '@/lib/mar';
 import { withSelectChevron } from '@/lib/selectChevron';
 import { MED_ROUTES } from '@/lib/marShared';
 import { getNotesForPatient } from '@/lib/submissions';
@@ -54,7 +57,7 @@ function nowLocal(): string {
  */
 export default function NewMedErrorPage() {
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<AdminLoading />}>
       <Inner />
     </Suspense>
   );
@@ -67,7 +70,7 @@ function Inner() {
   const isStaff = role === 'admin' || role === 'supervisor';
   const canFile = !isViewingAs && (isStaff || !!credential);
 
-  const [patients, setPatients] = useState<Patient[]>([]);
+  const [patients, setPatients] = useState<Patient[] | null>(null);
   // The error usually happened the same shift it was found, so occurrence
   // defaults to the discovery time (marked approximate); the nurse adjusts it
   // if she knows better. A blank here would also hide the charted-dose picker.
@@ -75,8 +78,9 @@ function Inner() {
     const now = nowLocal();
     return { ...EMPTY_MED_ERROR_INPUT, patientId: presetPatient, discoveredAt: now, occurredAt: now, occurredApprox: true };
   });
-  const [orders, setOrders] = useState<MarOrder[]>([]);
-  const [dayAdmins, setDayAdmins] = useState<MarAdministration[]>([]);
+  const [orderResult, setOrderResult] = useState<{ patientId: string; rows: MarOrder[] | null }>();
+  const [doseResult, setDoseResult] = useState<{ patientId: string; date: string; rows: MarAdministration[] | null }>();
+  const orders = orderResult?.patientId === form.patientId ? orderResult.rows : undefined;
   const [medMode, setMedMode] = useState<'order' | 'other'>('order');
   const [careTeam, setCareTeam] = useState<Array<{ uid: string; name: string; credential: string }>>([]);
   const [errors, setErrors] = useState<MedErrorFieldErrors>({});
@@ -101,16 +105,17 @@ function Inner() {
     };
   }, [user?.uid, role, isStaff]);
 
-  const patient = useMemo(() => patients.find((p) => p.id === form.patientId) || null, [patients, form.patientId]);
+  const patient = useMemo(() => patients?.find((p) => p.id === form.patientId) || null, [patients, form.patientId]);
 
   // Orders for the med picker; charted doses for the occurrence date so the
   // report can point at the exact MAR entry.
   useEffect(() => {
     if (!form.patientId) return;
     let cancelled = false;
-    getMarOrders(form.patientId).then((list) => {
-      // Replace, never merge: a client switch must not show the previous chart's orders.
-      if (!cancelled) setOrders(list.filter((o) => o.status === 'active'));
+    getMarOrdersStrict(form.patientId).then((list) => {
+      if (!cancelled) setOrderResult({ patientId: form.patientId, rows: list.filter((o) => o.status === 'active') });
+    }).catch(() => {
+      if (!cancelled) setOrderResult({ patientId: form.patientId, rows: null });
     });
     getNotesForPatient(form.patientId)
       .then((notes) => {
@@ -127,8 +132,10 @@ function Inner() {
   useEffect(() => {
     if (!form.patientId || !/^\d{4}-\d{2}-\d{2}$/.test(occurredDate)) return;
     let cancelled = false;
-    getAdministrationsForDay(form.patientId, occurredDate).then((list) => {
-      if (!cancelled) setDayAdmins(list);
+    getAdministrationsForDayStrict(form.patientId, occurredDate).then((rows) => {
+      if (!cancelled) setDoseResult({ patientId: form.patientId, date: occurredDate, rows });
+    }).catch(() => {
+      if (!cancelled) setDoseResult({ patientId: form.patientId, date: occurredDate, rows: null });
     });
     return () => {
       cancelled = true;
@@ -136,7 +143,7 @@ function Inner() {
   }, [form.patientId, occurredDate]);
 
   const pickOrder = (orderId: string) => {
-    const o = orders.find((x) => x.id === orderId);
+    const o = orders?.find((x) => x.id === orderId);
     setForm((f) => ({
       ...f,
       marOrderId: orderId,
@@ -146,8 +153,9 @@ function Inner() {
       route: o ? o.route : f.route,
     }));
   };
-  const linkedDoses = dayAdmins.filter((a) => !form.marOrderId || a.orderId === form.marOrderId);
-  const orderUnits = useMemo(() => orders.find((o) => o.id === form.marOrderId)?.units || '', [orders, form.marOrderId]);
+  const dayAdmins = doseResult?.patientId === form.patientId && doseResult.date === occurredDate ? doseResult.rows : undefined;
+  const linkedDoses = dayAdmins?.filter((a) => !form.marOrderId || a.orderId === form.marOrderId);
+  const orderUnits = useMemo(() => orders?.find((o) => o.id === form.marOrderId)?.units || '', [orders, form.marOrderId]);
   const medLocked = medMode === 'order' && !!form.marOrderId;
   // The error type settles what "was the dose given" must be for the
   // unambiguous cases, so the nurse isn't asked to restate it.
@@ -260,10 +268,12 @@ function Inner() {
           <div style={rowStyle}>
             <label id={fieldId('patientId')} style={fieldStyle}>
               <span style={labelStyle}>Client *</span>
-              <select value={form.patientId} onChange={(e) => { setOrders([]); setDayAdmins([]); setCareTeam([]); setForm((f) => ({ ...f, patientId: e.target.value, marOrderId: '', marAdministrationId: '', medName: '', doseOrdered: '', route: '' })); }} style={{ ...selectStyle, ...hi('patientId') }} disabled={submitting}>
-                <option value="">Choose a Client</option>
-                {patients.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-              </select>
+              {patients === null ? <PortalLoadingPanel label="Loading client roster…" compact /> : (
+                <select value={form.patientId} onChange={(e) => { setOrderResult(undefined); setDoseResult(undefined); setCareTeam([]); setForm((f) => ({ ...f, patientId: e.target.value, marOrderId: '', marAdministrationId: '', medName: '', doseOrdered: '', route: '' })); }} style={{ ...selectStyle, ...hi('patientId') }} disabled={submitting}>
+                  <option value="">Choose a Client</option>
+                  {patients.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                </select>
+              )}
               {err('patientId')}
             </label>
             <label id={fieldId('discoveredAt')} style={fieldStyle}>
@@ -275,7 +285,11 @@ function Inner() {
           <div style={rowStyle}>
             <label id={fieldId('occurredAt')} style={fieldStyle}>
               <span style={labelStyle}>When the error occurred (if known)</span>
-              <input type="datetime-local" value={form.occurredAt} max={form.discoveredAt || nowLocal()} onChange={(e) => set('occurredAt', e.target.value)} style={{ ...inputStyle, ...hi('occurredAt') }} disabled={submitting} />
+              <input type="datetime-local" value={form.occurredAt} max={form.discoveredAt || nowLocal()} onChange={(e) => {
+                const value = e.target.value;
+                if (value.slice(0, 10) !== occurredDate) setDoseResult(undefined);
+                setForm((f) => ({ ...f, occurredAt: value, marAdministrationId: value.slice(0, 10) === occurredDate ? f.marAdministrationId : '' }));
+              }} style={{ ...inputStyle, ...hi('occurredAt') }} disabled={submitting} />
               {err('occurredAt')}
             </label>
             <label style={{ ...checkRowStyle, alignSelf: 'end', marginBottom: 14 }}>
@@ -294,10 +308,14 @@ function Inner() {
           {medMode === 'order' && (
             <label style={fieldStyle}>
               <span style={labelStyle}>Medication order</span>
-              <select value={form.marOrderId} onChange={(e) => pickOrder(e.target.value)} style={selectStyle} disabled={submitting || !form.patientId}>
-                <option value="">{form.patientId ? (orders.length ? 'Choose the Medication' : 'No Active Orders on This MAR') : 'Choose the Client First'}</option>
-                {orders.map((o) => <option key={o.id} value={o.id}>{o.medName} {o.dose}{o.units ? ` ${o.units}` : ''} {o.route}</option>)}
-              </select>
+              {form.patientId && orders === undefined ? <PortalLoadingPanel label="Loading medication orders…" compact /> : orders === null ? (
+                <span role="alert">Medication orders could not be loaded.</span>
+              ) : (
+                <select value={form.marOrderId} onChange={(e) => pickOrder(e.target.value)} style={selectStyle} disabled={submitting || !form.patientId}>
+                  <option value="">{form.patientId ? (orders?.length ? 'Choose the Medication' : 'No Active Orders on This MAR') : 'Choose the Client First'}</option>
+                  {orders?.map((o) => <option key={o.id} value={o.id}>{o.medName} {o.dose}{o.units ? ` ${o.units}` : ''} {o.route}</option>)}
+                </select>
+              )}
             </label>
           )}
           {medLocked ? (
@@ -344,10 +362,14 @@ function Inner() {
           {medMode === 'order' && form.marOrderId && occurredDate && (
             <label style={fieldStyle}>
               <span style={labelStyle}>Charted dose this report is about (optional)</span>
-              <select value={form.marAdministrationId} onChange={(e) => set('marAdministrationId', e.target.value)} style={selectStyle} disabled={submitting}>
-                <option value="">{linkedDoses.length ? 'Choose the MAR Entry, If One Was Charted' : 'No Doses Charted for This Medication on That Date'}</option>
-                {linkedDoses.map((a) => <option key={a.id} value={a.id}>{a.scheduledTime} slot, {a.status}{a.actualTime ? ` at ${a.actualTime}` : ''} by {a.initials || a.administratorName || 'unknown'}</option>)}
-              </select>
+              {dayAdmins === undefined ? <PortalLoadingPanel label="Loading charted doses…" compact /> : dayAdmins === null ? (
+                <span role="alert">Charted doses could not be loaded.</span>
+              ) : (
+                <select value={form.marAdministrationId} onChange={(e) => set('marAdministrationId', e.target.value)} style={selectStyle} disabled={submitting}>
+                  <option value="">{linkedDoses?.length ? 'Choose the MAR Entry, If One Was Charted' : 'No Doses Charted for This Medication on That Date'}</option>
+                  {linkedDoses?.map((a) => <option key={a.id} value={a.id}>{a.scheduledTime} slot, {a.status}{a.actualTime ? ` at ${a.actualTime}` : ''} by {a.initials || a.administratorName || 'unknown'}</option>)}
+                </select>
+              )}
               <span style={hintStyle}>Ties the report to the exact MAR entry so the reviewer can see what was charted.</span>
             </label>
           )}

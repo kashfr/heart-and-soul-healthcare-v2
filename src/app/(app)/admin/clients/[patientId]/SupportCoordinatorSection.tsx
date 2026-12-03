@@ -1,5 +1,6 @@
 'use client';
 
+import { PortalLoadingPanel } from '@/components/PortalLoadingPanel';
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { useViewAsGuard } from '@/components/ImpersonationProvider';
 import { btn, btnPrimary } from '@/components/buttons';
@@ -146,7 +147,7 @@ export default function SupportCoordinatorSection({ patientId, canEdit, actorNam
       </div>
 
       {loadError && <div style={errBox}>{loadError}</div>}
-      {!loadError && record === undefined && <div style={muted}>Loading...</div>}
+      {!loadError && record === undefined && <PortalLoadingPanel label="Loading support coordinators…" compact />}
 
       {!loadError && record !== undefined && !editing && (
         !hasRecord ? (

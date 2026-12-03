@@ -1,5 +1,6 @@
 'use client';
 
+import { PortalLoadingPanel } from '@/components/PortalLoadingPanel';
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { btn } from '@/components/buttons';
 import { Activity, Printer } from 'lucide-react';
@@ -98,7 +99,7 @@ export default function SeizureLogSection({ patientId, patientName, patientDob }
       </div>
 
       {error && <div style={errBox}>{error}</div>}
-      {!error && events === null && <div style={muted}>Loading...</div>}
+      {!error && events === null && <PortalLoadingPanel label="Loading seizure log…" compact />}
 
       {events && (
         <>

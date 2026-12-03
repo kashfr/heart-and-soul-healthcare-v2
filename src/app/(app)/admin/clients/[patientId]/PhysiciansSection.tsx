@@ -1,5 +1,6 @@
 'use client';
 
+import { PortalLoadingPanel } from '@/components/PortalLoadingPanel';
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { useViewAsGuard } from '@/components/ImpersonationProvider';
 import { btn, btnDanger, btnPrimary, btnSm } from '@/components/buttons';
@@ -120,7 +121,7 @@ export default function PhysiciansSection({ patientId, canEdit, actorName, onToa
       </div>
 
       {loadError && <div style={errBox}>{loadError}</div>}
-      {!loadError && record === undefined && <div style={muted}>Loading...</div>}
+      {!loadError && record === undefined && <PortalLoadingPanel label="Loading physicians…" compact />}
 
       {!loadError && record !== undefined && !editing && (
         <>

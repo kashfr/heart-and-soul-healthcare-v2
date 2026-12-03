@@ -1,5 +1,6 @@
 'use client';
 
+import { PortalLoadingPanel } from '@/components/PortalLoadingPanel';
 import { useCallback, useEffect, useState } from 'react';
 import layout from '../Worklist.module.css';
 import styles from './InProgress.module.css';
@@ -219,7 +220,7 @@ export default function InProgressPage() {
             <h2>Draft notes {!loading && !error && <span>({rows.length})</span>}</h2>
             {!loading && !error && <span className={styles.live} title="Updates as nurses save their notes">Live updates</span>}
           </div>
-          {loading && <p className={styles.notice} role="status">Loading drafts…</p>}
+          {loading && <PortalLoadingPanel label="Loading drafts…" />}
           {error && <p className={styles.notice} role="alert">{error}</p>}
           {!loading && !error && rows.length === 0 && <p className={styles.notice}>No notes in progress.</p>}
           {!loading && !error && rows.length > 0 && (

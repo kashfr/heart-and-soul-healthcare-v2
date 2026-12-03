@@ -1,5 +1,6 @@
 'use client';
 
+import { PortalLoadingPanel } from '@/components/PortalLoadingPanel';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { btn, btnPrimary, btnSm } from '@/components/buttons';
 import styles from './ClientDashboard.module.css';
@@ -107,7 +108,7 @@ function isTabKey(v: string | null): v is TabKey {
 // the dashboard paints fast and SSR never touches the chart lib.
 const ClientCharts = dynamic(() => import('./ClientCharts'), {
   ssr: false,
-  loading: () => <div style={{ padding: '24px 0', color: '#7f8c8d', fontSize: 13, textAlign: 'center' }}>Loading charts…</div>,
+  loading: () => <PortalLoadingPanel label="Loading charts…" compact />,
 });
 
 // Survey-readiness baselines for document currency. Georgia intervals vary by
@@ -551,7 +552,7 @@ function ClientDashboardInner() {
       </div>
 
       {loading ? (
-        <div style={emptyCardStyle}>Loading dashboard…</div>
+        <PortalLoadingPanel label="Loading dashboard…" />
       ) : !patient ? (
         <div style={emptyCardStyle}>Client not found.</div>
       ) : isNurse && !(patient.assignedNurseIds || []).includes(uid || '') ? (
@@ -609,7 +610,10 @@ function ClientDashboardInner() {
               <span>{clinical ? clinical.allergies?.trim() || 'Not documented' : 'Record unavailable'}</span>
             </div>
             <details key={patientId} className={styles.profileDetails}>
-              <summary>Clinical profile &amp; care team</summary>
+              <summary>
+                <span>Clinical profile, care team &amp; contacts</span>
+                <ChevronRight size={16} aria-hidden="true" />
+              </summary>
               {/* Read from the existing protected clinical profile, never the
                   broadly readable client directory. Hide in VA previews too. */}
               {clinical && role !== 'va' && (
@@ -671,6 +675,8 @@ function ClientDashboardInner() {
                   ))}
                 </div>
               )}
+              <CareContacts key={patientId} patientId={patientId} canEdit={realStaff && !isNurse}
+                actorName={profile?.displayName || user?.email || ''} onToast={showToast} />
             </details>
           </header>
 
@@ -695,8 +701,6 @@ function ClientDashboardInner() {
 
           {tab === 'overview' && (
             <>
-              <CareContacts key={patientId} patientId={patientId} canEdit={realStaff && !isNurse}
-                actorName={profile?.displayName || user?.email || ''} onToast={showToast} />
               <div className={styles.overviewLayout}>
                 <section className={styles.attention} aria-labelledby="needs-attention">
                   <h2 id="needs-attention">Needs attention</h2>

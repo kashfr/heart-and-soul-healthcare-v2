@@ -1,5 +1,6 @@
 'use client';
 
+import { PortalLoadingPanel } from '@/components/PortalLoadingPanel';
 import { useEffect, useState, type CSSProperties } from 'react';
 import { btnPrimary } from '@/components/buttons';
 import Link from 'next/link';
@@ -47,7 +48,7 @@ export default function MedErrorsSection({ patientId, canFile }: { patientId: st
         )}
       </div>
       {items === null ? (
-        <div style={emptyStyle}>Loading…</div>
+        <PortalLoadingPanel label="Loading medication error reports…" compact />
       ) : error ? (
         <div style={errorRowStyle}><AlertTriangle size={14} /> Reports couldn&apos;t be loaded.</div>
       ) : items.length === 0 ? (

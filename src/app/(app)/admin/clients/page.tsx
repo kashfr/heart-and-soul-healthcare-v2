@@ -1,5 +1,6 @@
 'use client';
 
+import { PortalLoadingPanel } from '@/components/PortalLoadingPanel';
 import { backdropDismiss } from '@/lib/backdropDismiss';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useViewAsGuard } from '@/components/ImpersonationProvider';
@@ -676,7 +677,7 @@ function ClientsRosterInner() {
           <button type="button" onClick={clearFilters}>Clear filters</button>
         </div>}
         {loading ? (
-          <div style={emptyStyle}>Loading…</div>
+          <PortalLoadingPanel label="Loading client roster…" />
         ) : filtered.length === 0 ? (
           <div style={emptyStyle}>
             {patients.length === 0
@@ -815,9 +816,7 @@ function ClientsRosterInner() {
                   The clinical fields below feed this client&apos;s Medication Administration Record and are visible only to staff and the client&apos;s assigned care team.
                 </div>
                 {clinicalLoading && (
-                  <div style={clinicalLoadingNoteStyle} role="status">
-                    Loading this client&apos;s clinical record… the fields below unlock once it arrives.
-                  </div>
+                  <PortalLoadingPanel label="Loading this client’s clinical record… The fields below unlock once it arrives." compact />
                 )}
 
                 {/* Program gets its own full-width line (its option labels are
@@ -1292,7 +1291,6 @@ const textareaStyle: React.CSSProperties = { ...inputStyle, minHeight: 60, resiz
 // "disabled" reads as "still loading", not "not applicable". The flat
 // background also drops selectStyle's chevron, which is fine while disabled.
 const clinicalBusyStyle: React.CSSProperties = { background: '#f5f7fa', color: '#9aa4ae', cursor: 'wait' };
-const clinicalLoadingNoteStyle: React.CSSProperties = { fontSize: 12.5, color: '#7f8c8d', fontStyle: 'italic', marginBottom: 12 };
 const requiresMarRowStyle: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12, cursor: 'pointer' };
 // Same as inputStyle but with the custom chevron-down used everywhere else on
 // the site. Suppresses the macOS native double-arrow ⇅ for visual consistency.

@@ -1,5 +1,8 @@
 'use client';
 
+import AdminLoading from '@/app/(app)/admin/loading';
+
+import { PortalLoadingPanel } from '@/components/PortalLoadingPanel';
 import { Suspense, useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { btn, btnSm } from '@/components/buttons';
 import Link from 'next/link';
@@ -22,7 +25,7 @@ import { formatDateUS } from '@/lib/dateFormat';
  */
 export default function HandoffsPage() {
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<AdminLoading />}>
       <HandoffsPageInner />
     </Suspense>
   );
@@ -108,7 +111,7 @@ function NurseView({ uid, readOnly, highlightId }: { uid: string; readOnly: bool
           <h2><Check size={16} /> Acknowledged</h2>
         </div>
         {history === null ? (
-          <div style={mutedStyle}>Loading…</div>
+          <PortalLoadingPanel label="Loading handoff history…" compact />
         ) : historyError ? (
           <div style={errRowStyle}>
             <AlertTriangle size={14} /> Your acknowledged handoffs couldn&apos;t be loaded.
@@ -192,7 +195,7 @@ function StaffView({ highlightId }: { highlightId: string | null }) {
       </div>
 
       {items === null ? (
-        <div style={mutedStyle}>Loading…</div>
+        <PortalLoadingPanel label="Loading handoffs…" />
       ) : error ? (
         <div style={errRowStyle}>
           <AlertTriangle size={14} /> Handoffs couldn&apos;t be loaded.

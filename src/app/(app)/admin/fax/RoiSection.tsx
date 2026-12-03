@@ -1,4 +1,5 @@
 'use client';
+import { PortalLoadingPanel } from '@/components/PortalLoadingPanel';
 import { backdropDismiss } from '@/lib/backdropDismiss';
 import FaxAttachmentsPicker, { encodeFaxAttachments } from '@/components/FaxAttachmentsPicker';
 
@@ -609,7 +610,7 @@ function PrepareModal({ clients, onClose, onCreated, referralId, subject }: { cl
             <label style={fieldStyle}>
               <span style={labelStyle}>Choose from {client.name.split(/\s+/)[0]}&apos;s profile</span>
               {facilityOptions === null ? (
-                <span style={hintStyle}>Loading doctors and agencies…</span>
+                <PortalLoadingPanel label="Loading doctors and agencies…" compact />
               ) : facilityDenied ? (
                 <span style={hintStyle}>Your account can&apos;t open this client&apos;s profile. Type the facility below.</span>
               ) : facilityOptions.length === 0 ? (

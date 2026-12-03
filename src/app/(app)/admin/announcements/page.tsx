@@ -1,4 +1,5 @@
 'use client';
+import { PortalLoadingPanel } from '@/components/PortalLoadingPanel';
 import layout from '../Worklist.module.css';
 
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
@@ -42,7 +43,7 @@ interface StaffLite { uid: string; name: string; role: Role }
 
 export default function AnnouncementsPage() {
   const { role, loading } = useAuth();
-  const [list, setList] = useState<Announcement[]>([]);
+  const [list, setList] = useState<Announcement[] | null>(null);
   const [listError, setListError] = useState<string | null>(null);
   const [staff, setStaff] = useState<StaffLite[]>([]);
   const [testUids, setTestUids] = useState<string[]>([]);
@@ -122,7 +123,7 @@ export default function AnnouncementsPage() {
     setItems((prev) => prev.map((it, j) => (j === i ? { ...it, ...patch } : it)));
   };
 
-  if (loading) return null;
+  if (loading) return <div className={layout.page}><div className="portal-page-width"><PortalLoadingPanel label="Loading announcements…" /></div></div>;
   if (role !== 'admin') {
     return (
       <div className={layout.page}><div className="portal-page-width"><div style={noticeStyle}><AlertTriangle size={16} /> Announcements are managed by the administrator.</div></div></div>
@@ -217,8 +218,9 @@ export default function AnnouncementsPage() {
 
         <h2 style={{ ...sectionTitleStyle, marginTop: 24 }}>Published</h2>
         {listError && <div style={noticeStyle} role="alert"><AlertTriangle size={16} /> {listError}</div>}
-        {list.length === 0 && !listError && <p style={hintStyle}>Nothing published yet.</p>}
-        {list.map((a) => (
+        {list === null && !listError && <PortalLoadingPanel label="Loading announcements…" compact />}
+        {list?.length === 0 && !listError && <p style={hintStyle}>Nothing published yet.</p>}
+        {list?.map((a) => (
           <AnnouncementCard key={a.id} a={a} staff={staff} testUids={testUids} retiring={retiring === a.id} onRetire={() => void retire(a.id)} />
         ))}
       </div>

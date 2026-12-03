@@ -13,6 +13,7 @@
  * any) is marked completed.
  */
 
+import { PortalLoadingPanel } from '@/components/PortalLoadingPanel';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { ViewAsWriteBlock } from '@/components/ImpersonationProvider';
@@ -816,7 +817,7 @@ function SupervisoryVisitPageInner() {
       </p>
 
       {isEditMode && !editLoaded && (
-        <p style={{ textAlign: 'center', color: '#5c6b7a', fontSize: 13 }}>Loading the form…</p>
+        <PortalLoadingPanel label="Loading the form…" />
       )}
 
       {pendingDraft && (
@@ -1084,7 +1085,7 @@ function SupervisoryVisitPageInner() {
             {!selectedPatientId ? (
               <p style={planHintStyle}>Choose the client to see where their service plan stands.</p>
             ) : !isEditMode && !planCurrent ? (
-              <p style={planHintStyle}>Checking the service plan...</p>
+              <PortalLoadingPanel label="Checking the service plan…" compact />
             ) : !planStage ? (
               <p style={planHintStyle}>
                 {isEditMode

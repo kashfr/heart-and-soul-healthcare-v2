@@ -1,5 +1,6 @@
 'use client';
 
+import { PortalLoadingPanel } from '@/components/PortalLoadingPanel';
 import { useState } from 'react';
 import { btnDanger, btnPrimary } from '@/components/buttons';
 import { Phone, Mail, Clock, Check } from 'lucide-react';
@@ -35,7 +36,7 @@ export default function MyProfilePage() {
     setPhoneInit(true);
   }
 
-  if (loading) return <div className="portal-page-width" style={containerStyle}><div style={cardStyle}>Loading…</div></div>;
+  if (loading) return <div className="portal-page-width" style={containerStyle}><PortalLoadingPanel label="Loading profile…" /></div>;
   if (!user || !profile) return <div className="portal-page-width" style={containerStyle}><div style={cardStyle}>Not signed in.</div></div>;
 
   const pendingRequest = profile.emailChangeRequest?.status === 'pending'

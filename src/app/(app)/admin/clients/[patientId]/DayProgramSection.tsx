@@ -1,5 +1,6 @@
 'use client';
 
+import { PortalLoadingPanel } from '@/components/PortalLoadingPanel';
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { useViewAsGuard } from '@/components/ImpersonationProvider';
 import { btn, btnPrimary } from '@/components/buttons';
@@ -106,7 +107,7 @@ export default function DayProgramSection({ patientId, canEdit, actorName, onToa
       </div>
 
       {loadError && <div style={errBox}>{loadError}</div>}
-      {!loadError && record === undefined && <div style={muted}>Loading...</div>}
+      {!loadError && record === undefined && <PortalLoadingPanel label="Loading day program…" compact />}
 
       {!loadError && record !== undefined && !editing && (
         <>

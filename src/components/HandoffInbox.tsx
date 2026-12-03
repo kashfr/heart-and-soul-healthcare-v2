@@ -1,5 +1,6 @@
 'use client';
 
+import { PortalLoadingPanel } from '@/components/PortalLoadingPanel';
 import { useEffect, useState, type CSSProperties } from 'react';
 import { btnPrimary, btnSm } from '@/components/buttons';
 import Link from 'next/link';
@@ -69,7 +70,7 @@ export default function HandoffInbox({
   };
 
   if (!uid) return null;
-  if (items === null) return <div style={mutedStyle}>Loading handoffs…</div>;
+  if (items === null) return <PortalLoadingPanel label="Loading handoffs…" compact />;
   if (loadError) {
     return (
       <div style={errBoxStyle}>

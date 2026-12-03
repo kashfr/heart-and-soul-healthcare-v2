@@ -1,5 +1,6 @@
 'use client';
 
+import { PortalLoadingPanel } from '@/components/PortalLoadingPanel';
 import MonthPicker from '@/components/MonthPicker';
 import { useViewAsGuard } from '@/components/ImpersonationProvider';
 
@@ -597,7 +598,7 @@ export default function HoursSection({ patientId, patientName, program, notes, u
           />
         )}
 
-        {auths === null && !error && <div style={muted}>Loading…</div>}
+        {auths === null && !error && <PortalLoadingPanel label="Loading authorized hours…" compact />}
         {list.map((a) => {
           const months = monthsBetween(a.from, a.to);
           const daysLeft = Math.round((Date.parse(`${a.to}T00:00:00Z`) - Date.parse(`${todayISO}T00:00:00Z`)) / 86400000);

@@ -1,5 +1,6 @@
 'use client';
 
+import { PortalLoadingPanel } from '@/components/PortalLoadingPanel';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { btn, btnPrimary } from '@/components/buttons';
 import layout from '../Worklist.module.css';
@@ -496,7 +497,7 @@ export default function ReferralsPage() {
         )}
 
         {loading && referrals.length === 0 ? (
-          <div style={emptyStyle}>Loading…</div>
+          <PortalLoadingPanel label="Loading referrals…" />
         ) : error ? (
           <div style={{ ...emptyStyle, color: '#b3261e' }}>
             {error}

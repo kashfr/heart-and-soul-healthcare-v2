@@ -1,5 +1,6 @@
 'use client';
 
+import { PortalLoadingPanel } from '@/components/PortalLoadingPanel';
 import { useCallback, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { useViewAsGuard } from './ImpersonationProvider';
 import { btn, btnPrimary } from '@/components/buttons';
@@ -105,7 +106,7 @@ export default function CommunicationsLog({ patientId, readOnly, onToast }: Prop
       )}
 
       {loadError && <div style={errBox}>{loadError}</div>}
-      {!loadError && !data && <div style={muted}>Loading...</div>}
+      {!loadError && !data && <PortalLoadingPanel label="Loading communications…" compact />}
       {data && entries.length === 0 && <div style={muted}>Nothing logged yet.</div>}
 
       {entries.length > 0 && (

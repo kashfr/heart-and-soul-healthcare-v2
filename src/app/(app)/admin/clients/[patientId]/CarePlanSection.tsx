@@ -1,5 +1,6 @@
 'use client';
 
+import { PortalLoadingPanel } from '@/components/PortalLoadingPanel';
 import { backdropDismiss } from '@/lib/backdropDismiss';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useViewAsGuard } from '@/components/ImpersonationProvider';
@@ -276,7 +277,7 @@ export default function CarePlanSection({ patientId }: { patientId: string }) {
       {error && <div style={errorStyle}>{error}</div>}
 
       {tasks === null ? (
-        <div style={emptyStyle}>Loading care tasks…</div>
+        <PortalLoadingPanel label="Loading care tasks…" compact />
       ) : active.length === 0 ? (
         <div style={emptyStyle}>
           No care tasks assigned yet. Use &ldquo;Add Tasks&rdquo; to build this client&apos;s list from the catalog.
