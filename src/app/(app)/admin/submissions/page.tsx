@@ -17,6 +17,7 @@ import {
 } from '@/lib/submissions';
 import { listHours, type HoursPivotRow } from '@/lib/submissionListHours';
 import { useSubmissionPages } from './useSubmissionPages';
+import { SubmissionsLoading } from './SubmissionsLoading';
 import { loadDraft, deleteDraft, type NoteDraft } from '@/lib/drafts';
 import { authedFetch } from '@/lib/authedFetch';
 import CoSignModal from '@/components/CoSignModal';
@@ -797,7 +798,7 @@ function SubmissionList() {
             onClick={() => setScope('active')}
             className={styles.tab}
           >
-            Active <span className={styles.count}>{activeCount}</span>
+            Active <span className={styles.count}>{index ? activeCount : '—'}</span>
           </button>
           <button
             type="button"
@@ -806,7 +807,7 @@ function SubmissionList() {
             onClick={() => setScope('archived')}
             className={styles.tab}
           >
-            Archived <span className={styles.count}>{archivedCount}</span>
+            Archived <span className={styles.count}>{index ? archivedCount : '—'}</span>
           </button>
           <button
             type="button"
@@ -816,7 +817,7 @@ function SubmissionList() {
             className={styles.tab}
             title="Search across active + archived"
           >
-            All <span className={styles.count}>{totalCount}</span>
+            All <span className={styles.count}>{index ? totalCount : '—'}</span>
           </button>
           {/* Care team tab — nurse-only. Surfaces notes for patients
               she's on the care team for that were authored by other
@@ -830,7 +831,7 @@ function SubmissionList() {
               className={styles.tab}
               title="Notes from other nurses on patients you also work with"
             >
-              Care Team <span className={styles.count}>{teamCount}</span>
+              Care Team <span className={styles.count}>{index ? teamCount : '—'}</span>
             </button>
           )}
         </div>
@@ -1339,9 +1340,7 @@ function SubmissionList() {
         {loadError ? (
           <div style={emptyStyle} role="alert"><p>{loadError}</p><button className={btn} onClick={reloadSubmissions}>Retry</button></div>
         ) : loading ? (
-          <div style={loadingStyle}>
-            <p>Loading submissions...</p>
-          </div>
+          <SubmissionsLoading />
         ) : matchCount === 0 && !showDraftRow ? (
           <div style={emptyStyle}>
             <p style={emptyTitleStyle}>
@@ -2143,12 +2142,6 @@ const scopeJumpBtnStyle: React.CSSProperties = {
   fontWeight: 600,
   cursor: 'pointer',
   fontFamily: 'inherit',
-};
-
-const loadingStyle: React.CSSProperties = {
-  textAlign: 'center',
-  padding: '40px 20px',
-  color: '#666',
 };
 
 const emptyStyle: React.CSSProperties = {
