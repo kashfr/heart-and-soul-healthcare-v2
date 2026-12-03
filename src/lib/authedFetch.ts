@@ -63,6 +63,7 @@ export async function authedFetch(input: RequestInfo | URL, init: RequestInit = 
     method !== 'GET' &&
     method !== 'HEAD' &&
     isViewAsSession() &&
+    !(method === 'POST' && pathOf(input) === '/api/admin/submissions/search') &&
     !VIEW_AS_WRITE_ALLOWLIST.some((p) => pathOf(input).startsWith(p))
   ) {
     return new Response(
