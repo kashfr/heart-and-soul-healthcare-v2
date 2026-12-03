@@ -228,3 +228,32 @@ it('keeps chart shortcuts on the compact row and reveals the full record on dema
   fireEvent.click(details);
   expect(panel).not.toBeVisible();
 });
+
+it('counts clients by their highest check and shows the reason when a group is selected', async () => {
+  const mixed = { ...zzTestClient, program: 'gapp', serviceLevel: 'skilled-nursing-shifts', serviceStartedOn: '2020-01-01' };
+  const clear = { ...zzTestClient, id: 'clear', name: 'Example Clear', program: 'gapp', serviceLevel: 'skilled-nursing-shifts' };
+  mockPatients.getPatients.mockResolvedValue([mixed, zzTestClient2, clear]);
+  render(<ClientsRosterPage />);
+
+  const correction = await screen.findByRole('button', { name: 'Needs correction 1' });
+  fireEvent.click(correction);
+  expect(correction).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByRole('status')).toHaveTextContent('Showing 1 of 3 clients · Needs correction');
+  expect(screen.getByText(/not flagged as requiring a MAR/)).toBeVisible();
+  expect(screen.getByText(/no one on the care team/)).toBeVisible();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Worth a look 1' }));
+  expect(screen.getByText('No program or service level set.')).toBeVisible();
+  expect(screen.queryByText(/not flagged as requiring a MAR/)).toBeNull();
+
+  fireEvent.click(screen.getByRole('button', { name: 'All flagged 2' }));
+  expect(screen.getAllByRole('link', { name: 'MAR' })).toHaveLength(2);
+  fireEvent.change(screen.getByRole('textbox', { name: 'Search clients' }), { target: { value: clear.name } });
+  expect(screen.getByRole('button', { name: 'All flagged 0' })).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByText('No clients match these filters.')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'No action needed 1' }));
+  expect(screen.getByText(clear.name)).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+  expect(screen.getByRole('button', { name: 'All clients 3' })).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getAllByRole('link', { name: 'MAR' })).toHaveLength(3);
+});

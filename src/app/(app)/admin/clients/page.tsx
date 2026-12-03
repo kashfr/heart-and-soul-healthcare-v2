@@ -56,6 +56,16 @@ import { baselinesToDraft, parseBaselineDraft, hasAnyBaseline, BASELINE_LABELS, 
 import { VITAL_KEYS } from '@/lib/vitalRanges';
 import { resolveCareTeamMembers, type CareTeamStaff } from '@/lib/careTeam';
 
+const checkLabels = {
+  all: 'All clients',
+  flagged: 'All flagged',
+  error: 'Needs correction',
+  warn: 'Worth a look',
+  clear: 'No action needed',
+} as const;
+type CheckFilter = keyof typeof checkLabels;
+const checkOptions: readonly CheckFilter[] = ['all', 'flagged', 'error', 'warn', 'clear'];
+
 type ClientField = 'name' | 'dob';
 const CLIENT_FIELD_ORDER: readonly ClientField[] = ['name', 'dob'];
 const clientFieldId = (k: ClientField) => `client-form-${k}`;
@@ -153,6 +163,7 @@ function ClientsRosterInner() {
   const [saveError, setSaveError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [programFilter, setProgramFilter] = useState('');
+  const [checkFilter, setCheckFilter] = useState<CheckFilter>('all');
   const [levelFilter, setLevelFilter] = useState('');
   const [toast, setToast] = useState<string | null>(null);
   // Care team state — populated when the edit modal opens for an
@@ -545,47 +556,34 @@ function ClientsRosterInner() {
     return m;
   }, [patients, todayISO, isStaff, showHours, hoursAuths, dayHoursByPatient]);
 
-  // Counted off the same findings map the rows render (reconcile + hours),
-  // so the header tally and the per-row badges can never disagree.
-  const checkSummary = useMemo(() => {
-    const acc = { error: 0, warn: 0, info: 0, clean: 0 };
-    if (!isStaff) return acc;
-    for (const p of patients) {
-      const w = worstSeverity(findings.get(p.id || '') ?? []);
-      if (w === null) acc.clean += 1;
-      else acc[w] += 1;
-    }
-    return acc;
-  }, [patients, findings, isStaff]);
-
-  // "Needs attention" is its own filter rather than a sort, so the list can be
-  // narrowed to exactly the records that need a human.
-  const [attentionOnly, setAttentionOnly] = useState(false);
-
-  const filtered = useMemo(() => {
+  // Apply the directory filters first so each button counts the clients it will show.
+  const matchingRows = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return patients.filter((p) => {
-      if (!matchesClassification(p, { program: programFilter, serviceLevel: levelFilter })) return false;
-      if (attentionOnly) {
-        const w = p.id ? worstSeverity(findings.get(p.id) ?? []) : null;
-        if (w !== 'error' && w !== 'warn') return false;
-      }
-      if (!q) return true;
-      return (
-        p.name.toLowerCase().includes(q) ||
-        p.diagnosis?.toLowerCase().includes(q) ||
-        p.dob.includes(query) ||
-        (p.mrn || '').includes(query.trim())
-      );
+    return patients.filter(p =>
+      matchesClassification(p, { program: programFilter, serviceLevel: levelFilter }) &&
+      (!q || p.name.toLowerCase().includes(q) || p.diagnosis?.toLowerCase().includes(q) ||
+        p.dob.includes(q) || p.mrn?.includes(q))
+    ).map(patient => {
+      const checks = (findings.get(patient.id || '') ?? []).filter(f => f.severity !== 'info');
+      const severity = worstSeverity(checks);
+      const status = severity === 'error' || severity === 'warn' ? severity : 'clear';
+      return { patient, checks, status } as const;
     });
-  }, [patients, query, programFilter, levelFilter, attentionOnly, findings]);
+  }, [patients, findings, query, programFilter, levelFilter]);
 
-  const hasFilters = !!(query.trim() || programFilter || levelFilter || attentionOnly);
+  const counts = { all: matchingRows.length, flagged: 0, error: 0, warn: 0, clear: 0 };
+  for (const { status } of matchingRows) counts[status]++;
+  counts.flagged = counts.error + counts.warn;
+  const activeCheck = isStaff ? checkFilter : 'all';
+  const filtered = matchingRows.filter(({ status }) => activeCheck === 'all' ||
+    (activeCheck === 'flagged' ? status !== 'clear' : status === activeCheck));
+  const showReasons = activeCheck === 'error' || activeCheck === 'warn' || activeCheck === 'flagged';
+  const hasFilters = !!(query.trim() || programFilter || levelFilter || activeCheck !== 'all');
   const clearFilters = () => {
     setQuery('');
     setProgramFilter('');
     setLevelFilter('');
-    setAttentionOnly(false);
+    setCheckFilter('all');
   };
 
   return (
@@ -595,7 +593,7 @@ function ClientsRosterInner() {
         <header className={styles.header}>
           <div className={styles.heading}>
             <h1>{isNurse ? 'Assigned clients' : 'Client roster'}</h1>
-            {!loading && <span aria-label={`${patients.length} clients`}>{patients.length}</span>}
+            {!loading && <span aria-label={`${filtered.length} clients shown`}>{filtered.length}</span>}
           </div>
           {canManageRoster && (
             <button onClick={handleOpenAdd} className={`${btnPrimary} ${styles.add}`}>
@@ -645,35 +643,20 @@ function ClientsRosterInner() {
           )}
         </div>
 
-        {isStaff && checkSummary.error + checkSummary.warn > 0 && (
-          <div style={checkNoteStyle}>
-            <span>
-              <strong>Record checks</strong> ·{' '}
-              {checkSummary.error > 0 && (
-                <span style={{ color: '#8a1c1c', fontWeight: 700 }}>
-                  {checkSummary.error} need{checkSummary.error === 1 ? 's' : ''} correcting
-                </span>
-              )}
-              {checkSummary.error > 0 && checkSummary.warn > 0 && ', '}
-              {checkSummary.warn > 0 && (
-                <span>{checkSummary.warn} worth a look</span>
-              )}
-              {/* info-level findings are not actionable, so they count as fine here */}
-              <span style={{ color: '#6b7280' }}> · {checkSummary.clean + checkSummary.info} no action needed</span>
-            </span>
-            <button
-              type="button"
-              onClick={() => setAttentionOnly((v) => !v)}
-              aria-pressed={attentionOnly}
-              style={attentionBtnStyle(attentionOnly)}
-            >
-              {attentionOnly ? 'Show All' : 'Show flagged'}
-            </button>
+        {isStaff && !loading && patients.length > 0 && (
+          <div className={styles.checkFilters} role="group" aria-label="Filter clients by record checks">
+            <strong>Record checks</strong>
+            {checkOptions.map(option => (
+              <button key={option} type="button" aria-pressed={activeCheck === option}
+                onClick={() => setCheckFilter(option)}>
+                {checkLabels[option]} <span>{counts[option]}</span>
+              </button>
+            ))}
           </div>
         )}
 
         {hasFilters && <div className={styles.results}>
-          <span role="status">{filtered.length} of {patients.length} clients</span>
+          <span role="status">Showing {filtered.length} of {patients.length} clients{activeCheck !== 'all' && ` · ${checkLabels[activeCheck]}`}</span>
           <button type="button" onClick={clearFilters}>Clear filters</button>
         </div>}
         {loading ? (
@@ -684,7 +667,7 @@ function ClientsRosterInner() {
               ? isNurse
                 ? 'You have no assigned clients yet. Ask your supervisor to add you to a care team.'
                 : canManageRoster ? 'No clients yet. Click "Add Client" to create your first record.' : 'No clients in your roster yet.'
-              : 'No clients match that search.'}
+              : 'No clients match these filters.'}
           </div>
         ) : (
           <div className={styles.directory}>
@@ -692,9 +675,9 @@ function ClientsRosterInner() {
               <span>Client</span><span>Program</span><span>Clinical summary</span><span>Quick access</span>
             </div>
             <ul className={styles.list} aria-label="Client roster">
-              {filtered.map(p => (
+              {filtered.map(({ patient: p, checks }) => (
                 <ClientCard key={p.id} patient={p}
-                  findings={isStaff ? (findings.get(p.id || '') ?? []).filter(f => f.severity !== 'info') : []}
+                  findings={checks} showReasons={showReasons}
                   onEdit={canManageRoster ? () => handleEdit(p) : undefined}
                   onRemove={canRemoveClient ? () => handleRemove(p) : undefined}
                 />
@@ -1209,9 +1192,10 @@ function Field({ label, children, id, error }: { label: string; children: React.
   );
 }
 
-function ClientCard({ patient: p, findings, onEdit, onRemove }: {
+function ClientCard({ patient: p, findings, showReasons, onEdit, onRemove }: {
   patient: Patient;
   findings: Finding[];
+  showReasons: boolean;
   onEdit?: () => void;
   onRemove?: () => void;
 }) {
@@ -1226,6 +1210,17 @@ function ClientCard({ patient: p, findings, onEdit, onRemove }: {
   const initials = (nameParts[0][0] || '') + (nameParts.length > 1 ? nameParts[nameParts.length - 1][0] : '');
   const identity = [dob && `DOB ${dob}`, p.mrn && `#${p.mrn}`].filter(Boolean).join(' · ');
   const detailsId = `roster-details-${p.id}`;
+  const showCheckButton = findings.length > 0 && !showReasons;
+  const reasons = (showReasons || expanded) && findings.length > 0 && (
+    <ul className={styles.findings} aria-label="Record checks">
+      {findings.map(f => (
+        <li key={f.rule} data-severity={f.severity}>
+          <strong>{f.severity === 'error' ? checkLabels.error : checkLabels.warn}</strong>
+          <span>{f.message}</span>
+        </li>
+      ))}
+    </ul>
+  );
   return (
     <li className={styles.entry}>
       <div className={styles.row}>
@@ -1249,14 +1244,15 @@ function ClientCard({ patient: p, findings, onEdit, onRemove }: {
           <Link href={`/admin/treatments/${p.id}`} title={`Open ${p.name}'s TAR`}><Stethoscope size={14} /> TAR</Link>
           {onEdit && <button type="button" onClick={onEdit} aria-label={`Edit ${p.name}`} title="Edit client"><Pencil size={14} /></button>}
           <button type="button" aria-expanded={expanded} aria-controls={detailsId}
-            aria-label={`${expanded ? 'Hide' : 'Show'} details for ${p.name}${findings.length ? `, ${findings.length} record checks` : ''}`}
-            className={findings.length ? styles.checkButton : undefined}
+            aria-label={`${expanded ? 'Hide' : 'Show'} details for ${p.name}${showCheckButton ? `, ${findings.length} record checks` : ''}`}
+            className={showCheckButton ? styles.checkButton : undefined}
             onClick={() => setExpanded(!expanded)}>
-            {findings.length > 0 && <><AlertTriangle size={13} />{findings.length} {findings.length === 1 ? 'check' : 'checks'}</>}
-            {findings.length === 0 && 'Details'}<ChevronDown size={14} />
+            {showCheckButton && <><AlertTriangle size={13} />{findings.length} {findings.length === 1 ? 'check' : 'checks'}</>}
+            {!showCheckButton && 'Details'}<ChevronDown size={14} />
           </button>
         </div>
       </div>
+      {showReasons && reasons}
       <div className={styles.detail} id={detailsId} hidden={!expanded}>
         {expanded && <>
           <strong>{p.name}</strong>
@@ -1267,7 +1263,7 @@ function ClientCard({ patient: p, findings, onEdit, onRemove }: {
             <div><dt>Diagnosis</dt><dd>{p.diagnosis || 'No diagnosis on file'}</dd></div>
             {flags && <div><dt>Care flags</dt><dd>{flags}</dd></div>}
           </dl>
-          {findings.map(f => <div style={findingStyle(f.severity)} key={f.rule}><AlertTriangle size={13} />{f.message}</div>)}
+          {!showReasons && reasons}
           {onRemove && <button type="button" onClick={onRemove} className={`${btnDanger} ${btnSm}`} aria-label={`Remove ${p.name}`}>
             <Trash2 size={14} /> Remove client
           </button>}
@@ -1314,46 +1310,6 @@ const filterSelectStyle: React.CSSProperties = {
   ...selectStyle,
   width: '100%',
 };
-const checkNoteStyle: React.CSSProperties = {
-  background: '#fff8e6',
-  border: '1px solid #f0dca8',
-  color: '#6b5314',
-  fontSize: 12.5,
-  padding: '8px 12px',
-  borderRadius: 8,
-  marginBottom: 12,
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'space-between',
-  gap: 12,
-  flexWrap: 'wrap',
-};
-function attentionBtnStyle(on: boolean): React.CSSProperties {
-  return {
-    background: on ? '#6b5314' : 'transparent',
-    color: on ? '#fff' : '#6b5314',
-    border: '1px solid #d9bf7e',
-    borderRadius: 6,
-    padding: '3px 10px',
-    fontSize: 12,
-    fontWeight: 600,
-    cursor: 'pointer',
-    fontFamily: 'inherit',
-    whiteSpace: 'nowrap',
-  };
-}
-function findingStyle(sev: string): React.CSSProperties {
-  return {
-    display: 'flex',
-    alignItems: 'flex-start',
-    gap: 5,
-    marginTop: 4,
-    fontSize: 11.5,
-    lineHeight: 1.35,
-    fontWeight: 500,
-    color: sev === 'error' ? '#8a1c1c' : '#7a5a12',
-  };
-}
 const fieldHintStyle: React.CSSProperties = {
   fontSize: 11.5,
   color: '#8a8f98',
