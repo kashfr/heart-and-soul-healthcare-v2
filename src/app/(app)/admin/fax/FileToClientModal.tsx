@@ -1,5 +1,7 @@
 'use client';
 
+import { PortalLoadingPanel } from '@/components/PortalLoadingPanel';
+
 import { backdropDismiss } from '@/lib/backdropDismiss';
 import { useEffect, useMemo, useState } from 'react';
 import { FolderInput, Search, X } from 'lucide-react';
@@ -166,7 +168,9 @@ export default function FileToClientModal({ fax, today, onView, onClose, onFiled
 
             <div style={field} id={fid('patientId')}>
               <span style={label}>Client or referral</span>
-              {client ? (
+              {targets === null ? (
+                <PortalLoadingPanel label="Loading clients and referrals…" compact />
+              ) : client ? (
                 <div style={chosen}>
                   <div style={{ flex: 1 }}>
                     <div style={{ fontWeight: 700 }}>{client.name}</div>
@@ -178,7 +182,7 @@ export default function FileToClientModal({ fax, today, onView, onClose, onFiled
                 <div style={{ position: 'relative' }}>
                   <div style={{ ...searchWrap, ...(errors.patientId ? FIELD_ERROR_STYLE : null) }}>
                     <Search size={15} style={{ color: '#94a3b8', flexShrink: 0 }} />
-                    <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={targets === null ? 'Loading…' : 'Search a client or referral by name or DOB'} style={searchInput} disabled={targets === null} />
+                    <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search a client or referral by name or DOB" style={searchInput} />
                   </div>
                   {matches.length > 0 && (
                     <div style={results} role="listbox">

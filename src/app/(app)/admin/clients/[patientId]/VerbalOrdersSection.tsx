@@ -1,5 +1,6 @@
 'use client';
 
+import { PortalLoadingPanel } from '@/components/PortalLoadingPanel';
 import { useEffect, useState, type CSSProperties } from 'react';
 import { btnPrimary } from '@/components/buttons';
 import Link from 'next/link';
@@ -57,7 +58,7 @@ export default function VerbalOrdersSection({ patientId, canTake }: { patientId:
         )}
       </div>
       {items === null ? (
-        <div style={emptyStyle}>Loading…</div>
+        <PortalLoadingPanel label="Loading verbal orders…" compact />
       ) : error ? (
         <div style={errorRowStyle}><AlertTriangle size={14} /> Verbal orders couldn&apos;t be loaded.</div>
       ) : items.length === 0 ? (

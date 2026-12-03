@@ -1,5 +1,6 @@
 'use client';
 
+import { PortalLoadingPanel } from '@/components/PortalLoadingPanel';
 import { backdropDismiss } from '@/lib/backdropDismiss';
 import { useEffect, useMemo, useState } from 'react';
 import { useViewAsGuard } from '@/components/ImpersonationProvider';
@@ -366,7 +367,7 @@ export default function RecordDetailPage() {
         </div>
 
         {loading ? (
-          <div style={emptyStyle}>Loading…</div>
+          <PortalLoadingPanel label="Loading clinical records…" />
         ) : !patient ? (
           <div style={emptyStyle}>Client not found.</div>
         ) : (

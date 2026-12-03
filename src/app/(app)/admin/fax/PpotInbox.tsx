@@ -1,4 +1,5 @@
 'use client';
+import { PortalLoadingPanel } from '@/components/PortalLoadingPanel';
 import { backdropDismiss } from '@/lib/backdropDismiss';
 import FaxSupportingSendModal from '@/components/FaxSupportingSendModal';
 
@@ -466,7 +467,7 @@ function FileModal({
                 {linesErr ? (
                   <span style={{ fontSize: 12.5, color: '#b3261e' }}>{linesErr} You can still file the fax and set the dates on the care plan and MAR.</span>
                 ) : lines === null ? (
-                  <span style={metaStyle}>Loading the care plan…</span>
+                  <PortalLoadingPanel label="Loading the care plan…" compact />
                 ) : lines.length === 0 ? (
                   <span style={metaStyle}>This client has no active care plan tasks or medications to date.</span>
                 ) : (

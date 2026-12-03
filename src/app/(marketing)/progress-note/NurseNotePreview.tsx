@@ -1,5 +1,6 @@
 'use client';
 
+import { PortalLoadingPanel } from '@/components/PortalLoadingPanel';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
@@ -25,7 +26,7 @@ export default function NurseNotePreview({ patientId, nurse }: { patientId: stri
     <Link href={`/admin/clients/${encodeURIComponent(patientId)}`}>← Back to client dashboard</Link>
     <h1>New Progress Note</h1>
     <p>Read-only preview · {nurse.displayName} · Client &amp; Shift</p>
-    {patient === undefined ? <p>Loading client…</p> : patient ?
+    {patient === undefined ? <PortalLoadingPanel label="Loading client…" compact /> : patient ?
       <ClientAndShift patient={patient} nurse={nurse} /> : <p role="alert">This client is unavailable for this nurse.</p>}
   </div>;
 }

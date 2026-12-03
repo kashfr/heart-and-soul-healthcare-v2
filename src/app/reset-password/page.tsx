@@ -1,5 +1,7 @@
 'use client';
 
+import { PortalLoadingPanel } from '@/components/PortalLoadingPanel';
+
 import { Suspense, useEffect, useState, type FormEvent } from 'react';
 import { btnPrimary } from '@/components/buttons';
 import Link from 'next/link';
@@ -92,10 +94,7 @@ function ResetPasswordForm() {
     <div style={containerStyle}>
       <div style={cardStyle}>
         {status === 'verifying' && (
-          <>
-            <h1 style={titleStyle}>Set Your Password</h1>
-            <p style={subtitleStyle}>Checking your link…</p>
-          </>
+          <PasswordLinkCheck />
         )}
 
         {status === 'invalid' && (
@@ -177,9 +176,18 @@ function ResetPasswordForm() {
   );
 }
 
+function PasswordLinkCheck() {
+  return (
+    <>
+      <h1 style={titleStyle}>Set Your Password</h1>
+      <PortalLoadingPanel label="Checking your link…" compact />
+    </>
+  );
+}
+
 export default function ResetPasswordPage() {
   return (
-    <Suspense fallback={<div style={containerStyle} />}>
+    <Suspense fallback={<div style={containerStyle}><div style={cardStyle}><PasswordLinkCheck /></div></div>}>
       <ResetPasswordForm />
     </Suspense>
   );

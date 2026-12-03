@@ -1,5 +1,6 @@
 'use client';
 
+import { PortalLoadingPanel } from '@/components/PortalLoadingPanel';
 import { backdropDismiss } from '@/lib/backdropDismiss';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
@@ -497,7 +498,7 @@ function ReferralContent({
           </div>
 
           {activityLoading ? (
-            <div style={activityEmptyStyle}>Loading activity…</div>
+            <PortalLoadingPanel label="Loading activity…" compact />
           ) : activityError ? (
             <div style={{ ...activityEmptyStyle, color: '#b3261e' }}>{activityError}</div>
           ) : activity.length === 0 ? (
@@ -988,6 +989,7 @@ function SharePanel({
         </div>
       )}
 
+      {loading && <PortalLoadingPanel label="Loading sharing history…" compact />}
       {!loading && shares.length > 0 && (
         <div style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
           {shares.map((s) => (

@@ -1,5 +1,7 @@
 'use client';
 
+import { PortalLoadingPanel } from '@/components/PortalLoadingPanel';
+
 import { formatDateUS } from '@/lib/dateFormat';
 
 import { Suspense, useEffect, useRef, useState, type CSSProperties } from 'react';
@@ -35,7 +37,7 @@ interface OrderView {
 
 export default function PhysicianVerbalOrderPage() {
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<main style={pageStyle}><div style={wrapStyle}><PortalLoadingPanel label="Loading the order…" compact /></div></main>}>
       <Inner />
     </Suspense>
   );
@@ -117,7 +119,7 @@ function Inner() {
         <div style={brandStyle}>Heart and Soul Healthcare, LLC</div>
         <h1 style={titleStyle}><FileSignature size={22} style={{ verticalAlign: -4, marginRight: 8 }} />Verbal Order Authentication</h1>
 
-        {state === 'loading' && <p style={mutedStyle}>Loading the order…</p>}
+        {state === 'loading' && <PortalLoadingPanel label="Loading the order…" compact />}
         {state === 'invalid' && (
           <div style={noticeStyle}><AlertCircle size={18} /> This signing link is not valid. Please sign the faxed form and return it to Heart and Soul Healthcare, or call (678) 644-0337.</div>
         )}

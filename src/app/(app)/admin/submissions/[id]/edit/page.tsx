@@ -1,5 +1,6 @@
 'use client';
 
+import { PortalLoadingPanel } from '@/components/PortalLoadingPanel';
 import { useState, useEffect, use } from 'react';
 import { btn, btnPrimary } from '@/components/buttons';
 import Link from 'next/link';
@@ -88,9 +89,7 @@ export default function EditSubmissionPage({ params }: PageProps) {
     return (
       <div className="portal-page-width" style={containerStyle}>
         <div style={wrapStyle}>
-          <div style={{ textAlign: 'center', padding: '40px 20px' }}>
-            <p>Loading submission...</p>
-          </div>
+          <PortalLoadingPanel label="Loading submission…" />
         </div>
       </div>
     );

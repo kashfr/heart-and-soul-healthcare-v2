@@ -1,5 +1,6 @@
 'use client';
 
+import { PortalLoadingPanel } from '@/components/PortalLoadingPanel';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { authedFetch } from '@/lib/authedFetch';
@@ -118,7 +119,7 @@ export function ClientActivityLog({ patientId, actorUid, changeType, filterClien
       </article>;
     })}
     {(loading || !entries.length || cursor) && <div className={styles.footer}>
-      {loading && <p role="status">Loading activity…</p>}
+      {loading && <PortalLoadingPanel label="Loading activity…" compact />}
       {!loading && !error && entries.length === 0 && <p>No activity {cursor ? 'matches on this page. Load older activity to continue searching.' : actorUid || filterClient || from || through || changeType ? 'matches these filters.' : patientId ? 'recorded for this client yet.' : 'recorded yet.'}</p>}
       {cursor && <button className={`${btn} ${btnPrimary}`} disabled={loading || saving} onClick={() => void load(cursor)}>Load older activity</button>}
     </div>}

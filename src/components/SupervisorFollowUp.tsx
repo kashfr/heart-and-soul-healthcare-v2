@@ -1,5 +1,6 @@
 'use client';
 
+import { PortalLoadingPanel } from '@/components/PortalLoadingPanel';
 import { useContext, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Bell, CalendarClock, ChevronDown, ChevronRight, ClipboardCheck, FileHeart } from 'lucide-react';
@@ -98,7 +99,7 @@ export default function SupervisorFollowUp() {
         {data && <span>As of {dateLabel(data.today)}</span>}
       </div>
       {failed ? <div role="alert">Follow-up list unavailable. <button type="button" onClick={() => setReload(reload + 1)}>Retry</button></div>
-        : !data ? <p role="status">Loading follow-up items…</p> : <>
+        : !data ? <PortalLoadingPanel label="Loading follow-up items…" compact /> : <>
           <div className={styles.groups} role="group" aria-label="Follow-up categories">
             {groups.map(({ key, label, icon: Icon }) => <button type="button" key={key} aria-expanded={category === key} aria-controls="supervisor-follow-up-details"
               onClick={() => { setCategory(current => current === key ? null : key); setAll(false); }}>

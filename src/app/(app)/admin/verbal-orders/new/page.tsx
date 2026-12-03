@@ -1,4 +1,7 @@
 'use client';
+
+import { PortalLoadingPanel } from '@/components/PortalLoadingPanel';
+import AdminLoading from '@/app/(app)/admin/loading';
 import FaxAttachmentsPicker, { encodeFaxAttachments } from '@/components/FaxAttachmentsPicker';
 
 import { Suspense, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
@@ -9,7 +12,7 @@ import { AlertTriangle, CheckCircle2, PhoneCall, Pill, Plus, X } from 'lucide-re
 import { useAuth, useEffectiveUser } from '@/components/AuthProvider';
 import SignatureCanvas, { type SignatureCanvasHandle } from '@/components/SignatureCanvas';
 import { getPatients, getPatientsForNurse, getPatientClinical, type Patient } from '@/lib/patients';
-import { getMarOrders, type MarOrder, type MarChangeRequestType } from '@/lib/mar';
+import { getMarOrdersStrict, type MarOrder, type MarChangeRequestType } from '@/lib/mar';
 import { withSelectChevron } from '@/lib/selectChevron';
 import { formatUSPhone } from '@/lib/phone';
 import { postVerbalOrder } from '@/lib/verbalOrders';
@@ -37,7 +40,7 @@ const fieldId = (k: string) => `vo-field-${k}`;
  */
 export default function NewVerbalOrderPage() {
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<AdminLoading />}>
       <NewVerbalOrderInner />
     </Suspense>
   );
@@ -52,7 +55,7 @@ function NewVerbalOrderInner() {
   const isStaff = role === 'admin' || role === 'supervisor';
   const canTake = !isViewingAs && (isStaff || credential === 'RN' || credential === 'LPN');
 
-  const [patients, setPatients] = useState<Patient[]>([]);
+  const [patients, setPatients] = useState<Patient[] | null>(null);
   const [patientId, setPatientId] = useState(presetPatient);
   const [orderType, setOrderType] = useState<VerbalOrderType>('medication');
   const [physicianName, setPhysicianName] = useState('');
@@ -64,7 +67,9 @@ function NewVerbalOrderInner() {
   const [signature, setSignature] = useState('');
   const sigRef = useRef<SignatureCanvasHandle>(null);
 
-  const [activeOrders, setActiveOrders] = useState<MarOrder[]>([]);
+  const [orderResult, setOrderResult] = useState<{ patientId: string; rows: MarOrder[] | null }>();
+  const [orderRefresh, setOrderRefresh] = useState(0);
+  const activeOrders = orderResult?.patientId === patientId ? orderResult.rows : undefined;
   const [marModalOpen, setMarModalOpen] = useState(false);
   const [marApplied, setMarApplied] = useState<{ changeRequestId: string; type: MarChangeRequestType; medName: string } | null>(null);
   const [marSummary, setMarSummary] = useState('');
@@ -87,7 +92,7 @@ function NewVerbalOrderInner() {
     };
   }, [user?.uid, role, isStaff]);
 
-  const patient = useMemo(() => patients.find((p) => p.id === patientId) || null, [patients, patientId]);
+  const patient = useMemo(() => patients?.find((p) => p.id === patientId) || null, [patients, patientId]);
 
   // Prefill the physician from the client's clinical profile and load active
   // orders for the MAR modal whenever the client changes. A different client
@@ -100,13 +105,21 @@ function NewVerbalOrderInner() {
       setPhysicianName((v) => v || c.physicianName || '');
       setPhysicianPhone((v) => v || c.physicianPhone || '');
     });
-    getMarOrders(patientId).then((orders) => {
-      if (!cancelled) setActiveOrders(orders.filter((o) => o.status === 'active'));
-    });
     return () => {
       cancelled = true;
     };
   }, [patientId]);
+
+  useEffect(() => {
+    if (!patientId) return;
+    let cancelled = false;
+    getMarOrdersStrict(patientId).then((orders) => {
+      if (!cancelled) setOrderResult({ patientId, rows: orders.filter((o) => o.status === 'active') });
+    }).catch(() => {
+      if (!cancelled) setOrderResult({ patientId, rows: null });
+    });
+    return () => { cancelled = true; };
+  }, [patientId, orderRefresh]);
 
   const currentInput = {
     patientId,
@@ -222,22 +235,25 @@ function NewVerbalOrderInner() {
           <div style={rowStyle}>
             <label id={fieldId('patientId')} style={fieldStyle}>
               <span style={labelStyle}>Client *</span>
-              <select
-                value={patientId}
-                onChange={(e) => {
-                  // A MAR change already applied belongs to the previous client's chart.
-                  setPatientId(e.target.value);
-                  setMarApplied(null);
-                  setMarSummary('');
-                }}
-                style={{ ...selectStyle, ...hi('patientId') }}
-                disabled={submitting}
-              >
-                <option value="">Choose a Client</option>
-                {patients.map((p) => (
-                  <option key={p.id} value={p.id}>{p.name}</option>
-                ))}
-              </select>
+              {patients === null ? <PortalLoadingPanel label="Loading client roster…" compact /> : (
+                <select
+                  value={patientId}
+                  onChange={(e) => {
+                    // A MAR change already applied belongs to the previous client's chart.
+                    setPatientId(e.target.value);
+                    setOrderResult(undefined);
+                    setMarApplied(null);
+                    setMarSummary('');
+                  }}
+                  style={{ ...selectStyle, ...hi('patientId') }}
+                  disabled={submitting}
+                >
+                  <option value="">Choose a Client</option>
+                  {patients.map((p) => (
+                    <option key={p.id} value={p.id}>{p.name}</option>
+                  ))}
+                </select>
+              )}
               {err('patientId')}
             </label>
             <div id={fieldId('orderType')} style={{ ...fieldStyle, ...(showErrors && errors.orderType ? { padding: 8, borderRadius: 8, borderWidth: 1, borderStyle: 'solid', ...FIELD_ERROR_STYLE } : {}) }}>
@@ -305,10 +321,16 @@ function NewVerbalOrderInner() {
                     order is marked &ldquo;verbal, awaiting signature&rdquo; until the physician&apos;s signed copy comes back.
                   </div>
                 </div>
-                <button type="button" className={`${btn} ${btnSm}`} disabled={!patientId || submitting || !!marApplied} onClick={() => setMarModalOpen(true)}>
+                <button type="button" className={`${btn} ${btnSm}`} disabled={!patientId || submitting || !!marApplied || !activeOrders} onClick={() => setMarModalOpen(true)}>
                   <Plus size={14} /> {marApplied ? 'Entered' : 'Enter on MAR'}
                 </button>
               </div>
+              {patientId && activeOrders === undefined && <PortalLoadingPanel label="Loading medication orders…" compact />}
+              {activeOrders === null && (
+                <div role="alert">Medication orders could not be loaded.{' '}
+                  <button type="button" className={btnSm} onClick={() => { setOrderResult(undefined); setOrderRefresh(n => n + 1); }}>Try again</button>
+                </div>
+              )}
               {marApplied && (
                 <div style={marDoneStyle}>
                   <CheckCircle2 size={14} /> {marSummary || `${marApplied.type} applied: ${marApplied.medName}`}
@@ -349,7 +371,7 @@ function NewVerbalOrderInner() {
         </div>
       </div>
 
-      {marModalOpen && patientId && (
+      {marModalOpen && patientId && activeOrders && (
         <ManageMedsModal
           patientId={patientId}
           patientName={patient?.name || ''}
@@ -362,7 +384,7 @@ function NewVerbalOrderInner() {
             onApplied: (r) => {
               setMarApplied(r);
               // Refresh the active list so a second look at the modal is current.
-              getMarOrders(patientId).then((orders) => setActiveOrders(orders.filter((o) => o.status === 'active')));
+              setOrderRefresh(n => n + 1);
             },
           }}
         />

@@ -1,5 +1,6 @@
 'use client';
 
+import { PortalLoadingPanel } from '@/components/PortalLoadingPanel';
 import { AuthGuard } from '@/components/AuthGuard';
 import { useEffectiveUser } from '@/components/AuthProvider';
 import { useSettings } from '@/components/SettingsProvider';
@@ -18,7 +19,7 @@ export default function EdwpConsentsLayout({ children }: { children: React.React
 function Gate({ children }: { children: React.ReactNode }) {
   const { uid, role } = useEffectiveUser();
   const { settings, ready } = useSettings();
-  if (!ready) return null;
+  if (!ready) return <div className="portal-page-width" style={{ paddingBlock: 20 }}><PortalLoadingPanel label="Loading EDWP consents…" /></div>;
   if (!canUseEdwp(settings.edwp, uid, role)) {
     return (
       <div className="portal-page-width" style={{ marginBlock: 48, color: '#5c6b7a', fontSize: 14.5, lineHeight: 1.5 }}>

@@ -1,4 +1,5 @@
 'use client';
+import { PortalLoadingPanel } from '@/components/PortalLoadingPanel';
 import layout from '../Worklist.module.css';
 
 import { backdropDismiss } from '@/lib/backdropDismiss';
@@ -151,7 +152,7 @@ export default function EdwpConsentsPage() {
         </div>
 
         {loading ? (
-          <div style={emptyStyle}>Loading…</div>
+          <PortalLoadingPanel label="Loading EDWP consents…" />
         ) : error ? (
           <div style={{ ...emptyStyle, color: '#b3261e' }}>
             {error}

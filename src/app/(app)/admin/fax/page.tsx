@@ -1,4 +1,5 @@
 'use client';
+import { PortalLoadingPanel } from '@/components/PortalLoadingPanel';
 import layout from '../Worklist.module.css';
 
 import { backdropDismiss } from '@/lib/backdropDismiss';
@@ -228,7 +229,7 @@ export default function FaxCenterPage() {
     }
   };
 
-  if (!ready) return <div className={layout.page}><div className="portal-page-width"><div style={emptyStyle}>Loading…</div></div></div>;
+  if (!ready) return <div className={layout.page}><div className="portal-page-width"><PortalLoadingPanel label="Loading faxes…" /></div></div>;
 
   if (!allowed) {
     return (
@@ -404,7 +405,7 @@ export default function FaxCenterPage() {
         </div>
 
         {loading && faxes.length === 0 ? (
-          <div style={emptyStyle}>Loading…</div>
+          <PortalLoadingPanel label="Loading faxes…" />
         ) : error ? (
           <div style={{ ...emptyStyle, color: '#b3261e' }}>
             {error}

@@ -1,5 +1,6 @@
 'use client';
 
+import { PortalLoadingPanel } from '@/components/PortalLoadingPanel';
 import { Fragment, useEffect, type CSSProperties, type ReactNode } from 'react';
 import { useEffectiveUser } from './AuthProvider';
 import { useSettings } from './SettingsProvider';
@@ -37,7 +38,7 @@ export function AssistantAccessGate({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('focus', updateAccess);
   }, [isAssistant, refresh]);
   if (!isAssistant) return <>{children}</>;
-  if (!ready) return <div className="portal-page-width" style={page}><div style={card}>Loading client access…</div></div>;
+  if (!ready) return <div className="portal-page-width" style={page}><PortalLoadingPanel label="Loading client access…" compact /></div>;
   if (!grant) {
     return <div className="portal-page-width" style={page}><div style={card}>{isViewingAs
       ? 'Client access has not been enabled for this assistant. Exit View As and enable it under Settings > Assistant Client Access.'

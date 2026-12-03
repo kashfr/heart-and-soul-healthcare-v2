@@ -17,7 +17,7 @@ import {
 } from '@/lib/submissions';
 import { listHours, type HoursPivotRow } from '@/lib/submissionListHours';
 import { useSubmissionPages } from './useSubmissionPages';
-import { SubmissionsLoading } from './SubmissionsLoading';
+import { PortalLoadingPanel } from '@/components/PortalLoadingPanel';
 import { loadDraft, deleteDraft, type NoteDraft } from '@/lib/drafts';
 import { authedFetch } from '@/lib/authedFetch';
 import CoSignModal from '@/components/CoSignModal';
@@ -1340,7 +1340,7 @@ function SubmissionList() {
         {loadError ? (
           <div style={emptyStyle} role="alert"><p>{loadError}</p><button className={btn} onClick={reloadSubmissions}>Retry</button></div>
         ) : loading ? (
-          <SubmissionsLoading />
+          <PortalLoadingPanel label="Loading submissions…" />
         ) : matchCount === 0 && !showDraftRow ? (
           <div style={emptyStyle}>
             <p style={emptyTitleStyle}>

@@ -1,5 +1,6 @@
 'use client';
 
+import { PortalLoadingPanel } from '@/components/PortalLoadingPanel';
 import { useState, useEffect, useCallback, useRef, use, useMemo, createContext, useContext } from 'react';
 import { btn, btnPrimary } from '@/components/buttons';
 import Link from 'next/link';
@@ -209,9 +210,7 @@ function SubmissionDetail({ id }: { id: string }) {
     return (
       <div className={`portal-page-width ${styles.container}`}>
         <div className={styles.wrap}>
-          <div style={{ textAlign: 'center', padding: '40px 20px' }}>
-            <p>Loading submission...</p>
-          </div>
+          <PortalLoadingPanel label="Loading submission…" />
         </div>
       </div>
     );
@@ -1547,8 +1546,10 @@ function SubmissionDetail({ id }: { id: string }) {
             (her own only). Firestore rules enforce the same scoping. */}
         {(!isNurse || isAuthor) && (editHistory ? (
           <RevisionHistory entries={editHistory} />
+        ) : historyFailed ? (
+          <p role="status">Amendment history unavailable.</p>
         ) : (
-          <p role="status">{historyFailed ? 'Amendment history unavailable.' : 'Loading amendment history…'}</p>
+          <PortalLoadingPanel label="Loading amendment history…" compact />
         ))}
       </div>
 

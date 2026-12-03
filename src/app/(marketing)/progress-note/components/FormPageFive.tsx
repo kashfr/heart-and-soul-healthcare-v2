@@ -1,5 +1,6 @@
 'use client';
 
+import { PortalLoadingPanel } from '@/components/PortalLoadingPanel';
 import { useEffect, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import type { FormPageProps } from '../types';
 import styles from '../page.module.css';
@@ -939,7 +940,7 @@ export default function FormPageFive({ formRef, register, watch, setValue, contr
         ) : !marPatientId ? (
           <p style={marHintStyle}>Select a client from the roster on Page 1 to load their medication schedule.</p>
         ) : marLoading ? (
-          <p style={marHintStyle}>Loading medications…</p>
+          <PortalLoadingPanel label="Loading medications…" compact />
         ) : marLoadError ? (
           /* A failed fetch is NOT "no medications". Saying "none on file" here
              once sent a nurse to free-text med documentation for a client with

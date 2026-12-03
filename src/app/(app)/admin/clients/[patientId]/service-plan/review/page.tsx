@@ -1,5 +1,8 @@
 'use client';
 
+import AdminLoading from '@/app/(app)/admin/loading';
+
+import { PortalLoadingPanel } from '@/components/PortalLoadingPanel';
 import FromVisitBanner from '@/components/FromVisitBanner';
 import { btn, btnPrimary } from '@/components/buttons';
 import { Suspense, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
@@ -46,7 +49,7 @@ function todayAgencyISO(): string {
 export default function ReviewServicePlanPage() {
   return (
     <AuthGuard allow={['admin', 'supervisor']}>
-      <Suspense fallback={null}>
+      <Suspense fallback={<AdminLoading />}>
         <Inner />
       </Suspense>
     </AuthGuard>
@@ -156,7 +159,7 @@ function Inner() {
     return <Shell><div style={noticeStyle}><AlertTriangle size={16} /> View-as sessions are read-only. Exit View-As to review a service plan.</div></Shell>;
   }
   if (loadError) return <Shell><div style={noticeStyle}><AlertTriangle size={16} /> {loadError}</div></Shell>;
-  if (plan === undefined) return <Shell><div style={{ color: '#7f8c8d', fontSize: 13.5 }}>Loading...</div></Shell>;
+  if (plan === undefined) return <Shell><PortalLoadingPanel label="Loading service plan…" /></Shell>;
   if (plan === null) {
     return (
       <Shell>

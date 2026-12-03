@@ -14,6 +14,7 @@
  * shift-note form.
  */
 
+import { PortalLoadingPanel } from '@/components/PortalLoadingPanel';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { ViewAsWriteBlock } from '@/components/ImpersonationProvider';
@@ -856,7 +857,7 @@ function OversightNotePageInner() {
       </p>
 
       {isEditMode && !editLoaded && (
-        <p style={{ textAlign: 'center', color: '#5c6b7a', fontSize: 13 }}>Loading the note…</p>
+        <PortalLoadingPanel label="Loading the note…" />
       )}
 
       {pendingDraft && (

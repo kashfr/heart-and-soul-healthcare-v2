@@ -1,5 +1,6 @@
 'use client';
 
+import { PortalLoadingPanel } from '@/components/PortalLoadingPanel';
 import { backdropDismiss } from '@/lib/backdropDismiss';
 import { withSelectChevron } from '@/lib/selectChevron';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
@@ -275,7 +276,7 @@ export default function AdminUsersPage() {
         )}
 
         {loading ? (
-          <div style={emptyStyle}>Loading…</div>
+          <PortalLoadingPanel label="Loading staff directory…" />
         ) : listError ? (
           <div style={directoryUnavailableStyle}>
             <div role="alert">

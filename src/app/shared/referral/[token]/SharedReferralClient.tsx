@@ -1,5 +1,7 @@
 'use client';
 
+import { PortalLoadingPanel } from '@/components/PortalLoadingPanel';
+
 import { useEffect, useState } from 'react';
 import { Phone, Mail, Download, ShieldCheck, Clock, Ban, FileQuestion } from 'lucide-react';
 import { formatDateUS } from '@/lib/dateFormat';
@@ -67,7 +69,7 @@ export default function SharedReferralClient({ token }: { token: string }) {
           <div style={{ fontSize: 12, color: '#7f8c8d' }}>Secure Referral</div>
         </div>
 
-        {state.kind === 'loading' && <div style={card}><div style={muted}>Loading referral…</div></div>}
+        {state.kind === 'loading' && <PortalLoadingPanel label="Loading referral…" />}
 
         {state.kind === 'error' && (
           <div style={card}>

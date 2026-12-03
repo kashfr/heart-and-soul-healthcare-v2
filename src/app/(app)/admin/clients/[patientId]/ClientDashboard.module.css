@@ -21,7 +21,6 @@
 .actions a { min-height: 34px; padding: 6px 10px; font-size: 13px; }
 .actions .newNote { background: var(--record-blue); border-color: var(--record-blue); color: white; }
 .actions .newNote:hover { background: #104f99; }
-.profileDetails[open] { padding: 10px 14px; border: 1px solid var(--record-line); background: white; border-radius: 8px; }
 .tabsWrap { position: relative; margin: 6px 0 16px; }
 .tabs { display: flex; gap: 18px; overflow-x: auto; border-bottom: 1px solid var(--record-line); }
 .tabs button { display: inline-flex; gap: 6px; align-items: center; flex: none; background: transparent; color: #51697f; border: 0; border-bottom: 2px solid transparent; cursor: pointer; font: 600 13px/1.4 system-ui, sans-serif; padding: 10px 1px; white-space: nowrap; }
@@ -63,8 +62,14 @@
    lines. The list takes the remaining width instead. */
 .allergies > strong { flex: none; white-space: nowrap; }
 .allergies > span { flex: 1; min-width: 0; }
-.profileDetails { margin-top: 8px; }
-.profileDetails summary { width: fit-content; padding: 4px 0; color: #185487; cursor: pointer; font-size: 13px; font-weight: 650; }
+.profileDetails { margin-top: 8px; border: 1px solid var(--record-line); border-radius: 10px; background: white; padding-inline: 14px; }
+.profileDetails[open] { padding-bottom: 12px; }
+.profileDetails > summary { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-inline: -14px; padding: 10px 14px; border-radius: inherit; color: #185487; cursor: pointer; font-size: 14px; font-weight: 650; list-style: none; }
+.profileDetails > summary::-webkit-details-marker { display: none; }
+.profileDetails > summary:hover { background: #f4f8fc; }
+.profileDetails > summary:focus-visible { outline: 2px solid var(--record-blue); outline-offset: -2px; }
+.profileDetails > summary svg { flex: none; }
+.profileDetails[open] > summary svg { transform: rotate(90deg); }
 .attention { background: white; padding: 16px; border: 1px solid #d5e2ec; border-radius: 12px; margin: 0; }
 .visitPair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); background: #f3f8fc; border-radius: 8px; border: 1px solid #dbe6ef; margin-bottom: 12px; }
 .visitPair > div { display: grid; align-content: start; gap: 3px; padding: 10px 12px; overflow-wrap: anywhere; }
@@ -79,7 +84,7 @@
   .visitPair > div + div { border-left: 0; border-top: 1px solid #dbe6ef; }
 }
 
-.contacts { margin-bottom: 12px; padding: 10px 14px; border: 1px solid var(--record-line); border-radius: 10px; background: white; }
+.contacts { margin-top: 12px; padding-top: 8px; border-top: 1px solid var(--record-line); }
 .contacts h2 { display: inline-block; margin: 0 18px 0 0; color: var(--record-ink); font-size: 15px; }
 .contactChoices { display: inline-flex; flex-wrap: wrap; gap: 4px; vertical-align: middle; }
 .contactChoices button { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 5px 9px; border: 0; border-radius: 6px; background: transparent; color: #165888; line-height: 1.3; font-family: inherit; font-size: 13px; font-weight: 600; cursor: pointer; text-align: left; }

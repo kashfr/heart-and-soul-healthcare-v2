@@ -1,5 +1,6 @@
 'use client';
 
+import { PortalLoadingPanel } from '@/components/PortalLoadingPanel';
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { btn, btnDanger, btnIcon, btnPrimary, btnSm } from '@/components/buttons';
 import Link from 'next/link';
@@ -141,7 +142,7 @@ function BillingRatesInner() {
         />
       )}
 
-      {rates === null && !error && <div style={muted}>Loading…</div>}
+      {rates === null && !error && <PortalLoadingPanel label="Loading billing rates…" />}
       {rates && rates.length === 0 && (
         <div style={emptyStyle}>No rates yet. Add the NOW/COMP LPN and RN rates from the Therap lines, then each GAPP rate from the fee schedule.</div>
       )}

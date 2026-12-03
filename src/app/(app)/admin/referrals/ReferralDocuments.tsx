@@ -1,5 +1,7 @@
 'use client';
 
+import { PortalLoadingPanel } from '@/components/PortalLoadingPanel';
+
 import { useEffect, useState } from 'react';
 import { btn, btnSm } from '@/components/buttons';
 import { Eye, FileText, FileUp } from 'lucide-react';
@@ -79,7 +81,7 @@ export default function ReferralDocuments({ referralId, patientId, refreshKey }:
     };
   }, [referralId, refreshKey, reload]);
 
-  if (docs === null && !error) return null;
+  if (docs === null && !error) return <PortalLoadingPanel label="Loading referral documents…" compact />;
   if (error) return <div style={{ ...emptyStyle, color: '#b3261e' }}>{error}</div>;
   // Uploads are for referrals; once the client record exists they go on the
   // client's Documents tab instead.
