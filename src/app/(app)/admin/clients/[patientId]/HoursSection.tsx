@@ -315,6 +315,68 @@ export default function HoursSection({ patientId, patientName, program, notes, u
     }
   };
 
+  // Archive only the cards. Usage, past billing months and renewal alerts use the full list.
+  const expired = list.filter(a => a.to && a.to < todayISO);
+  const currentAndUpcoming = list.filter(a => !a.to || a.to >= todayISO);
+
+  function renderAuthorization(a: HoursAuthorization) {
+    const months = monthsBetween(a.from, a.to);
+    const daysLeft = Math.round((Date.parse(`${a.to}T00:00:00Z`) - Date.parse(`${todayISO}T00:00:00Z`)) / 86400000);
+    const status = daysLeft < 0 ? 'Expired' : a.from > todayISO ? 'Upcoming' : daysLeft <= HOURS_AUTH_EXPIRY_WARN_DAYS ? `Ends in ${daysLeft} Day${daysLeft === 1 ? '' : 's'}` : 'Active';
+    const units = unitsUsage(a, dayHours[a.covers], todayISO);
+    return (
+      <div key={a.id} style={authCard}>
+        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10, flexWrap: 'wrap' }}>
+          <div style={{ flex: 1, minWidth: 220 }}>
+            <div style={{ fontWeight: 700, color: NAVY, fontSize: 14 }}>
+              <span style={a.covers === 'oversight' ? rnChip : shiftChip}>{bucketLabel(a.covers)}</span>
+              PA {a.paNumber || '—'}{a.serviceCode ? ` · ${a.serviceCode}` : ''} · {a.kind === 'unskilled' ? 'Unskilled' : 'Skilled'}
+              <span style={daysLeft < 0 ? expiredBadge : a.from > todayISO ? nowBadge : daysLeft <= HOURS_AUTH_EXPIRY_WARN_DAYS ? warnBadge : okBadge}>{status}</span>
+            </div>
+            <div style={muted}>
+              {formatDateUS(a.from)} to {formatDateUS(a.to)}
+              {a.rateHours != null && ` · ${fmtH(a.rateHours)} hours per ${a.rateBasis}`}
+              {a.totalUnits != null && ` · ${fmtUnits(a.totalUnits)} units (${fmtH(a.totalUnits / UNITS_PER_HOUR)} h)`}
+              {a.note && ` · ${a.note}`}
+            </div>
+            {units && (
+              <div style={{ marginTop: 6 }}>
+                <div style={{ fontSize: 12.5, color: '#334155' }}>
+                  Annual units: <strong>{fmtUnits(units.usedUnits)}</strong> of {fmtUnits(units.totalUnits)} used ({Math.round(units.pct * 100)}%), {fmtUnits(Math.max(0, units.remainingUnits))} left
+                  {daysLeft < 0 ? null : a.from > todayISO
+                    ? <span style={{ color: '#5c6b7a' }}> · starts {formatDateUS(a.from)}</span>
+                    : units.runsOutOn
+                      ? <span style={{ color: '#b3261e' }}> · on pace to run out {formatDateUS(units.runsOutOn)}</span>
+                      : <span style={{ color: '#5c6b7a' }}> · on pace for {fmtUnits(units.projectedUnits)} by {formatDateUS(a.to)}</span>}
+                </div>
+                <div style={{ ...barTrack, height: 6, marginTop: 4, maxWidth: 420 }}>
+                  <div style={{ ...barFill, width: `${Math.min(100, Math.round(units.pct * 100))}%`, background: units.remainingUnits < 0 ? '#b3261e' : units.pct >= 0.9 ? '#b45309' : NAVY }} />
+                </div>
+              </div>
+            )}
+          </div>
+          {editing === null && !readOnly && (
+            <div style={{ display: 'flex', gap: 6 }}>
+              <button type="button" onClick={() => setEditing(a)} className={`${btn} ${btnIcon} ${btnSm}`} aria-label="Edit" title="Edit"><Pencil size={14} /></button>
+              {canDelete && <button type="button" onClick={() => remove(a)} className={`${btnDanger} ${btnIcon} ${btnSm}`} aria-label="Delete" title="Delete"><Trash2 size={14} /></button>}
+            </div>
+          )}
+        </div>
+        <div style={monthChips}>
+          {months.map((ym) => {
+            const c = monthCap(a, ym);
+            const src = monthCapSource(a, ym);
+            return (
+              <span key={ym} style={{ ...chip, ...(src === 'override' ? chipOverride : null) }} title={src === 'override' ? 'Block hours from the letter' : `${rateLabel(a)} default`}>
+                {monthLabel(ym).replace(/(\w{3})\w* (\d{4})/, '$1 $2')}: <strong>{c == null ? '—' : fmtH(c)}</strong>
+              </span>
+            );
+          })}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div>
       {error && <div style={errBox}>{error}</div>}
@@ -599,63 +661,15 @@ export default function HoursSection({ patientId, patientName, program, notes, u
         )}
 
         {auths === null && !error && <PortalLoadingPanel label="Loading authorized hours…" compact />}
-        {list.map((a) => {
-          const months = monthsBetween(a.from, a.to);
-          const daysLeft = Math.round((Date.parse(`${a.to}T00:00:00Z`) - Date.parse(`${todayISO}T00:00:00Z`)) / 86400000);
-          const status = daysLeft < 0 ? 'Expired' : a.from > todayISO ? 'Upcoming' : daysLeft <= HOURS_AUTH_EXPIRY_WARN_DAYS ? `Ends in ${daysLeft} Day${daysLeft === 1 ? '' : 's'}` : 'Active';
-          const units = unitsUsage(a, dayHours[a.covers], todayISO);
-          return (
-            <div key={a.id} style={authCard}>
-              <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10, flexWrap: 'wrap' }}>
-                <div style={{ flex: 1, minWidth: 220 }}>
-                  <div style={{ fontWeight: 700, color: NAVY, fontSize: 14 }}>
-                    <span style={a.covers === 'oversight' ? rnChip : shiftChip}>{bucketLabel(a.covers)}</span>
-                    PA {a.paNumber || '—'}{a.serviceCode ? ` · ${a.serviceCode}` : ''} · {a.kind === 'unskilled' ? 'Unskilled' : 'Skilled'}
-                    <span style={daysLeft < 0 ? expiredBadge : a.from > todayISO ? nowBadge : daysLeft <= HOURS_AUTH_EXPIRY_WARN_DAYS ? warnBadge : okBadge}>{status}</span>
-                  </div>
-                  <div style={muted}>
-                    {formatDateUS(a.from)} to {formatDateUS(a.to)}
-                    {a.rateHours != null && ` · ${fmtH(a.rateHours)} hours per ${a.rateBasis}`}
-                    {a.totalUnits != null && ` · ${fmtUnits(a.totalUnits)} units (${fmtH(a.totalUnits / UNITS_PER_HOUR)} h)`}
-                    {a.note && ` · ${a.note}`}
-                  </div>
-                  {units && (
-                    <div style={{ marginTop: 6 }}>
-                      <div style={{ fontSize: 12.5, color: '#334155' }}>
-                        Annual units: <strong>{fmtUnits(units.usedUnits)}</strong> of {fmtUnits(units.totalUnits)} used ({Math.round(units.pct * 100)}%), {fmtUnits(Math.max(0, units.remainingUnits))} left
-                        {a.from > todayISO
-                          ? <span style={{ color: '#5c6b7a' }}> · starts {formatDateUS(a.from)}</span>
-                          : units.runsOutOn
-                            ? <span style={{ color: '#b3261e' }}> · on pace to run out {formatDateUS(units.runsOutOn)}</span>
-                            : <span style={{ color: '#5c6b7a' }}> · on pace for {fmtUnits(units.projectedUnits)} by {formatDateUS(a.to)}</span>}
-                      </div>
-                      <div style={{ ...barTrack, height: 6, marginTop: 4, maxWidth: 420 }}>
-                        <div style={{ ...barFill, width: `${Math.min(100, Math.round(units.pct * 100))}%`, background: units.remainingUnits < 0 ? '#b3261e' : units.pct >= 0.9 ? '#b45309' : NAVY }} />
-                      </div>
-                    </div>
-                  )}
-                </div>
-                {editing === null && !readOnly && (
-                  <div style={{ display: 'flex', gap: 6 }}>
-                    <button type="button" onClick={() => setEditing(a)} className={`${btn} ${btnIcon} ${btnSm}`} aria-label="Edit" title="Edit"><Pencil size={14} /></button>
-                    {canDelete && <button type="button" onClick={() => remove(a)} className={`${btnDanger} ${btnIcon} ${btnSm}`} aria-label="Delete" title="Delete"><Trash2 size={14} /></button>}
-                  </div>
-                )}
-              </div>
-              <div style={monthChips}>
-                {months.map((ym) => {
-                  const c = monthCap(a, ym);
-                  const src = monthCapSource(a, ym);
-                  return (
-                    <span key={ym} style={{ ...chip, ...(src === 'override' ? chipOverride : null) }} title={src === 'override' ? 'Block hours from the letter' : `${rateLabel(a)} default`}>
-                      {monthLabel(ym).replace(/(\w{3})\w* (\d{4})/, '$1 $2')}: <strong>{c == null ? '—' : fmtH(c)}</strong>
-                    </span>
-                  );
-                })}
-              </div>
-            </div>
-          );
-        })}
+        {currentAndUpcoming.map(renderAuthorization)}
+        {expired.length > 0 && (
+          <details style={{ marginTop: 12 }}>
+            <summary style={{ cursor: 'pointer', color: NAVY, fontWeight: 650, padding: '8px 0' }}>
+              Archived authorizations ({expired.length})
+            </summary>
+            {expired.map(renderAuthorization)}
+          </details>
+        )}
       </section>
     </div>
   );

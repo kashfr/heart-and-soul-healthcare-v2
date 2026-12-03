@@ -56,3 +56,23 @@ it('keeps the owner view unchanged', async () => {
   expect(screen.getByRole('button', { name: /\$ Off/ })).toBeInTheDocument();
   expect(lib.getBillingRates).toHaveBeenCalled();
 });
+
+it('archives expired PAs while keeping coverage through today and future PAs visible', async () => {
+  lib.getHoursAuthorizationsForPatient.mockResolvedValue([
+    { ...line, id: 'old', paNumber: 'OLD', from: '2026-09-01', to: '2026-10-27' },
+    { ...line, id: 'last-day', paNumber: 'LAST-DAY', to: props.todayISO },
+    { ...line, id: 'next', paNumber: 'NEXT', from: '2026-10-29' },
+  ]);
+  render(<HoursSection {...props} />);
+  const summary = await screen.findByText('Archived authorizations (1)');
+  const archive = summary.closest('details')!;
+  expect(archive.open).toBe(false);
+  expect(archive).toHaveTextContent('PA OLD');
+  expect(archive).not.toHaveTextContent(/PA LAST-DAY|PA NEXT/);
+  expect(screen.getByText(/PA LAST-DAY · Skilled/)).toBeVisible();
+  expect(screen.getByText(/PA NEXT · Skilled/)).toBeVisible();
+  expect(screen.getByRole('button', { name: 'September 2026' })).toBeVisible();
+  summary.click();
+  expect(archive.open).toBe(true);
+  expect(screen.getByText(/PA OLD · Skilled/)).toBeVisible();
+});
