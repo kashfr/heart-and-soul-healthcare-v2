@@ -16,6 +16,7 @@ import type { DashboardNote } from '@/lib/clientDashboardShared';
 import {
   addHoursAuthorization,
   deleteHoursAuthorization,
+  setHoursAuthorizationArchived,
   getHoursAuthorizationsForPatient,
   updateHoursAuthorization,
   type HoursAuthorizationInput,
@@ -105,6 +106,8 @@ export default function HoursSection({ patientId, patientName, program, notes, u
   const [error, setError] = useState<string | null>(null);
   const [month, setMonth] = useState(todayISO.slice(0, 7));
   const [editing, setEditing] = useState<HoursAuthorization | 'new' | null>(null);
+  const [moving, setMoving] = useState(false);
+  const [archiveMessage, setArchiveMessage] = useState('');
   const [copied, setCopied] = useState(false);
   // Hours or 15-minute units for the worksheet, and, independently, dollars
   // at the line rate shown alongside.
@@ -316,8 +319,24 @@ export default function HoursSection({ patientId, patientName, program, notes, u
   };
 
   // Archive only the cards. Usage, past billing months and renewal alerts use the full list.
-  const expired = list.filter(a => a.to && a.to < todayISO);
-  const currentAndUpcoming = list.filter(a => !a.to || a.to >= todayISO);
+  const inArchive = (a: HoursAuthorization) => a.archived ?? Boolean(a.to && a.to < todayISO);
+  const archivedLines = list.filter(inArchive);
+  const listedLines = list.filter(a => !inArchive(a));
+
+  async function moveAuthorization(a: HoursAuthorization, archive: boolean) {
+    if (!a.id || readOnly || moving || blockWrite()) return;
+    setMoving(true);
+    setArchiveMessage('');
+    try {
+      const archived = await setHoursAuthorizationArchived(a.id, archive, todayISO, uid);
+      setAuths(previous => previous?.map(line => line.id === a.id ? { ...line, archived } : line) ?? null);
+      setArchiveMessage(`PA ${a.paNumber || 'authorization'} ${archive ? 'moved to the archive' : 'restored to the main list'}.`);
+    } catch {
+      setArchiveMessage('Could not move this authorization. Please try again.');
+    } finally {
+      setMoving(false);
+    }
+  }
 
   function renderAuthorization(a: HoursAuthorization) {
     const months = monthsBetween(a.from, a.to);
@@ -358,6 +377,10 @@ export default function HoursSection({ patientId, patientName, program, notes, u
           {editing === null && !readOnly && (
             <div style={{ display: 'flex', gap: 6 }}>
               <button type="button" onClick={() => setEditing(a)} className={`${btn} ${btnIcon} ${btnSm}`} aria-label="Edit" title="Edit"><Pencil size={14} /></button>
+              <button type="button" className={`${btn} ${btnSm}`} disabled={moving}
+                onClick={() => moveAuthorization(a, !inArchive(a))}>
+                {inArchive(a) ? 'Restore' : 'Archive'}
+              </button>
               {canDelete && <button type="button" onClick={() => remove(a)} className={`${btnDanger} ${btnIcon} ${btnSm}`} aria-label="Delete" title="Delete"><Trash2 size={14} /></button>}
             </div>
           )}
@@ -661,13 +684,15 @@ export default function HoursSection({ patientId, patientName, program, notes, u
         )}
 
         {auths === null && !error && <PortalLoadingPanel label="Loading authorized hours…" compact />}
-        {currentAndUpcoming.map(renderAuthorization)}
-        {expired.length > 0 && (
+        {list.length > 0 && !readOnly && <p style={muted}>Archive or restore a PA to move it between lists. Its coverage dates still determine billing and renewal alerts.</p>}
+        <div role="status" style={muted}>{archiveMessage}</div>
+        {listedLines.map(renderAuthorization)}
+        {archivedLines.length > 0 && (
           <details style={{ marginTop: 12 }}>
             <summary style={{ cursor: 'pointer', color: NAVY, fontWeight: 650, padding: '8px 0' }}>
-              Archived authorizations ({expired.length})
+              Archived authorizations ({archivedLines.length})
             </summary>
-            {expired.map(renderAuthorization)}
+            {archivedLines.map(renderAuthorization)}
           </details>
         )}
       </section>

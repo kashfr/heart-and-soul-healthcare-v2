@@ -2,6 +2,8 @@ import {
   addDoc,
   collection,
   deleteDoc,
+  deleteField,
+  runTransaction,
   doc,
   getDocs,
   query,
@@ -55,7 +57,7 @@ export async function getAllHoursAuthorizations(): Promise<Map<string, HoursAuth
   return out;
 }
 
-export type HoursAuthorizationInput = Omit<HoursAuthorization, 'id'>;
+export type HoursAuthorizationInput = Omit<HoursAuthorization, 'id' | 'archived'>;
 
 function toPayload(input: HoursAuthorizationInput, uid: string) {
   return {
@@ -87,6 +89,26 @@ export async function addHoursAuthorization(input: HoursAuthorizationInput, uid:
 
 export async function updateHoursAuthorization(id: string, input: HoursAuthorizationInput, uid: string): Promise<void> {
   await updateDoc(doc(db, HOURS_AUTH_COLLECTION, id), toPayload(input, uid));
+}
+
+/** Move a card without modifying its covered dates, hours, or units. */
+export async function setHoursAuthorizationArchived(id: string, archived: boolean, todayISO: string, uid: string) {
+  const ref = doc(db, HOURS_AUTH_COLLECTION, id);
+  return runTransaction(db, async tx => {
+    const snapshot = await tx.get(ref);
+    if (!snapshot.exists()) throw new Error('This authorization no longer exists.');
+    const data = snapshot.data();
+    const line = toAuth(id, data);
+    // A restored current PA can age into the archive normally. An already
+    // expired PA needs an explicit override to return to the main list.
+    const followsExpiry = !archived && line.to >= todayISO;
+    const override = followsExpiry ? undefined : archived;
+    // Earlier weekly lines lack fields now required by the write rules.
+    // Fill missing fields from the same interpretation used by the Hours tab.
+    const missing = Object.fromEntries(Object.entries(toPayload(line, uid)).filter(([key]) => !(key in data)));
+    tx.update(ref, { ...missing, archived: override ?? deleteField(), updatedAt: serverTimestamp(), updatedBy: uid });
+    return override;
+  });
 }
 
 export async function deleteHoursAuthorization(id: string): Promise<void> {

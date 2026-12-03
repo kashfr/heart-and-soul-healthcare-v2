@@ -19,6 +19,7 @@ export function toAuth(id: string, data: Raw): HoursAuthorization {
   const covers: HoursBucket = data.covers === 'oversight' ? 'oversight' : 'shift';
   return {
     id,
+    ...(typeof data.archived === 'boolean' ? { archived: data.archived } : {}),
     patientId: String(data.patientId || ''),
     paNumber: String(data.paNumber || ''),
     kind: data.kind === 'unskilled' ? 'unskilled' : 'skilled',
