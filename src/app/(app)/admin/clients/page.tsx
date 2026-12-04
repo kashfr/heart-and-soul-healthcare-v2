@@ -674,15 +674,15 @@ function ClientsRosterInner() {
             <div className={styles.columnHeads} aria-hidden="true">
               <span>Client</span><span>Program</span><span>Clinical summary</span><span>Quick access</span>
             </div>
-            <ul className={styles.list} aria-label="Client roster">
-              {filtered.map(({ patient: p, checks }) => (
-                <ClientCard key={p.id} patient={p}
+            <ol className={styles.list} role="list" aria-label="Client roster">
+              {filtered.map(({ patient: p, checks }, index) => (
+                <ClientCard key={p.id} patient={p} position={index + 1}
                   findings={checks} showReasons={showReasons}
                   onEdit={canManageRoster ? () => handleEdit(p) : undefined}
                   onRemove={canRemoveClient ? () => handleRemove(p) : undefined}
                 />
               ))}
-            </ul>
+            </ol>
           </div>
         )}
       </div>
@@ -1192,8 +1192,9 @@ function Field({ label, children, id, error }: { label: string; children: React.
   );
 }
 
-function ClientCard({ patient: p, findings, showReasons, onEdit, onRemove }: {
+function ClientCard({ patient: p, position, findings, showReasons, onEdit, onRemove }: {
   patient: Patient;
+  position: number;
   findings: Finding[];
   showReasons: boolean;
   onEdit?: () => void;
@@ -1225,6 +1226,7 @@ function ClientCard({ patient: p, findings, showReasons, onEdit, onRemove }: {
     <li className={styles.entry}>
       <div className={styles.row}>
         <Link href={`/admin/clients/${p.id}`} className={styles.identity} title={`Open ${p.name}'s dashboard`}>
+          <span className={styles.position} aria-hidden="true">{position}</span>
           <span className={styles.avatar} aria-hidden="true">{initials}</span>
           <span className={styles.lines}>
             <strong>{p.name}</strong>
