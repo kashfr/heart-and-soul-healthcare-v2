@@ -404,7 +404,7 @@ function StaffTable({
                 onClick={() => { if (!isLockedForSupervisor) onEdit(s); }}>
                 <td className={styles.identity}>
                   <div className={styles.name}>
-                    <span className={styles.rowNumber}>{rowOffset + index + 1}.</span>{' '}
+                    <span className={styles.rowNumber}>{rowOffset + index + 1}</span>{' '}
                     {s.displayName || '—'}
                     {isSelf && <span style={selfBadgeStyle}>You</span>}
                     {s.isTestAccount && (
