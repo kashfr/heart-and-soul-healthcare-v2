@@ -1,5 +1,6 @@
 'use client';
 
+import RosterIdentity from '@/components/RosterIdentity';
 import { PortalLoadingPanel } from '@/components/PortalLoadingPanel';
 import { backdropDismiss } from '@/lib/backdropDismiss';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -133,8 +134,8 @@ export default function AgenciesPage() {
           </div>
         ) : (
           <ul className={styles.list} aria-label="Partner agencies">
-            {filtered.map((agency) => (
-              <AgencyRow key={agency.id} agency={agency} onEdit={() => setEditing(agency)} onRemove={() => remove(agency)} />
+            {filtered.map((agency, index) => (
+              <AgencyRow key={agency.id} agency={agency} position={index + 1} onEdit={() => setEditing(agency)} onRemove={() => remove(agency)} />
             ))}
           </ul>
         )}
@@ -151,7 +152,7 @@ export default function AgenciesPage() {
   );
 }
 
-function AgencyRow({ agency, onEdit, onRemove }: { agency: PartnerAgency; onEdit: () => void; onRemove: () => void }) {
+function AgencyRow({ agency, position, onEdit, onRemove }: { agency: PartnerAgency; position: number; onEdit: () => void; onRemove: () => void }) {
   const [expanded, setExpanded] = useState(false);
   const counties = agency.counties ?? [];
   const services = (agency.services ?? []).map(key => SERVICE_SHORT[key]);
@@ -161,8 +162,10 @@ function AgencyRow({ agency, onEdit, onRemove }: { agency: PartnerAgency; onEdit
     <li>
       <div className={styles.row}>
         <button className={styles.identity} onClick={onEdit} aria-label={`Edit ${agency.name}`} title={agency.name}>
-          <strong>{agency.name}</strong>
-          <small>{coverage}</small>
+          <RosterIdentity position={position}>
+            <strong>{agency.name}</strong>
+            <small>{coverage}</small>
+          </RosterIdentity>
         </button>
         <div className={styles.contact}>
           {agency.email && <a href={`mailto:${agency.email}`} aria-label={`Email ${agency.name}`} title={agency.email}>

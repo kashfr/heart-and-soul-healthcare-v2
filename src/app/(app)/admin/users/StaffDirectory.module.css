@@ -35,10 +35,8 @@
 .table tr[data-editable=true] { cursor: pointer; }
 .table tr[data-editable=true]:hover { background: #f6fafe; }
 .identity { width: 32%; overflow-wrap: anywhere; }
-.rowNumber { display: inline-block; min-width: 2ch; text-align: right; color: var(--muted); font-size: 13px; font-weight: 400; font-variant-numeric: tabular-nums; }
-.name { font-weight: 650; font-size: 15px; }
-.role, .phone, .locked { font-size: 13px; }
-.role, .locked { color: var(--muted); }
+.phone, .locked { font-size: 13px; }
+.locked { color: var(--muted); }
 .contact { overflow-wrap: anywhere; }
 .phone { color: var(--blue); font-variant-numeric: tabular-nums; text-decoration: none; }
 .phone:hover { text-decoration: underline; }

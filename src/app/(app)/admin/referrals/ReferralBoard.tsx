@@ -1,5 +1,6 @@
 'use client';
 
+import RosterIdentity from '@/components/RosterIdentity';
 import { useMemo, useState } from 'react';
 import {
   DndContext, DragOverlay, MouseSensor, TouchSensor, KeyboardSensor,
@@ -264,8 +265,10 @@ function CardView({ referral, dragging }: { referral: Referral; dragging?: boole
         <span>{SOURCE_LABEL[referral.source] ?? referral.source}</span>
         <span>{formatRelative(referral.submittedAt)}</span>
       </div>
-      <strong className={styles.name}>{referral.clientName || 'Referral'}</strong>
-      {referral.program && <span>{referral.program}</span>}
+      <RosterIdentity initialsName={referral.clientName || ''}>
+        <strong>{referral.clientName || 'Referral'}</strong>
+        {referral.program && <small>{referral.program}</small>}
+      </RosterIdentity>
       <div className={styles.contact}>
         {referral.clientPhone ? (
           <><Phone size={13} /> {referral.clientPhone}</>

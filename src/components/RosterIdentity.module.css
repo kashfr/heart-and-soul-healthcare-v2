@@ -1,0 +1,6 @@
+.identity { display: flex; align-items: center; min-width: 0; gap: 10px; }
+.position { min-width: 2ch; flex: none; text-align: right; color: #50677b; font-size: 12px; font-weight: 400; font-variant-numeric: tabular-nums; }
+.avatar { display: grid; place-items: center; flex: 0 0 36px; height: 36px; border-radius: 9px; color: #245b85; background: #eaf2fa; font: 17px/1 Georgia, serif; }
+.lines { display: grid; align-content: center; min-width: 0; gap: 2px; }
+.lines > strong { color: inherit; font-size: 15px; line-height: 20px; }
+.lines > small { color: #50677b; font-size: 12px; line-height: 17px; }

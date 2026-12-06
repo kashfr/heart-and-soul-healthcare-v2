@@ -52,14 +52,11 @@
 .row { position: relative; min-height: 64px; box-sizing: border-box; }
 .row:hover { background: #f7fbfe; }
 .entry:last-child .row { border-radius: 0 0 11px 11px; }
-.identity { display: flex; align-items: center; min-width: 0; gap: 10px; color: var(--ink); text-decoration: none; }
+.identity { min-width: 0; color: var(--ink); text-decoration: none; }
 .identity::after { content: ''; position: absolute; inset: 0; }
 .identity:hover strong { color: var(--blue); text-decoration: underline; }
-.position { min-width: 2ch; flex: none; text-align: right; color: var(--quiet); font-size: 12px; font-variant-numeric: tabular-nums; }
-.avatar { display: grid; place-items: center; flex: 0 0 36px; height: 36px; border-radius: 9px; color: #245b85; background: #eaf2fa; font: 17px/1 Georgia, serif; }
-.lines, .program, .clinical { display: grid; align-content: center; gap: 2px; min-width: 0; }
-.lines strong, .row small, .programName, .clinical > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.lines strong { font-size: 15px; line-height: 20px; }
+.program, .clinical { display: grid; align-content: center; gap: 2px; min-width: 0; }
+.identity strong, .row small, .programName, .clinical > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .row small { display: block; color: var(--quiet); font-size: 12px; line-height: 17px; }
 .programName { color: #19636c; font-size: 13px; font-weight: 650; }
 .clinical > span { font-size: 13px; }
