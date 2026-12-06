@@ -1,9 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   levenshtein,
-  dayDiff,
   normalizeName,
-  findPatientCandidates,
   findNameCandidates,
   findExactPatientId,
   type RosterPatientLite,
@@ -35,22 +33,6 @@ describe('levenshtein', () => {
   });
 });
 
-describe('dayDiff', () => {
-  it('returns 0 for the same date', () => {
-    expect(dayDiff('2022-03-17', '2022-03-17')).toBe(0);
-  });
-
-  it('returns the absolute day delta', () => {
-    expect(dayDiff('2022-03-17', '2022-03-11')).toBe(6);
-    expect(dayDiff('2022-03-11', '2022-03-17')).toBe(6);
-  });
-
-  it('returns Infinity for unparseable input', () => {
-    expect(dayDiff('not-a-date', '2022-03-17')).toBe(Infinity);
-    expect(dayDiff('', '2022-03-17')).toBe(Infinity);
-  });
-});
-
 describe('normalizeName', () => {
   it('lowercases and strips punctuation', () => {
     expect(normalizeName('Marisa Delgado-Brockton')).toBe('marisa delgado brockton');
@@ -78,78 +60,6 @@ describe('findExactPatientId', () => {
 
   it('returns null when name does not match', () => {
     expect(findExactPatientId('Marisa Delgado b', '2022-03-17', roster)).toBeNull();
-  });
-});
-
-describe('findPatientCandidates', () => {
-  const roster: RosterPatientLite[] = [
-    { id: 'p1', name: 'Marisa Delgado-Brockton', dob: '2022-03-17' },
-    { id: 'p2', name: 'Nola Vance', dob: '2017-04-21' },
-    { id: 'p3', name: 'Sabrina Stone', dob: '2023-09-25' },
-  ];
-
-  it('finds the right patient when name is truncated but DOB matches', () => {
-    const result = findPatientCandidates('Marisa Delgado b', '2022-03-17', roster);
-    expect(result.length).toBeGreaterThan(0);
-    expect(result[0].patientId).toBe('p1');
-    expect(result[0].reason).toContain('DOB exact');
-  });
-
-  it('finds the right patient when both name + DOB are slightly off', () => {
-    const result = findPatientCandidates('Marisa Delgado Brockton', '2022-03-11', roster);
-    expect(result[0].patientId).toBe('p1');
-  });
-
-  it('returns empty when nothing is close', () => {
-    const result = findPatientCandidates('Completely Unrelated', '1900-01-01', roster);
-    expect(result).toEqual([]);
-  });
-
-  it('prefers exact-DOB match over name-only proximity', () => {
-    const r: RosterPatientLite[] = [
-      { id: 'p1', name: 'Marisa Delgado-Brockton', dob: '2022-03-17' },
-      // Marisa-look-alike but wrong DOB
-      { id: 'p2', name: 'Marisa Delgada', dob: '2010-01-01' },
-    ];
-    const result = findPatientCandidates('Marisa Delgado b', '2022-03-17', r);
-    expect(result[0].patientId).toBe('p1');
-  });
-
-  it('caps results at maxResults', () => {
-    const result = findPatientCandidates('Marisa Delgado-Brockton', '2022-03-17', roster, 1);
-    expect(result.length).toBe(1);
-  });
-
-  // Regression: nurses type the name BEFORE the DOB on Page 1. The
-  // banner has to surface a suggestion even when typedDob is blank,
-  // otherwise it never fires for the most common path.
-  it('still suggests on first-name match when DOB is blank', () => {
-    const result = findPatientCandidates('marisa delgado b', '', roster);
-    expect(result.length).toBeGreaterThan(0);
-    expect(result[0].patientId).toBe('p1');
-    expect(result[0].reason.toLowerCase()).toContain('first-name match');
-  });
-
-  it('suggests on partial first name even without DOB', () => {
-    // Just the first name typed
-    const result = findPatientCandidates('marisa', '', roster);
-    expect(result.length).toBeGreaterThan(0);
-    expect(result[0].patientId).toBe('p1');
-  });
-
-  it('does not surface unrelated patients on first-name miss', () => {
-    const result = findPatientCandidates('marisa delgado b', '', roster);
-    const ids = result.map((c) => c.patientId);
-    // Only Marisa should match; Nola and Sabrina have different first names.
-    expect(ids).toContain('p1');
-    expect(ids).not.toContain('p2');
-    expect(ids).not.toContain('p3');
-  });
-
-  it('handles the small-typo case ("Marsa" for "Marisa") via widened name distance', () => {
-    // "marsa delgado-brockton" vs "marisa delgado-brockton" — distance 1
-    const result = findPatientCandidates('Marsa Delgado-Brockton', '2022-03-17', roster);
-    expect(result[0].patientId).toBe('p1');
   });
 });
 
@@ -189,8 +99,6 @@ describe('findNameCandidates (name-only, form-side)', () => {
   });
 
   it('does not require any DOB info to function', () => {
-    // Same call as findPatientCandidates would need typedDob, but here
-    // we never pass one — the function should still surface the match.
     const result = findNameCandidates('Marsa Delgado-Brockton', roster);
     expect(result[0].patientId).toBe('p1');
   });

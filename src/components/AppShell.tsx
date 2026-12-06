@@ -13,7 +13,6 @@ import {
   FileSignature,
   MessagesSquare,
   FileText,
-  Wrench,
   Settings,
   Megaphone,
   Handshake,
@@ -96,7 +95,6 @@ const NAV: NavItem[] = [
   { href: '/admin/communications', label: 'Communications', icon: <MessagesSquare size={18} />, allow: ['admin', 'supervisor'] },
   { href: '/admin/in-progress', label: 'In Progress', icon: <FileClock size={18} />, allow: ['admin', 'supervisor'] },
   { href: '/admin/users', label: 'Staff & Roles', icon: <UserCog size={18} />, allow: ['admin', 'supervisor'] },
-  { href: '/admin/maintenance/link-notes', label: 'Maintenance', icon: <Wrench size={18} />, allow: ['admin'] },
   { href: '/admin/settings', label: 'Settings', icon: <Settings size={18} />, allow: ['admin'] },
   { href: '/admin/epic-notes', label: 'Epic clinical notes', icon: <FileText size={18} />, allow: ['admin'] },
   // "What's new" announcements: publish to a role audience, see who clicked through.
@@ -132,7 +130,7 @@ const NAV_GROUPS = [
   },
   {
     id: 'administration', label: 'Administration', icon: <Settings size={18} />,
-    hrefs: ['/admin/activity', '/admin/users', '/admin/settings', '/admin/maintenance/link-notes', '/admin/epic-notes'],
+    hrefs: ['/admin/activity', '/admin/users', '/admin/settings', '/admin/epic-notes'],
   },
 ];
 

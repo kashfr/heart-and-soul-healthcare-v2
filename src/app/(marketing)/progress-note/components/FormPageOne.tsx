@@ -120,8 +120,6 @@ export default function FormPageOne({ formRef, register, watch, setValue, contro
   }, []);
 
   // Age as of a reference date (date of service), falling back to today.
-  // Shared with the admin note editor + maintenance recompute tool via
-  // src/lib/age.ts so the three can't drift.
   const calculateAge = (dob: string, asOfDate?: string): string =>
     computeAgeString(dob, asOfDate);
 

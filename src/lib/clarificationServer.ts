@@ -499,7 +499,7 @@ export async function applyClarification(
       return fail(
         noteId,
         'forbidden',
-        'This note has no linked author account, so it cannot block anyone. Link the note to its nurse first (Maintenance), or flag it without the block.',
+        'This note has no linked author account, so it cannot block anyone. You can still flag it for correction without blocking new notes.',
       );
     }
     const blocks = isCorrectionFlag && blocksNotes === true;
@@ -610,7 +610,7 @@ export async function applyClarification(
       return fail(
         noteId,
         'forbidden',
-        'This note has no linked author account, so it cannot block anyone. Link the note to its nurse first (Maintenance).',
+        'This note has no linked author account, so it cannot block anyone.',
       );
     }
     await docRef.update({ ...clientAuditActor(caller),

@@ -56,7 +56,7 @@ const groups = {
   'Clinical Work': ['/admin/submissions', '/admin/in-progress', '/admin/handoffs', '/admin/verbal-orders', '/admin/med-errors'],
   'Referrals & Intake': ['/admin/referrals', '/admin/agencies', '/admin/edwp-consents'],
   'Office Tools': ['/admin/communications', '/admin/fax', '/admin/esign', '/admin/announcements'],
-  Administration: ['/admin/activity', '/admin/users', '/admin/settings', '/admin/maintenance/link-notes'],
+  Administration: ['/admin/activity', '/admin/users', '/admin/settings'],
 };
 
 const key = (uid: string, role: Role = 'admin', preview = false) => `app-shell-open-groups:${preview ? 'preview' : 'user'}:${uid}:${role}`;
@@ -104,7 +104,7 @@ describe('grouped sidebar navigation', () => {
       expect(panel(label)).not.toHaveAttribute('hidden');
       expect(within(panel(label)).getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual(paths);
     }
-    expect(leafPaths()).toHaveLength(18);
+    expect(leafPaths()).toHaveLength(17);
   });
 
   it('shows the Epic exchange link to a training administrator', () => {

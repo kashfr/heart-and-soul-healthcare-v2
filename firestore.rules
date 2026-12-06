@@ -390,8 +390,7 @@ service cloud.firestore {
         && (!('nurseId' in incomingData()) || incomingData().nurseId == request.auth.uid);
       // Care-team read: a nurse can also read a note when she's on the
       // assignedNurseIds list of the patient that note is linked to
-      // (patientId field, populated by Phase 1 backfill + the form's
-      // roster-picker + the maintenance link flow). The get() pattern
+      // through its patientId field. The get() pattern
       // matches getRole() above. Notes with no patientId (free-text
       // entries that didn't match the roster) stay author-only —
       // they never resolve a patient doc to check.
