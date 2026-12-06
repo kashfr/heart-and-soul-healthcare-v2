@@ -1,5 +1,6 @@
 'use client';
 
+import { isAssistantRole } from '@/lib/roles';
 import { Suspense, useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
@@ -39,6 +40,7 @@ import AnnouncementGate from './AnnouncementGate';
 import type { Role } from '@/lib/auth';
 import { canUseFax } from '@/lib/faxShared';
 import { canUseEdwp } from '@/lib/edwpAccess';
+import { canViewReferrals } from '@/lib/referralPermissions';
 import { getAssistantClientGrant } from '@/lib/assistantClientAccess';
 import { subscribePendingDupCount } from '@/lib/drafts';
 import { subscribeMyOpenClarifications, subscribeOpenFlagsAwaitingReviewer } from '@/lib/clarifications';
@@ -55,6 +57,8 @@ interface NavItem {
   requiresFax?: boolean;
   /** Also needs the EDWP Consents grant from Settings (see edwpAccess.canUseEdwp). */
   requiresEdwp?: boolean;
+  /** Also needs the Referrals Access grant from Settings (see referralPermissions.canViewReferrals). */
+  requiresReferrals?: boolean;
   disabled?: boolean;
 }
 
@@ -68,7 +72,7 @@ const NAV: NavItem[] = [
   // med order book is the dashboard's "Manage record". The old Medications /
   // Treatments / Patients / Care Plans tabs redirect here (their per-patient
   // grid routes survive for nurse access + old bookmarks).
-  { href: '/admin/clients', label: 'Clients', icon: <HeartPulse size={18} />, allow: ['admin', 'supervisor', 'nurse', 'va'] },
+  { href: '/admin/clients', label: 'Clients', icon: <HeartPulse size={18} />, allow: ['admin', 'supervisor', 'nurse', 'va', 'assistant'] },
   { href: '/admin/activity', label: 'Activity Log', icon: <FileClock size={18} />, allow: ['admin'] },
   // Notes are PHI and the VA role has no business need, so Submissions is
   // gated to the clinical roles (and enforced by the route's own AuthGuard,
@@ -94,18 +98,18 @@ const NAV: NavItem[] = [
   { href: '/admin/settings', label: 'Settings', icon: <Settings size={18} />, allow: ['admin'] },
   // "What's new" announcements: publish to a role audience, see who clicked through.
   { href: '/admin/announcements', label: 'Announcements', icon: <Megaphone size={18} />, allow: ['admin'] },
-  { href: '/admin/referrals', label: 'Referrals', icon: <FileText size={18} />, allow: ['admin', 'va'] },
-  { href: '/admin/agencies', label: 'Agencies', icon: <Handshake size={18} />, allow: ['admin', 'va'] },
+  { href: '/admin/referrals', label: 'Referrals', icon: <FileText size={18} />, allow: ['admin', 'va', 'assistant'], requiresReferrals: true },
+  { href: '/admin/agencies', label: 'Agencies', icon: <Handshake size={18} />, allow: ['admin', 'va', 'assistant'], requiresReferrals: true },
   // Signed EDWP consents (client PHI). Admins, plus the supervisors and VAs
   // an admin checks in Settings (every VA until that list is first saved).
-  { href: '/admin/edwp-consents', label: 'EDWP Consents', icon: <FileSignature size={18} />, allow: ['admin', 'supervisor', 'va'], requiresEdwp: true },
+  { href: '/admin/edwp-consents', label: 'EDWP Consents', icon: <FileSignature size={18} />, allow: ['admin', 'supervisor', 'va', 'assistant'], requiresEdwp: true },
   // Send a PDF to a physician's office (or anyone) through SRFax with a cover
   // sheet, and track delivery. Shown only to people an admin granted in
   // Settings; the /api/fax routes enforce the same rule.
-  { href: '/admin/fax', label: 'Fax Center', icon: <Printer size={18} />, allow: ['admin', 'supervisor', 'va'], requiresFax: true },
+  { href: '/admin/fax', label: 'Fax Center', icon: <Printer size={18} />, allow: ['admin', 'supervisor', 'va', 'assistant'], requiresFax: true },
   // PandaDoc packets (onboarding by default) and where each stands, kept
   // current by a PandaDoc webhook. Same access as the Fax Center.
-  { href: '/admin/esign', label: 'E-Signatures', icon: <PenLine size={18} />, allow: ['admin', 'supervisor', 'va'], requiresFax: true },
+  { href: '/admin/esign', label: 'E-Signatures', icon: <PenLine size={18} />, allow: ['admin', 'supervisor', 'va', 'assistant'], requiresFax: true },
 ];
 
 // Group the existing links after their individual permission checks. A group
@@ -155,6 +159,7 @@ const VIEW_AS_ROLE_LABELS: Record<Role, string> = {
   supervisor: 'Supervisor',
   nurse: 'Nurse',
   va: 'Virtual Assistant',
+  assistant: 'Assistant',
 };
 
 const viewAsBannerStyle: React.CSSProperties = {
@@ -293,9 +298,10 @@ export function AppShell({ children }: { children: ReactNode }) {
   const visibleNav = NAV.filter(
     (item) =>
       (!item.allow || (role && item.allow.includes(role))) &&
-      (item.href !== '/admin/clients' || role !== 'va' || !!getAssistantClientGrant(appSettings.assistantClients, effectiveUid, role)) &&
+      (item.href !== '/admin/clients' || !isAssistantRole(role) || !!getAssistantClientGrant(appSettings.assistantClients, effectiveUid, role)) &&
       (!item.requiresFax || canUseFax(appSettings.fax, effectiveUid, role)) &&
-      (!item.requiresEdwp || canUseEdwp(appSettings.edwp, effectiveUid, role)),
+      (!item.requiresEdwp || canUseEdwp(appSettings.edwp, effectiveUid, role)) &&
+      (!item.requiresReferrals || canViewReferrals(appSettings.referralAccess, effectiveUid, role)),
   );
 
   // Client-scoped surfaces that lost their own sidebar slot in the nav

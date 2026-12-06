@@ -10,13 +10,14 @@ import type { Role } from './auth';
  * refers to the text the reader actually saw.
  */
 
-export const ANNOUNCEMENT_ROLES: readonly Role[] = ['nurse', 'supervisor', 'admin', 'va'];
+export const ANNOUNCEMENT_ROLES: readonly Role[] = ['nurse', 'supervisor', 'admin', 'va', 'assistant'];
 
 export const ANNOUNCEMENT_ROLE_LABELS: Record<Role, string> = {
   nurse: 'Nurses',
   supervisor: 'Supervisors',
   admin: 'Admins',
   va: 'Virtual Assistants',
+  assistant: 'Assistants',
 };
 
 export const MAX_ANNOUNCEMENT_ITEMS = 8;

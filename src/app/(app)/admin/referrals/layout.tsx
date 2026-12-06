@@ -1,4 +1,7 @@
+'use client';
+
 import { AuthGuard } from '@/components/AuthGuard';
+import { ReferralAccessGate } from '@/components/ReferralAccessGate';
 import { PartnerAgenciesProvider } from './PartnerAgenciesProvider';
 
 export default function ReferralsLayout({
@@ -7,8 +10,10 @@ export default function ReferralsLayout({
   children: React.ReactNode;
 }) {
   return (
-    <AuthGuard allow={['admin', 'va']}>
-      <PartnerAgenciesProvider>{children}</PartnerAgenciesProvider>
+    <AuthGuard allow={['admin', 'va', 'assistant']}>
+      <ReferralAccessGate area="Referrals">
+        <PartnerAgenciesProvider>{children}</PartnerAgenciesProvider>
+      </ReferralAccessGate>
     </AuthGuard>
   );
 }

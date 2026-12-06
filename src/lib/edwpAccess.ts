@@ -6,7 +6,7 @@ import type { Role } from './auth';
 import type { EdwpSettings } from './settings';
 
 /** Roles the Settings picker can grant. Admins always have access. */
-export const EDWP_GRANTABLE_ROLES: readonly Role[] = ['supervisor', 'va'];
+export const EDWP_GRANTABLE_ROLES: readonly Role[] = ['supervisor', 'va', 'assistant'];
 
 export function canUseEdwp(edwp: EdwpSettings | undefined, uid: string | null | undefined, role: Role | null | undefined): boolean {
   if (!uid || !role) return false;

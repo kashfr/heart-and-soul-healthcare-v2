@@ -29,7 +29,7 @@ export async function GET(request: Request) {
   // Any signed-in staff member (incl. the VA) can read settings — the client
   // hook needs the values to render UI defaults (branding, etc.).
   try {
-    await requireRole(request, ['admin', 'supervisor', 'nurse', 'va']);
+    await requireRole(request, ['admin', 'supervisor', 'nurse', 'va', 'assistant']);
   } catch (err) {
     if (err instanceof AdminAuthError) {
       return NextResponse.json({ error: err.message }, { status: err.status });

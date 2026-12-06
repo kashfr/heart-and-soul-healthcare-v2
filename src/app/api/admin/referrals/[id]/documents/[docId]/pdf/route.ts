@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
-import { requireRole, AdminAuthError } from '@/lib/adminAuthGuard';
+import { AdminAuthError } from '@/lib/adminAuthGuard';
+import { requireReferralAccess } from '@/lib/referralAccessServer';
 import { readReferralDocument } from '@/lib/referralDocumentsServer';
 
 export const runtime = 'nodejs';
@@ -8,7 +9,7 @@ export const dynamic = 'force-dynamic';
 /** GET /api/admin/referrals/[id]/documents/[docId]/pdf  one filed paper. */
 export async function GET(request: Request, { params }: { params: Promise<{ id: string; docId: string }> }) {
   try {
-    await requireRole(request, ['admin', 'supervisor', 'va']);
+    await requireReferralAccess(request, { supervisor: true });
   } catch (err) {
     if (err instanceof AdminAuthError) return NextResponse.json({ error: err.message }, { status: err.status });
     throw err;

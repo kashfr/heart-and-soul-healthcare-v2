@@ -1,5 +1,6 @@
 'use client';
 
+import { isAssistantRole } from '@/lib/roles';
 import { PortalLoadingPanel } from '@/components/PortalLoadingPanel';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { btn, btnPrimary, btnSm } from '@/components/buttons';
@@ -192,17 +193,17 @@ function ClientDashboardInner() {
   // Assistant Client Access) maintains the record like staff; the rules stop
   // her short of deleting, and clinical charting stays with clinicians.
   const { grant: assistantGrant } = useAssistantGrant();
-  const canEditClient = role === 'admin' || role === 'supervisor' || (role === 'va' && !!assistantGrant?.editInfo);
+  const canEditClient = role === 'admin' || role === 'supervisor' || (isAssistantRole(role) && !!assistantGrant?.editInfo);
   const coreStaff = realRole === 'admin' || realRole === 'supervisor';
-  const realStaff = coreStaff || (realRole === 'va' && !!assistantGrant?.editInfo);
+  const realStaff = coreStaff || (isAssistantRole(realRole) && !!assistantGrant?.editInfo);
   // Hours: the owner and a granted assistant (who transcribes the letters);
   // dollars inside stay owner-only. The Activity Log (audit + undo) is the
   // owner's alone. Both hide while previewing another user's view.
   // Previewing a granted assistant shows her Hours tab as she sees it (no
   // dollars; Add and Edit visible, with the save itself blocked by View As).
-  const showHoursTab = (realRole === 'admin' && !isViewingAs) || (role === 'va' && !!assistantGrant);
+  const showHoursTab = (realRole === 'admin' && !isViewingAs) || (isAssistantRole(role) && !!assistantGrant);
   const hoursOwnerView = realRole === 'admin' && !isViewingAs;
-  const hoursReadOnly = realRole === 'va' && !assistantGrant?.editInfo;
+  const hoursReadOnly = isAssistantRole(realRole) && !assistantGrant?.editInfo;
   const showActivityTab = realRole === 'admin' && !isViewingAs;
   // Care plan is a staff surface; a nurse deep-linking ?tab=careplan lands on
   // Overview instead of an editor she isn't meant to drive.
@@ -616,7 +617,7 @@ function ClientDashboardInner() {
               </summary>
               {/* Read from the existing protected clinical profile, never the
                   broadly readable client directory. Hide in VA previews too. */}
-              {clinical && role !== 'va' && (
+              {clinical && !isAssistantRole(role) && (
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginTop: 8, fontSize: 14 }}>
                   <span style={{ color: '#64748b' }}>Medicaid ID:</span>
                   <strong style={{ color: NAVY, fontVariantNumeric: 'tabular-nums', overflowWrap: 'anywhere' }}>
@@ -709,7 +710,7 @@ function ClientDashboardInner() {
                       {documentedVisit ? <>
                         <strong>{fmtDate(documentedVisit.date)} {fmtTime(documentedVisit.time)}</strong>
                         <span>{documentedVisit.nurse}</span>
-                        {documentedVisit.noteId ? role !== 'va' && <Link href={`/admin/submissions/${documentedVisit.noteId}`}>Open visit note →</Link>
+                        {documentedVisit.noteId ? !isAssistantRole(role) && <Link href={`/admin/submissions/${documentedVisit.noteId}`}>Open visit note →</Link>
                           : <button onClick={() => setTab('schedule')}>View schedule →</button>}
                       </> : <span>No visit documented in this record.</span>}
                     </div>
@@ -1152,7 +1153,7 @@ export default function ClientDashboardPage() {
   // An assistant reaches the same dashboard as staff once the owner grants
   // her client access; the gate explains the closed door otherwise.
   return (
-    <AuthGuard allow={['admin', 'supervisor', 'nurse', 'va']}>
+    <AuthGuard allow={['admin', 'supervisor', 'nurse', 'va', 'assistant']}>
       <AssistantAccessGate><ClientDashboardInner /></AssistantAccessGate>
     </AuthGuard>
   );

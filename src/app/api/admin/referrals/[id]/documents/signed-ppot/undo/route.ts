@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
-import { requireRole, AdminAuthError } from '@/lib/adminAuthGuard';
+import { AdminAuthError } from '@/lib/adminAuthGuard';
+import { requireReferralAccess } from '@/lib/referralAccessServer';
 import { ReferralDocumentError } from '@/lib/referralDocumentsServer';
 import { undoReferralPpot } from '@/lib/undoReferralPpotServer';
 import { validateFileFaxToClient } from '@/lib/docCategories';
@@ -8,7 +9,7 @@ export const runtime = 'nodejs';
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const caller = await requireRole(request, ['admin', 'supervisor', 'va']);
+    const caller = await requireReferralAccess(request, { supervisor: true });
     const { id } = await params;
     let body;
     try { body = await request.json(); } catch { return NextResponse.json({ error: 'Invalid request.' }, { status: 400 }); }

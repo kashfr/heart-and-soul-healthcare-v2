@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
-import { requireRole, AdminAuthError } from '@/lib/adminAuthGuard';
+import { AdminAuthError } from '@/lib/adminAuthGuard';
+import { requireReferralAccess } from '@/lib/referralAccessServer';
 import { convertReferralToClient, previewReferralConversion } from '@/lib/referralConvertServer';
 import { getServerSettings } from '@/lib/settingsServer';
 import { canCreateClientFromReferral } from '@/lib/referralPermissions';
@@ -17,7 +18,7 @@ const ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
  */
 async function guard(request: Request) {
   try {
-    const caller = await requireRole(request, ['admin', 'supervisor', 'va']);
+    const caller = await requireReferralAccess(request, { supervisor: true });
     const settings = await getServerSettings();
     if (!canCreateClientFromReferral(settings.referralConversion, caller.uid, caller.role)) {
       throw new AdminAuthError(403, 'You do not have permission to create client records from referrals.');

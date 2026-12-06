@@ -26,7 +26,7 @@ service firebase.storage {
     function isGrantedAssistant() {
       return request.auth != null
         && userDoc().get('active', false) == true
-        && userDoc().get('role', '') == 'va'
+        && userDoc().get('role', '') in ['va', 'assistant']
         && userDoc().get('clientAccess', null) != null;
     }
 

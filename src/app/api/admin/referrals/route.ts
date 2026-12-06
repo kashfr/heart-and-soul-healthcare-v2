@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
-import { requireRole, AdminAuthError } from '@/lib/adminAuthGuard';
+import { AdminAuthError } from '@/lib/adminAuthGuard';
+import { requireReferralAccess } from '@/lib/referralAccessServer';
 import { createReferral, listReferrals, phoneReferralRecord } from '@/lib/referrals';
 import { summarizeSharesByReferral } from '@/lib/referralShares';
 import { agencyTodayISO } from '@/lib/verbalOrderServer';
@@ -10,7 +11,7 @@ export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request) {
   try {
-    await requireRole(request, ['admin', 'va']);
+    await requireReferralAccess(request);
   } catch (err) {
     if (err instanceof AdminAuthError) {
       return NextResponse.json({ error: err.message }, { status: err.status });
@@ -41,7 +42,7 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   let caller;
   try {
-    caller = await requireRole(request, ['admin', 'va']);
+    caller = await requireReferralAccess(request);
   } catch (err) {
     if (err instanceof AdminAuthError) {
       return NextResponse.json({ error: err.message }, { status: err.status });

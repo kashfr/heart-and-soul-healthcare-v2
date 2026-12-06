@@ -1,22 +1,24 @@
 // @vitest-environment node
 import { beforeEach, expect, it, vi } from 'vitest';
 import { PDFDocument } from 'pdf-lib';
-vi.mock('@/lib/adminAuthGuard', () => ({ requireRole: vi.fn(), AdminAuthError: class extends Error { status = 403; } }));
+vi.mock('@/lib/referralAccessServer', () => ({ requireReferralAccess: vi.fn() }));
+vi.mock('@/lib/adminAuthGuard', () => ({ AdminAuthError: class extends Error { status = 403; } }));
 vi.mock('@/lib/referralDocumentsServer', () => ({ replaceReferralDocument: vi.fn(), editReferralDocumentDetails: vi.fn(), SIGNED_PPOT_DOC_ID: 'signed-ppot', ReferralDocumentError: class extends Error { status = 409; } }));
-import { requireRole, AdminAuthError } from '@/lib/adminAuthGuard';
+import { requireReferralAccess } from '@/lib/referralAccessServer';
+import { AdminAuthError } from '@/lib/adminAuthGuard';
 import { replaceReferralDocument, editReferralDocumentDetails } from '@/lib/referralDocumentsServer';
 import { PUT, PATCH } from './route';
 const params = Promise.resolve({ id: 'r1', docId: 'signed-ppot' });
 const req = (body: Uint8Array | string, headers = {}) => new Request('http://localhost/api/test', { method: 'PUT', headers: { 'Content-Type': 'application/pdf', 'If-Match': 'a'.repeat(64), ...headers }, body: body as BodyInit });
-beforeEach(() => { vi.clearAllMocks(); vi.mocked(requireRole).mockResolvedValue({ uid: 'u1', profile: { displayName: 'Staff' }, role: 'va' } as any); });
+beforeEach(() => { vi.clearAllMocks(); vi.mocked(requireReferralAccess).mockResolvedValue({ uid: 'u1', profile: { displayName: 'Staff' }, role: 'va' } as any); });
 it('accepts a valid PDF for authorized staff', async () => {
   const pdf = await PDFDocument.create(); pdf.addPage();
   expect((await PUT(req(await pdf.save()), { params })).status).toBe(200);
-  expect(requireRole).toHaveBeenCalledWith(expect.any(Request), ['admin', 'supervisor', 'va']);
+  expect(requireReferralAccess).toHaveBeenCalledWith(expect.any(Request), { supervisor: true });
   expect(replaceReferralDocument).toHaveBeenCalledWith(expect.objectContaining({ referralId: 'r1', docId: 'signed-ppot', by: { uid: 'u1', name: 'Staff', role: 'va' } }));
 });
 it('refuses unauthorized writes', async () => {
-  vi.mocked(requireRole).mockRejectedValueOnce(new AdminAuthError(403, 'Forbidden'));
+  vi.mocked(requireReferralAccess).mockRejectedValueOnce(new AdminAuthError(403, 'Forbidden'));
   expect((await PUT(req('fake'), { params })).status).toBe(403);
   expect(replaceReferralDocument).not.toHaveBeenCalled();
 });
@@ -42,7 +44,7 @@ it.each(['2026-02-30', '2026-99-01', '2999-01-01', ''])('rejects invalid or futu
   expect(editReferralDocumentDetails).not.toHaveBeenCalled();
 });
 it('refuses unauthorized metadata edits', async () => {
-  vi.mocked(requireRole).mockRejectedValueOnce(new AdminAuthError(403, 'Forbidden'));
+  vi.mocked(requireReferralAccess).mockRejectedValueOnce(new AdminAuthError(403, 'Forbidden'));
   expect((await PATCH(req(''), { params })).status).toBe(403);
   expect(editReferralDocumentDetails).not.toHaveBeenCalled();
 });

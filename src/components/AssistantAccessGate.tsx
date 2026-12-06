@@ -1,5 +1,6 @@
 'use client';
 
+import { isAssistantRole } from '@/lib/roles';
 import { PortalLoadingPanel } from '@/components/PortalLoadingPanel';
 import { Fragment, useEffect, type CSSProperties, type ReactNode } from 'react';
 import { useEffectiveUser } from './AuthProvider';
@@ -15,7 +16,7 @@ import { getAssistantClientGrant, type AssistantClientGrant } from '@/lib/assist
 export function useAssistantGrant(): { isAssistant: boolean; grant: AssistantClientGrant | null; ready: boolean } {
   const { uid, role } = useEffectiveUser();
   const { settings, ready } = useSettings();
-  const isAssistant = role === 'va';
+  const isAssistant = isAssistantRole(role);
   return { isAssistant, grant: isAssistant ? getAssistantClientGrant(settings.assistantClients, uid, role) : null, ready };
 }
 

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
-import { requireRole, AdminAuthError } from '@/lib/adminAuthGuard';
+import { AdminAuthError } from '@/lib/adminAuthGuard';
+import { requireReferralAccess } from '@/lib/referralAccessServer';
 import { updatePartnerAgency, archivePartnerAgency } from '@/lib/partnerAgencies';
 
 export const runtime = 'nodejs';
@@ -13,7 +14,7 @@ export async function PATCH(
 
   let caller;
   try {
-    caller = await requireRole(request, ['admin', 'va']);
+    caller = await requireReferralAccess(request);
   } catch (err) {
     if (err instanceof AdminAuthError) {
       return NextResponse.json({ error: err.message }, { status: err.status });
@@ -54,7 +55,7 @@ export async function DELETE(
 
   let caller;
   try {
-    caller = await requireRole(request, ['admin', 'va']);
+    caller = await requireReferralAccess(request);
   } catch (err) {
     if (err instanceof AdminAuthError) {
       return NextResponse.json({ error: err.message }, { status: err.status });

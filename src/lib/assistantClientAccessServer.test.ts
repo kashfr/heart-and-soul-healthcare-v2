@@ -10,9 +10,9 @@ vi.mock('firebase-admin/firestore', () => ({ FieldValue: { delete: () => '__DELE
 vi.mock('./firebaseAdmin', () => ({
   adminDb: () => ({
     collection: () => ({
-      where: (_field: string, _op: string, role: string) => ({
+      where: (_field: string, _op: string, role: string | string[]) => ({
         get: async () => ({
-          docs: [...fake.users].filter(([, data]) => data.role === role).map(([uid, data]) => ({ id: uid, ref: { uid }, data: () => data })),
+          docs: [...fake.users].filter(([, data]) => (Array.isArray(role) ? role.includes(data.role as string) : data.role === role)).map(([uid, data]) => ({ id: uid, ref: { uid }, data: () => data })),
         }),
       }),
     }),
@@ -29,6 +29,7 @@ beforeEach(() => {
   fake.users.set('rose', { role: 'va', active: true });
   fake.users.set('former', { role: 'va', active: true, clientAccess: { scope: 'gapp', editInfo: true, uploadDocuments: true } });
   fake.users.set('untouched', { role: 'va', active: true });
+  fake.users.set('kate', { role: 'assistant', active: true });
   fake.users.set('owner', { role: 'admin', active: true, clientAccess: { scope: 'all', editInfo: true, uploadDocuments: true } });
 });
 

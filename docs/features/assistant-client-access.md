@@ -1,7 +1,8 @@
 # Assistant client access
 
-Settings > Assistant Client Access grants individual active virtual assistants
-(role `va`) the client roster and the client dashboard: the same screens staff
+Settings > Assistant Client Access grants individual active assistants of
+either office role (`va` or `assistant`; see
+assistant-roles-and-referral-access.md) the client roster and the client dashboard: the same screens staff
 use. Each grant has a `gapp` or `all` scope and separate `editInfo` and
 `uploadDocuments` permissions. Missing settings grant no access, and an
 assistant without a grant sees a notice on the client pages instead

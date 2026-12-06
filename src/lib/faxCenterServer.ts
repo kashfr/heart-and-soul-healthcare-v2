@@ -77,7 +77,7 @@ export function serializeOutboundFax(id: string, d: FirebaseFirestore.DocumentDa
  * handle it exactly like requireRole.
  */
 export async function requireFaxAccess(request: Request): Promise<AuthedCaller> {
-  const caller = await requireRole(request, ['admin', 'supervisor', 'va']);
+  const caller = await requireRole(request, ['admin', 'supervisor', 'va', 'assistant']);
   const settings = await getServerSettings();
   if (!settings.fax.enabled) throw new AdminAuthError(403, 'The Fax Center is turned off. An admin can turn it on in Settings.');
   if (!canUseFax(settings.fax, caller.uid, caller.role)) {

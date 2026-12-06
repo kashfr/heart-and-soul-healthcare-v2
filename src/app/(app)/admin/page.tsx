@@ -1,9 +1,12 @@
 'use client';
 
+import { isAssistantRole } from '@/lib/roles';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Users, ClipboardList, UserCog, FileText, FilePlus, FileEdit, ShieldAlert, MessageCircleQuestion, Stethoscope, PhoneCall, HomeIcon, ChevronRight } from 'lucide-react';
 import { useAuth, useEffectiveUser } from '@/components/AuthProvider';
+import { useSettings } from '@/components/SettingsProvider';
+import { canViewReferrals } from '@/lib/referralPermissions';
 import { loadDraft, subscribePendingDupCount, type NoteDraft } from '@/lib/drafts';
 import { subscribeMyOpenClarifications } from '@/lib/clarifications';
 import type { Role } from '@/lib/auth';
@@ -61,7 +64,7 @@ const CARDS: Card[] = [
     icon: <FileText size={22} />,
     title: 'Referrals',
     description: 'Track incoming referral submissions from the websites.',
-    allow: ['admin', 'va'],
+    allow: ['admin', 'va', 'assistant'],
   },
 ];
 
@@ -70,6 +73,7 @@ const ROLE_LABEL: Record<Role, string> = {
   supervisor: 'Supervisor',
   nurse: 'Nurse',
   va: 'Virtual Assistant',
+  assistant: 'Assistant',
 };
 
 export default function AdminDashboardPage() {
@@ -77,6 +81,7 @@ export default function AdminDashboardPage() {
   // Effective identity: the impersonated nurse when an admin is "viewing as",
   // else the real user. The dashboard links, role label, and clarification banner
   // render for the effective role so an admin previews the nurse dashboard.
+  const { settings: appSettings } = useSettings();
   const { uid: effectiveUid, role, credential: effectiveCredential, isViewingAs } = useEffectiveUser();
   const [myDraft, setMyDraft] = useState<NoteDraft | null>(null);
   const [pendingDup, setPendingDup] = useState(0);
@@ -195,10 +200,11 @@ export default function AdminDashboardPage() {
     ...(canAuthorNote ? [noteCard] : []),
     ...(canAuthorOversight ? [oversightCard] : []),
     ...(canAuthorSupervisory ? [supervisoryCard] : []),
-    ...(role !== 'va' ? [verbalOrderCard] : []),
-    ...(role !== 'va' ? [medErrorCard] : []),
+    ...(!isAssistantRole(role) ? [verbalOrderCard] : []),
+    ...(!isAssistantRole(role) ? [medErrorCard] : []),
   ];
-  const workspaceLinks = CARDS.filter((card) => role && card.allow.includes(role));
+  const workspaceLinks = CARDS.filter((card) => role && card.allow.includes(role)
+    && (card.href !== '/admin/referrals' || canViewReferrals(appSettings.referralAccess, effectiveUid, role)));
   const roleLabel = role ? ROLE_LABEL[role] : '';
   const firstName = profile?.displayName?.split(' ')[0] ?? '';
 

@@ -1,5 +1,6 @@
 'use client';
 
+import { isAssistantRole } from '@/lib/roles';
 import AdminLoading from '@/app/(app)/admin/loading';
 import { PortalLoadingPanel } from '@/components/PortalLoadingPanel';
 import layout from '../Worklist.module.css';
@@ -156,7 +157,7 @@ function VerbalOrdersInner() {
   const [resending, setResending] = useState<VerbalOrder | null>(null);
 
   if (!role) return null;
-  if (role === 'va') return null;
+  if (isAssistantRole(role)) return null;
 
   return (
     <div className={layout.page}>

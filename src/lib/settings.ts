@@ -379,6 +379,18 @@ export interface SupportCoordinationSettings {
   agencies: SupportCoordinationAgency[];
 }
 
+/**
+ * Referrals and Agencies (/admin/referrals, /admin/agencies): which office
+ * assistants may open them. Admins always may. null means "not set yet",
+ * which keeps the original rule (every virtual assistant, no in-office
+ * assistant); the first save from Settings turns it into an explicit list.
+ * Checked server-side on every referral and agency route
+ * (referralAccessServer.ts).
+ */
+export interface ReferralAccessSettings {
+  userUids: string[] | null;
+}
+
 export interface ReferralConversionSettings {
   /** Individual VAs permitted to create client records from referrals. */
   userUids: string[];
@@ -388,6 +400,7 @@ export interface ReferralConversionSettings {
 
 export interface AppSettings {
   assistantClients: AssistantClientsSettings;
+  referralAccess: ReferralAccessSettings;
   referralConversion: ReferralConversionSettings;
   supportCoordination: SupportCoordinationSettings;
   verbalOrders: VerbalOrdersSettings;
@@ -415,6 +428,7 @@ export interface AppSettings {
  */
 export const DEFAULT_SETTINGS: AppSettings = {
   assistantClients: { grants: [] },
+  referralAccess: { userUids: null },
   referralConversion: { userUids: [], excludedUserUids: [] },
   supportCoordination: { agencies: [] },
   verbalOrders: { overdueDays: 14, escalateDays: 30, returnFax: '' },
@@ -549,6 +563,7 @@ export function mergeWithDefaults(partial: unknown): AppSettings {
     fax: mergeFax(p.fax, mergeVerbalOrders(p.verbalOrders)),
     edwp: mergeEdwp(p.edwp),
     assistantClients: mergeAssistantClients(p.assistantClients),
+    referralAccess: mergeEdwp(p.referralAccess),
     referralConversion: {
       userUids: mergeEdwp(p.referralConversion).userUids ?? [],
       excludedUserUids: mergeEdwp({ userUids: (p.referralConversion as Partial<ReferralConversionSettings> | undefined)?.excludedUserUids }).userUids ?? [],
@@ -834,6 +849,15 @@ export function validateSettings(payload: unknown): AppSettings {
   if (referralConversion.userUids !== undefined &&
       (!Array.isArray(referralConversion.userUids) || referralConversion.userUids.some((u) => typeof u !== 'string'))) {
     throw new SettingsValidationError('referralConversion.userUids', 'Choose staff members for referral client creation.');
+  }
+
+  const referralAccess = (p.referralAccess ?? {}) as Partial<ReferralAccessSettings>;
+  if (
+    referralAccess.userUids !== undefined &&
+    referralAccess.userUids !== null &&
+    (!Array.isArray(referralAccess.userUids) || referralAccess.userUids.some((u) => typeof u !== 'string'))
+  ) {
+    throw new SettingsValidationError('referralAccess.userUids', 'Choose staff members for referrals access.');
   }
 
   const edwp = (p.edwp ?? {}) as Partial<EdwpSettings>;

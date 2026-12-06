@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
-import { requireRole, AdminAuthError } from '@/lib/adminAuthGuard';
+import { AdminAuthError } from '@/lib/adminAuthGuard';
+import { requireReferralAccess } from '@/lib/referralAccessServer';
 import { sendProviderListEmail } from '@/lib/emails/providerList';
 import { validateSettings, SettingsValidationError, type ProviderListEmailSettings } from '@/lib/settings';
 
@@ -22,7 +23,7 @@ export const dynamic = 'force-dynamic';
 export async function POST(request: Request) {
   let caller;
   try {
-    caller = await requireRole(request, ['admin', 'va']);
+    caller = await requireReferralAccess(request);
   } catch (err) {
     if (err instanceof AdminAuthError) {
       return NextResponse.json({ error: err.message }, { status: err.status });

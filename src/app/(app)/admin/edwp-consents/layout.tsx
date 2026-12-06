@@ -10,7 +10,7 @@ import { canUseEdwp } from '@/lib/edwpAccess';
  *  enforce the same rule; this only keeps the page from rendering. */
 export default function EdwpConsentsLayout({ children }: { children: React.ReactNode }) {
   return (
-    <AuthGuard allow={['admin', 'supervisor', 'va']}>
+    <AuthGuard allow={['admin', 'supervisor', 'va', 'assistant']}>
       <Gate>{children}</Gate>
     </AuthGuard>
   );

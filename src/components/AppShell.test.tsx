@@ -15,6 +15,7 @@ const state = vi.hoisted(() => ({
     branding: { orgName: 'Test Healthcare' },
     fax: { enabled: true, userUids: [] as string[] },
     edwp: { userUids: null as string[] | null },
+    referralAccess: { userUids: null as string[] | null },
     assistantClients: { grants: [] as AssistantClientGrant[] },
   },
 }));
@@ -81,6 +82,7 @@ beforeEach(() => {
   state.awaitingReview = 3;
   state.settings.fax = { enabled: true, userUids: [] };
   state.settings.edwp = { userUids: null };
+  state.settings.referralAccess = { userUids: null };
   state.settings.assistantClients = { grants: [] };
 });
 
@@ -139,6 +141,20 @@ describe('grouped sidebar navigation', () => {
     rerender(shell());
     expect(leafPaths()).toEqual(['/admin', '/admin/referrals', '/admin/agencies']);
     expect(within(nav()).queryByRole('button', { name: /^Office Tools/ })).not.toBeInTheDocument();
+  });
+
+  it('shows an in-office assistant nothing until granted, and referrals follow the Settings list for both assistant roles', () => {
+    state.user = { uid: 'kate', role: 'assistant', isViewingAs: false };
+    const { rerender } = render(shell());
+    expect(leafPaths()).toEqual(['/admin']);
+    state.settings.referralAccess = { userUids: ['kate'] };
+    rerender(shell());
+    openAll();
+    expect(leafPaths()).toEqual(['/admin', '/admin/referrals', '/admin/agencies']);
+    state.user = { uid: 'assistant-one', role: 'va', isViewingAs: false };
+    state.settings.edwp.userUids = [];
+    rerender(shell());
+    expect(leafPaths()).toEqual(['/admin']);
   });
 
   it('auto-opens the active nested page while allowing the user to close it until navigation changes', () => {

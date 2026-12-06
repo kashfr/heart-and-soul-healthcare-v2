@@ -1,5 +1,6 @@
 'use client';
 
+import { isAssistantRole } from '@/lib/roles';
 import { PortalLoadingPanel } from '@/components/PortalLoadingPanel';
 import { backdropDismiss } from '@/lib/backdropDismiss';
 import React, { useEffect, useMemo, useState } from 'react';
@@ -140,7 +141,7 @@ function ClientsRosterInner() {
   // Hours caps + usage: the owner and a granted assistant (dollars live
   // elsewhere); hidden while previewing another user's view.
   const { profile } = useAuth();
-  const showHours = (profile?.role === 'admin' && !isViewingAs) || (role === 'va' && !!assistantGrant);
+  const showHours = (profile?.role === 'admin' && !isViewingAs) || (isAssistantRole(role) && !!assistantGrant);
   const [patients, setPatients] = useState<Patient[]>([]);
   const [hoursAuths, setHoursAuths] = useState<Map<string, HoursAuthorization[]>>(new Map());
   const [dayHoursByPatient, setDayHoursByPatient] = useState<Map<string, BucketDayHours>>(new Map());
@@ -1176,7 +1177,7 @@ function cappedDayHours(auths: HoursAuthorization[], days: BucketDayHours | unde
 
 export default function ClientsRosterPage() {
   return (
-    <AuthGuard allow={['admin', 'supervisor', 'nurse', 'va']}>
+    <AuthGuard allow={['admin', 'supervisor', 'nurse', 'va', 'assistant']}>
       <AssistantAccessGate><ClientsRosterInner /></AssistantAccessGate>
     </AuthGuard>
   );

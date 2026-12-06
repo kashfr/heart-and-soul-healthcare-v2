@@ -16,7 +16,7 @@ interface CreateUserBody {
   phone?: string;
 }
 
-const VALID_ROLES: Role[] = ['admin', 'supervisor', 'nurse', 'va'];
+const VALID_ROLES: Role[] = ['admin', 'supervisor', 'nurse', 'va', 'assistant'];
 
 function badRequest(message: string) {
   return NextResponse.json({ error: message }, { status: 400 });
@@ -169,7 +169,7 @@ export async function POST(request: Request) {
 export async function GET(request: Request) {
   // The staff directory also permits read-only access for VAs.
   try {
-    await requireRole(request, ['admin', 'supervisor', 'va']);
+    await requireRole(request, ['admin', 'supervisor', 'va', 'assistant']);
   } catch (err) {
     if (err instanceof AdminAuthError) {
       return NextResponse.json({ error: err.message }, { status: err.status });
