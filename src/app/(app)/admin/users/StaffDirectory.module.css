@@ -73,3 +73,6 @@
   .search { flex-basis: 100%; }
   .search input, .sort select { font-size: 16px; }
 }
+
+.deactivated { margin-top: 28px; }
+.deactivated > summary { width: fit-content; padding: 8px 0; cursor: pointer; font-weight: 600; color: #2c3e50; }

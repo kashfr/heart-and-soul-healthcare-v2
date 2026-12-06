@@ -305,8 +305,8 @@ export default function AdminUsersPage() {
         )}
 
         {!loading && !listError && deactivated.length > 0 && (
-          <section style={{ marginTop: 28 }}>
-            <h2 style={sectionHeadingStyle}>Deactivated</h2>
+          <details className={styles.deactivated} key={query.trim() ? 'search' : 'browse'} open={query.trim() !== '' || undefined}>
+            <summary>Deactivated staff ({deactivated.length})</summary>
             <p style={{ fontSize: 12, color: '#7f8c8d', margin: '0 0 10px' }}>
               These accounts can&apos;t sign in. Their past progress notes and audit history are preserved.
             </p>
@@ -320,7 +320,7 @@ export default function AdminUsersPage() {
               onEdit={setEditing}
               muted
             />
-          </section>
+          </details>
         )}
       </div>
 
@@ -1235,7 +1235,6 @@ function Field({
 
 const directoryUnavailableStyle: React.CSSProperties = { padding: 18, background: 'white', border: '1px solid #d7e1ea', borderLeft: '3px solid #a36517', borderRadius: 8, color: '#31485b', fontSize: 14 };
 const emptyStyle: React.CSSProperties = { textAlign: 'center', padding: '48px 20px', background: 'white', borderRadius: 10, color: '#7f8c8d', fontSize: 14, border: '1px solid #e5e7eb' };
-const sectionHeadingStyle: React.CSSProperties = { fontSize: 14, color: '#2c3e50', margin: '0 0 4px', textTransform: 'uppercase', letterSpacing: 0.5 };
 const statusBadgeStyle: React.CSSProperties = { display: 'inline-block', padding: '2px 8px', fontSize: 11, fontWeight: 700, borderRadius: 999, textTransform: 'uppercase', letterSpacing: 0.4 };
 const selfBadgeStyle: React.CSSProperties = { marginLeft: 8, fontSize: 10, padding: '2px 6px', borderRadius: 999, background: '#eef5ff', color: '#1a3a5c', fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.4 };
 const testBadgeStyle: React.CSSProperties = { marginLeft: 8, fontSize: 10, padding: '2px 6px', borderRadius: 999, background: '#fdecea', color: '#a3261c', fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.4 };
