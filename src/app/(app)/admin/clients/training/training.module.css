@@ -1,0 +1,11 @@
+.page { max-width: 54rem; margin: auto; padding: 2rem var(--portal-gutter); color: #18324a; }
+.page header { margin: 1.5rem 0; }
+.page h1, .page h2, .page h3 { margin: 0; }
+.page p { margin: .65rem 0; }
+.label { font-weight: 650; color: #795214; }
+.panel { padding: clamp(1rem, 3vw, 2rem); border: 1px solid #d8e3ed; border-radius: .75rem; background: white; }
+.summary { margin: 1rem 0; padding: 1rem; border-left: .2rem solid #51728f; background: #f4f7fa; }
+.body { white-space: pre-line; line-height: 1.6; margin-top: 1rem; }
+.actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.saved summary { cursor: pointer; color: #155fba; font-weight: 600; }
+.panel [role=alert] { color: #962e24; }

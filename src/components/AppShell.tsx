@@ -46,6 +46,8 @@ import { subscribePendingDupCount } from '@/lib/drafts';
 import { subscribeMyOpenClarifications, subscribeOpenFlagsAwaitingReviewer } from '@/lib/clarifications';
 import { subscribePendingHandoffs } from '@/lib/handoffs';
 
+import { epicTrainingEnabled } from '@/lib/epicChart';
+
 const COLLAPSE_KEY = 'app-shell-collapsed';
 
 interface NavItem {
@@ -96,6 +98,7 @@ const NAV: NavItem[] = [
   { href: '/admin/users', label: 'Staff & Roles', icon: <UserCog size={18} />, allow: ['admin', 'supervisor'] },
   { href: '/admin/maintenance/link-notes', label: 'Maintenance', icon: <Wrench size={18} />, allow: ['admin'] },
   { href: '/admin/settings', label: 'Settings', icon: <Settings size={18} />, allow: ['admin'] },
+  { href: '/admin/epic-notes', label: 'Epic clinical notes', icon: <FileText size={18} />, allow: ['admin'] },
   // "What's new" announcements: publish to a role audience, see who clicked through.
   { href: '/admin/announcements', label: 'Announcements', icon: <Megaphone size={18} />, allow: ['admin'] },
   { href: '/admin/referrals', label: 'Referrals', icon: <FileText size={18} />, allow: ['admin', 'va', 'assistant'], requiresReferrals: true },
@@ -129,7 +132,7 @@ const NAV_GROUPS = [
   },
   {
     id: 'administration', label: 'Administration', icon: <Settings size={18} />,
-    hrefs: ['/admin/activity', '/admin/users', '/admin/settings', '/admin/maintenance/link-notes'],
+    hrefs: ['/admin/activity', '/admin/users', '/admin/settings', '/admin/maintenance/link-notes', '/admin/epic-notes'],
   },
 ];
 
@@ -297,6 +300,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   const visibleNav = NAV.filter(
     (item) =>
+      (item.href !== '/admin/epic-notes' || epicTrainingEnabled) &&
       (!item.allow || (role && item.allow.includes(role))) &&
       (item.href !== '/admin/clients' || !isAssistantRole(role) || !!getAssistantClientGrant(appSettings.assistantClients, effectiveUid, role)) &&
       (!item.requiresFax || canUseFax(appSettings.fax, effectiveUid, role)) &&

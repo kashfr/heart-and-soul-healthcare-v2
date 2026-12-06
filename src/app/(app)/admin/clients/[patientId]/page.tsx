@@ -39,6 +39,8 @@ import { getMarOrders, getAdministrationsForRange, type MarOrder, type MarAdmini
 import { getNotesForPatient } from '@/lib/submissions';
 import { getPatientDocuments, type PatientDocument } from '@/lib/patientDocuments';
 import { getVisitsForPatient, type PatientVisit } from '@/lib/patientVisits';
+import { epicTrainingEnabled } from '@/lib/epicChart';
+import EpicChartRecords from './EpicChartRecords';
 import DocumentsSection from './DocumentsSection';
 import VisitsSection from './VisitsSection';
 import QuickNotesSection from './QuickNotesSection';
@@ -1032,6 +1034,9 @@ function ClientDashboardInner() {
             <div style={{ ...sectionTitleStyle, marginBottom: 12 }}>
               <FolderOpen size={16} /> Documents
             </div>
+            {epicTrainingEnabled && !isViewingAs && (role === 'admin' || role === 'supervisor' || isNurse) && (
+              <EpicChartRecords key={patientId} chartId={patientId} canImport={role === 'admin'} />
+            )}
             <DocumentsSection
               patientId={patientId}
               documents={documents}

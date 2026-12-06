@@ -1,0 +1,14 @@
+.page { max-width: 1100px; margin: 0 auto; padding: 2rem var(--portal-gutter); color: var(--color-gray-800); }
+.page h1 { font-size: 1.7rem; margin-bottom: .4rem; }
+.page h2 { font-size: 1.06rem; margin-bottom: 1rem; }
+.connect { margin: 1rem 0; padding: .6rem 1rem; background: #233d61; color: white; border: 0; border-radius: .4rem; cursor: pointer; }
+.connect:disabled { opacity: .65; }
+.hint, .error { font-size: .9rem; margin: .75rem 0; }
+.error { color: #952d21; }
+.workspace { display: grid; grid-template-columns: minmax(210px, 1fr) minmax(0, 2.5fr); gap: 1rem; margin-top: 1.25rem; }
+.list, .document { background: white; border: 1px solid var(--color-gray-200); border-radius: .6rem; padding: 1.25rem; }
+.list button { display: block; width: 100%; text-align: left; padding: .7rem; border: 0; border-radius: .3rem; background: transparent; color: inherit; cursor: pointer; font: inherit; }
+.list button[aria-current], .list button:hover { background: #edf3fa; color: #193b66; }
+.list button[aria-current] { font-weight: 600; }
+.document div { white-space: pre-wrap; line-height: 1.65; overflow-wrap: anywhere; }
+@media (max-width: 700px) { .workspace { grid-template-columns: 1fr; } }

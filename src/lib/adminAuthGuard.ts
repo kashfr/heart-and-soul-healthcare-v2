@@ -28,7 +28,8 @@ export async function requireRole(
   request: Request,
   allow: Role[]
 ): Promise<AuthedCaller> {
-  const authHeader = request.headers.get('authorization') || '';
+  const tokenHeader = process.env.NEXT_PUBLIC_PREVIEW_IAP === 'true' ? 'x-portal-authorization' : 'authorization';
+  const authHeader = request.headers.get(tokenHeader) || '';
   const match = authHeader.match(/^Bearer\s+(.+)$/i);
   if (!match) {
     throw new AdminAuthError(401, 'Missing Authorization bearer token.');
@@ -45,8 +46,9 @@ export async function requireRole(
   const uid = decoded.uid;
   const profileSnap = await adminDb().collection('users').doc(uid).get().catch((error: unknown) => {
     if (process.env.NODE_ENV === 'development' && error instanceof Error &&
-        /could not load the default credentials/i.test(error.message)) {
-      throw new AdminAuthError(503, 'Local server sign-in is required. Run gcloud auth application-default login, then restart the preview.');
+        /could not load the default credentials|\binvalid_rapt\b/i.test(error.message)) {
+      console.warn('Local preview credentials need attention. Run gcloud auth application-default login and restart the preview server.');
+      throw new AdminAuthError(503, 'The local preview server needs to reconnect to Google. Your staff sign-in is still valid. Ask the preview owner to reconnect the server, then retry.');
     }
     throw error;
   });
