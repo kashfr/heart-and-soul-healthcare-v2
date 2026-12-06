@@ -48,3 +48,20 @@ it('opens details independently of Edit and keeps View As specific to eligible s
   fireEvent.click(row.getByRole('button', { name: 'Edit Example Nurse' }));
   expect(screen.getByRole('heading', { name: 'Edit Staff' })).toBeInTheDocument();
 });
+
+it('collapses deactivated staff on arrival and reveals matching staff during search', async () => {
+  request.mockResolvedValueOnce(Response.json({ users: [
+    { uid: 'active', displayName: 'Active Nurse', role: 'nurse', active: true },
+    { uid: 'retired', displayName: 'Former Nurse', role: 'nurse', active: false },
+  ] }));
+  render(<AdminUsersPage />);
+  const summary = await screen.findByText('Deactivated staff (1)');
+  expect(summary.closest('details')).not.toHaveAttribute('open');
+  fireEvent.click(summary);
+  expect(screen.getByRole('button', { name: 'Edit Former Nurse' })).toBeVisible();
+  const search = screen.getByRole('searchbox', { name: 'Search staff' });
+  fireEvent.change(search, { target: { value: 'Former' } });
+  expect(screen.getByText('Deactivated staff (1)').closest('details')).toHaveAttribute('open');
+  fireEvent.change(search, { target: { value: '' } });
+  expect(screen.getByText('Deactivated staff (1)').closest('details')).not.toHaveAttribute('open');
+});
