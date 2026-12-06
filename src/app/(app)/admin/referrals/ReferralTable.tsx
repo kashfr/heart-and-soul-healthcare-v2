@@ -1,5 +1,6 @@
 'use client';
 
+import RosterIdentity from '@/components/RosterIdentity';
 import { backdropDismiss } from '@/lib/backdropDismiss';
 import { useEffect, useMemo, useState } from 'react';
 import { btn, btnDanger, btnPrimary } from '@/components/buttons';
@@ -271,7 +272,6 @@ export default function ReferralTable({ referrals: candidates, stageFilter, dueO
                   style={{ cursor: 'pointer' }}
                 />
               </th>
-              <th scope="col" className={styles.rowNumber}>#</th>
               {columns.map(({ key, label }) => (
                 <th scope="col" key={key} aria-sort={ariaSort(key)}>
                   <button type="button" onClick={() => setSort(key)}>{label}{sortIndicator(key)}</button>
@@ -298,11 +298,13 @@ export default function ReferralTable({ referrals: candidates, stageFilter, dueO
                     style={{ cursor: 'pointer' }}
                   />
                 </td>
-                <td className={styles.rowNumber}>{i + 1}</td>
                 <td className={styles.clientCell}>
-                  <button type="button" aria-label={`Open referral from ${r.clientName || 'unknown'}`}>
-                    {r.clientName || 'Unknown name'}
-                  </button>
+                  <RosterIdentity position={i + 1} initialsName={r.clientName || ''}>
+                    <button type="button" aria-label={`Open referral from ${r.clientName || 'unknown'}`}>
+                      {r.clientName || 'Unknown name'}
+                    </button>
+                    {r.program && <small className={styles.mobileProgram}>{shortProgram(r.program)}</small>}
+                  </RosterIdentity>
                 </td>
                 <td className={styles.stageCell}><StageBadge stage={r.stage} /></td>
                 <td data-label="Next follow-up" className={styles.dateCell}>

@@ -1,5 +1,6 @@
 'use client';
 
+import RosterIdentity from '@/components/RosterIdentity';
 import { PortalLoadingPanel } from '@/components/PortalLoadingPanel';
 import { backdropDismiss } from '@/lib/backdropDismiss';
 import { withSelectChevron } from '@/lib/selectChevron';
@@ -403,38 +404,39 @@ function StaffTable({
               <tr key={s.uid} data-expanded={expanded} data-editable={!isLockedForSupervisor}
                 onClick={() => { if (!isLockedForSupervisor) onEdit(s); }}>
                 <td className={styles.identity}>
-                  <div className={styles.name}>
-                    <span className={styles.rowNumber}>{rowOffset + index + 1}</span>{' '}
-                    {s.displayName || '—'}
-                    {isSelf && <span style={selfBadgeStyle}>You</span>}
-                    {s.isTestAccount && (
-                      <span style={testBadgeStyle} title="Declared test / QA login, not a real staff member">
-                        Test
+                  <RosterIdentity position={rowOffset + index + 1} initialsName={s.displayName || ''}>
+                    <strong>
+                      {s.displayName || '—'}
+                      {isSelf && <span style={selfBadgeStyle}>You</span>}
+                      {s.isTestAccount && (
+                        <span style={testBadgeStyle} title="Declared test / QA login, not a real staff member">
+                          Test
+                        </span>
+                      )}
+                      {s.correctionsBlocked && (
+                        <span
+                          style={blockedBadgeStyle}
+                          title="Blocked from new notes until they amend a flagged note. Clear it from the note's correction panel (Remove Block or Mark Resolved)."
+                        >
+                          Blocked — Corrections
+                        </span>
+                      )}
+                      {s.manualNotesBlock && (
+                        <span
+                          style={blockedBadgeStyle}
+                          title="Manually blocked from new notes by an administrator. Toggle it off in Edit."
+                        >
+                          Blocked — Manual
+                        </span>
+                      )}
+                    </strong>
+                    <small>{[role, s.credential].filter(Boolean).join(' · ') || '—'}</small>
+                    {s.emailChangeRequest && (
+                      <span style={emailReqChipStyle} title={`Requested new email: ${s.emailChangeRequest.newEmail}`}>
+                        <Mail size={11} /> Email Change Requested
                       </span>
                     )}
-                    {s.correctionsBlocked && (
-                      <span
-                        style={blockedBadgeStyle}
-                        title="Blocked from new notes until they amend a flagged note. Clear it from the note's correction panel (Remove Block or Mark Resolved)."
-                      >
-                        Blocked — Corrections
-                      </span>
-                    )}
-                    {s.manualNotesBlock && (
-                      <span
-                        style={blockedBadgeStyle}
-                        title="Manually blocked from new notes by an administrator. Toggle it off in Edit."
-                      >
-                        Blocked — Manual
-                      </span>
-                    )}
-                  </div>
-                  <div className={styles.role}>{[role, s.credential].filter(Boolean).join(' · ') || '—'}</div>
-                  {s.emailChangeRequest && (
-                    <div style={emailReqChipStyle} title={`Requested new email: ${s.emailChangeRequest.newEmail}`}>
-                      <Mail size={11} /> Email Change Requested
-                    </div>
-                  )}
+                  </RosterIdentity>
                 </td>
                 <td className={styles.contact} id={`staff-contact-${s.uid}`}>
                   <div>{s.email || '—'}</div>

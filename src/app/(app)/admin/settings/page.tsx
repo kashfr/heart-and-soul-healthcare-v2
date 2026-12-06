@@ -11,7 +11,7 @@ import { btn, btnDanger, btnPrimary, btnSm } from '@/components/buttons';
 import Link from 'next/link';
 import layout from '../Worklist.module.css';
 import styles from './Settings.module.css';
-import { ArrowLeft, ArrowRight, ChevronDown, Save, RotateCcw, Plus, X, Eye, Send } from 'lucide-react';
+import { ArrowRight, ChevronDown, Save, RotateCcw, Plus, X, Eye, Send } from 'lucide-react';
 import { useAuth } from '@/components/AuthProvider';
 import { useSettings } from '@/components/SettingsProvider';
 import { authedFetch } from '@/lib/authedFetch';
@@ -563,10 +563,6 @@ export default function AdminSettingsPage() {
 
   return (
     <div className={`portal-page-width ${layout.page} ${styles.settings}`}>
-      <Link href="/admin" className={styles.back}>
-        <ArrowLeft size={14} /> Back to Dashboard
-      </Link>
-
       <header className={layout.header}>
         <div>
           <h1>Settings</h1>

@@ -1,5 +1,6 @@
 'use client';
 
+import RosterIdentity from '@/components/RosterIdentity';
 import { isAssistantRole } from '@/lib/roles';
 import { PortalLoadingPanel } from '@/components/PortalLoadingPanel';
 import { backdropDismiss } from '@/lib/backdropDismiss';
@@ -11,7 +12,6 @@ import styles from './Clients.module.css';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
-  ArrowLeft,
   Plus,
   Search,
   Pencil,
@@ -591,7 +591,6 @@ function ClientsRosterInner() {
   return (
     <div className={styles.page}>
       <div className={`portal-page-width ${styles.wrap}`}>
-        <Link href="/admin" className={styles.back}><ArrowLeft size={14} /> Back to Dashboard</Link>
         <header className={styles.header}>
           <div className={styles.heading}>
             <h1>{isNurse ? 'Assigned clients' : 'Client roster'}</h1>
@@ -1218,8 +1217,6 @@ function ClientCard({ patient: p, position, findings, showReasons, onEdit, onRem
   const flags = [p.requiresMar && 'MAR required', p.hasFeedingTube && 'Feeding tube', p.hasSeizureDisorder && 'Seizure disorder'].filter(Boolean).join(' · ');
   const dob = formatDOB(p.dob);
   const age = calculateAge(p.dob);
-  const nameParts = p.name.trim().split(/\s+/);
-  const initials = (nameParts[0][0] || '') + (nameParts.length > 1 ? nameParts[nameParts.length - 1][0] : '');
   const identity = [dob && `DOB ${dob}`, p.mrn && `#${p.mrn}`].filter(Boolean).join(' · ');
   const detailsId = `roster-details-${p.id}`;
   const showCheckButton = findings.length > 0 && !showReasons;
@@ -1237,12 +1234,10 @@ function ClientCard({ patient: p, position, findings, showReasons, onEdit, onRem
     <li className={styles.entry}>
       <div className={styles.row}>
         <Link href={`/admin/clients/${p.id}`} className={styles.identity} title={`Open ${p.name}'s dashboard`}>
-          <span className={styles.position} aria-hidden="true">{position}</span>
-          <span className={styles.avatar} aria-hidden="true">{initials}</span>
-          <span className={styles.lines}>
+          <RosterIdentity position={position} initialsName={p.name}>
             <strong>{p.name}</strong>
             <small>{identity || 'Client dashboard'}</small>
-          </span>
+          </RosterIdentity>
         </Link>
         <div className={styles.program}>
           <span className={styles.programName}>{program?.label || '—'}</span>
