@@ -312,6 +312,7 @@ export default function AdminUsersPage() {
             </p>
             <StaffTable
               rows={deactivated}
+              rowOffset={active.length}
               currentUserUid={currentUser?.uid}
               callerRole={currentRole}
               sortKey={sortKey}
@@ -350,6 +351,7 @@ export default function AdminUsersPage() {
 
 function StaffTable({
   rows,
+  rowOffset = 0,
   currentUserUid,
   callerRole,
   sortKey,
@@ -360,6 +362,7 @@ function StaffTable({
   muted,
 }: {
   rows: StaffRow[];
+  rowOffset?: number;
   currentUserUid: string | undefined;
   callerRole: Role | null;
   sortKey: StaffSortKey;
@@ -389,7 +392,7 @@ function StaffTable({
           </tr>
         </thead>
         <tbody>
-          {rows.map((s) => {
+          {rows.map((s, index) => {
             const isSelf = s.uid === currentUserUid;
             const isLockedForSupervisor = callerRole === 'supervisor' && s.role === 'admin';
             const expanded = expandedUid === s.uid;
@@ -400,6 +403,7 @@ function StaffTable({
                 onClick={() => { if (!isLockedForSupervisor) onEdit(s); }}>
                 <td className={styles.identity}>
                   <div className={styles.name}>
+                    <span className={styles.rowNumber}>{rowOffset + index + 1}.</span>{' '}
                     {s.displayName || '—'}
                     {isSelf && <span style={selfBadgeStyle}>You</span>}
                     {s.isTestAccount && (
