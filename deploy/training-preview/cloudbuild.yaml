@@ -1,0 +1,41 @@
+# Manual build for the separate, synthetic-data Firebase project.
+substitutions:
+  _SOURCE_COMMIT: ''
+  _REGION: us-east1
+  _FIREBASE_API_KEY: ''
+  _FIREBASE_APP_ID: ''
+steps:
+  - name: bash
+    entrypoint: bash
+    env:
+      - PREVIEW_PROJECT=$PROJECT_ID
+      - PROJECT_NUM=$PROJECT_NUMBER
+      - SOURCE_REV=${_SOURCE_COMMIT}
+      - PREVIEW_KEY=${_FIREBASE_API_KEY}
+      - PREVIEW_APP=${_FIREBASE_APP_ID}
+    args:
+      - -ceu
+      - |
+        if [[ "$$PREVIEW_PROJECT" != "heart-soul-training-716694" || ! "$$SOURCE_REV" =~ ^[a-f0-9]{40}$ || -z "$$PREVIEW_KEY" || "$$PREVIEW_APP" != "1:$$PROJECT_NUM:web:"* ]]; then
+          echo "Use the training project, a source commit, and its Firebase web app configuration." >&2
+          exit 1
+        fi
+  - name: gcr.io/cloud-builders/docker
+    args:
+      - build
+      - --build-arg=NEXT_PUBLIC_FIREBASE_PROJECT_ID=$PROJECT_ID
+      - --build-arg=NEXT_PUBLIC_FIREBASE_API_KEY=${_FIREBASE_API_KEY}
+      - --build-arg=NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN=${PROJECT_ID}.firebaseapp.com
+      - --build-arg=NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID=$PROJECT_NUMBER
+      - --build-arg=NEXT_PUBLIC_FIREBASE_APP_ID=${_FIREBASE_APP_ID}
+      - --build-arg=NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET=${PROJECT_ID}.firebasestorage.app
+      - --build-arg=NEXT_PUBLIC_PREVIEW_IAP=true
+      - --build-arg=APP_COMMIT=${_SOURCE_COMMIT}
+      - --build-arg=APP_BUILD_ID=$BUILD_ID
+      - -t
+      - ${_REGION}-docker.pkg.dev/$PROJECT_ID/portal/training:$BUILD_ID
+      - .
+  - name: gcr.io/cloud-builders/docker
+    args: [push, '${_REGION}-docker.pkg.dev/$PROJECT_ID/portal/training:$BUILD_ID']
+options:
+  logging: CLOUD_LOGGING_ONLY

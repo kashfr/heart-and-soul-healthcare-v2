@@ -3,6 +3,7 @@
 import { PortalLoadingPanel } from '@/components/PortalLoadingPanel';
 import { backdropDismiss } from '@/lib/backdropDismiss';
 import React, { useEffect, useMemo, useState } from 'react';
+import { epicTrainingEnabled } from '@/lib/epicChart';
 import { useViewAsGuard } from '@/components/ImpersonationProvider';
 import { btn, btnDanger, btnPrimary, btnSm } from '@/components/buttons';
 import styles from './Clients.module.css';
@@ -601,6 +602,15 @@ function ClientsRosterInner() {
             </button>
           )}
         </header>
+
+        {epicTrainingEnabled && role === 'admin' && !isViewingAs && (
+          <p><Link href="/admin/epic-notes?destination=new" className={styles.back}>Import clinical notes from Epic</Link></p>
+        )}
+        {epicTrainingEnabled && (isNurse || role === 'admin' || role === 'supervisor') && !isViewingAs && (
+          <p className={styles.results}>
+            <Link href="/admin/clients/training" className={styles.back}>Open discharge summary training chart</Link>
+          </p>
+        )}
 
         <div className={styles.toolbar}>
           <div className={styles.search}>

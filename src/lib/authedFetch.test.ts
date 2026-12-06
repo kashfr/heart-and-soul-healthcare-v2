@@ -7,6 +7,17 @@ beforeEach(() => { sessionStorage.clear(); fetchMock.mockReset().mockResolvedVal
 afterEach(() => { vi.unstubAllGlobals(); sessionStorage.clear(); });
 
 describe('authedFetch upload headers', () => {
+  it('sends the portal token separately from the Google sign-in on an IAP preview', async () => {
+    vi.stubEnv('NEXT_PUBLIC_PREVIEW_IAP', 'true');
+    try {
+      await authedFetch('/api/training/discharge-summary');
+      const headers = fetchMock.mock.calls[0][1].headers;
+      expect(headers.get('X-Portal-Authorization')).toBe('Bearer test-token');
+      expect(headers.get('Authorization')).toBeNull();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
   it('leaves multipart Content-Type to the browser and still authenticates the request', async () => {
     const body = new FormData();
     body.set('file', new File(['pdf'], 'test.pdf', { type: 'application/pdf' }));

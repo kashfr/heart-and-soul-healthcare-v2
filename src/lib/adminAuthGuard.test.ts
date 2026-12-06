@@ -3,13 +3,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const fake = vi.hoisted(() => ({
   profiles: new Map<string, Record<string, unknown>>(),
+  readProfile: vi.fn(),
   verify: vi.fn(),
   settings: vi.fn(),
 }));
 vi.mock('server-only', () => ({}));
 vi.mock('./firebaseAdmin', () => ({
   adminAuth: () => ({ verifyIdToken: fake.verify }),
-  adminDb: () => ({ collection: () => ({ doc: (uid: string) => ({ get: async () => ({ exists: fake.profiles.has(uid), data: () => fake.profiles.get(uid) }) }) }) }),
+  adminDb: () => ({ collection: () => ({ doc: (uid: string) => ({ get: () => fake.readProfile(uid) }) }) }),
 }));
 vi.mock('./settingsServer', () => ({ getServerSettings: fake.settings }));
 import { requireRole, requireStaffOrAssistant } from './adminAuthGuard';
@@ -20,6 +21,9 @@ const grant = { uid: 'rose', scope: 'gapp' as const, editInfo: true, uploadDocum
 
 beforeEach(() => {
   fake.profiles.clear();
+  fake.readProfile.mockReset().mockImplementation(async (uid: string) => ({
+    exists: fake.profiles.has(uid), data: () => fake.profiles.get(uid),
+  }));
   fake.profiles.set('owner', { role: 'admin', active: true, displayName: 'Owner' });
   fake.profiles.set('rose', { role: 'va', active: true, displayName: 'Rose' });
   fake.profiles.set('nurse', { role: 'nurse', active: true, displayName: 'Nurse' });
@@ -28,6 +32,30 @@ beforeEach(() => {
 });
 
 describe('requireRole', () => {
+  it('verifies the portal token and role behind private preview sign-in', async () => {
+    vi.stubEnv('NEXT_PUBLIC_PREVIEW_IAP', 'true');
+    try {
+      await expect(requireRole(request('owner'), ['admin'])).rejects.toMatchObject({ status: 401 });
+      const headers = { 'X-Portal-Authorization': 'Bearer token-nurse' };
+      const req = new Request('https://example.com/api/training/discharge-summary', { headers });
+      await expect(requireRole(req, ['nurse'])).resolves.toMatchObject({ uid: 'nurse' });
+      await expect(requireRole(req, ['admin'])).rejects.toMatchObject({ status: 403 });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+  it('explains an expired local server login before allowing access', async () => {
+    vi.stubEnv('NODE_ENV', 'development');
+    try {
+      fake.readProfile.mockRejectedValueOnce(new Error('Getting metadata from plugin failed: invalid_rapt'));
+      await expect(requireRole(request('owner'), ['admin'])).rejects.toMatchObject({
+        status: 503, message: expect.stringContaining('Your staff sign-in is still valid'),
+      });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('verifies the token, loads the profile, and checks the role', async () => {
     await expect(requireRole(request('owner'), ['admin'])).resolves.toMatchObject({ uid: 'owner', role: 'admin' });
     await expect(requireRole(request('nurse'), ['admin'])).rejects.toMatchObject({ status: 403 });

@@ -1,0 +1,14 @@
+# Submit only the portal source and build inputs, from the source archive.
+**
+!Dockerfile
+!.dockerignore
+!package.json
+!package-lock.json
+!next.config.ts
+!tsconfig.json
+!src/
+!src/**
+!content/
+!content/**
+!public/
+!public/**

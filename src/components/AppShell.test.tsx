@@ -7,6 +7,7 @@ import AppShell from './AppShell';
 
 const state = vi.hoisted(() => ({
   user: { uid: 'admin-one' as string | null, role: 'admin' as Role | null, isViewingAs: false },
+  training: false,
   pathname: '/admin',
   push: vi.fn(),
   pendingDup: 2,
@@ -19,6 +20,7 @@ const state = vi.hoisted(() => ({
   },
 }));
 
+vi.mock('@/lib/epicChart', () => ({ get epicTrainingEnabled() { return state.training; } }));
 vi.mock('next/link', () => ({
   default: ({ href, children, onClick, ...props }: ComponentProps<'a'>) => (
     <a href={href} {...props} onClick={(event) => { onClick?.(event); event.preventDefault(); }}>{children}</a>
@@ -73,6 +75,7 @@ const leafPaths = () => within(nav()).getAllByRole('link').map((link) => link.ge
 const shell = () => <AppShell><p>Page content</p></AppShell>;
 
 beforeEach(() => {
+  state.training = false;
   localStorage.clear();
   state.user = { uid: 'admin-one', role: 'admin', isViewingAs: false };
   state.pathname = '/admin';
@@ -100,6 +103,13 @@ describe('grouped sidebar navigation', () => {
       expect(within(panel(label)).getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual(paths);
     }
     expect(leafPaths()).toHaveLength(18);
+  });
+
+  it('shows the Epic exchange link to a training administrator', () => {
+    state.training = true;
+    render(shell());
+    openAll();
+    expect(within(panel('Administration')).getByRole('link', { name: 'Epic clinical notes' })).toHaveAttribute('href', '/admin/epic-notes');
   });
 
   it('retains the nurse-only clinical navigation and hides empty office, intake, and administration groups', () => {
