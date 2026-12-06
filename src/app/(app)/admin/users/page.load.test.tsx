@@ -59,12 +59,12 @@ it('collapses deactivated staff on arrival and reveals matching staff during sea
   expect(summary.closest('details')).not.toHaveAttribute('open');
   fireEvent.click(summary);
   expect(screen.getByRole('button', { name: 'Edit Former Nurse' })).toBeVisible();
-  expect(within(screen.getByRole('row', { name: /Active Nurse/ })).getByText('1.')).toBeVisible();
-  expect(within(screen.getByRole('row', { name: /Former Nurse/ })).getByText('2.')).toBeVisible();
+  expect(within(screen.getByRole('row', { name: /Active Nurse/ })).getByText('1')).toBeVisible();
+  expect(within(screen.getByRole('row', { name: /Former Nurse/ })).getByText('2')).toBeVisible();
   const search = screen.getByRole('searchbox', { name: 'Search staff' });
   fireEvent.change(search, { target: { value: 'Former' } });
   expect(screen.getByText('Deactivated staff (1)').closest('details')).toHaveAttribute('open');
-  expect(within(screen.getByRole('row', { name: /Former Nurse/ })).getByText('1.')).toBeVisible();
+  expect(within(screen.getByRole('row', { name: /Former Nurse/ })).getByText('1')).toBeVisible();
   fireEvent.change(search, { target: { value: '' } });
   expect(screen.getByText('Deactivated staff (1)').closest('details')).not.toHaveAttribute('open');
 });
