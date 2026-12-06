@@ -1,4 +1,5 @@
 import 'server-only';
+import { isAssistantRole } from '@/lib/roles';
 import { adminAuth, adminDb } from './firebaseAdmin';
 import type { Role, UserProfile } from './auth';
 import { getAssistantClientGrant } from './assistantClientAccess';
@@ -81,8 +82,8 @@ export async function requireStaffOrAssistant(
   request: Request,
   options: { write?: boolean } = {},
 ): Promise<AuthedCaller> {
-  const caller = await requireRole(request, ['admin', 'supervisor', 'va']);
-  if (caller.role !== 'va') return caller;
+  const caller = await requireRole(request, ['admin', 'supervisor', 'va', 'assistant']);
+  if (!isAssistantRole(caller.role)) return caller;
   if (request.method.toUpperCase() === 'DELETE') {
     throw new AdminAuthError(403, 'Assistants cannot delete records.');
   }

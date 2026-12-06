@@ -1,5 +1,6 @@
 'use client';
 
+import { isAssistantRole } from '@/lib/roles';
 import AdminLoading from '@/app/(app)/admin/loading';
 import { PortalLoadingPanel } from '@/components/PortalLoadingPanel';
 import layout from '../Worklist.module.css';
@@ -100,7 +101,7 @@ function Inner() {
     }
   };
 
-  if (!role || role === 'va') return null;
+  if (!role || isAssistantRole(role)) return null;
 
   return (
     <div className={layout.page}>

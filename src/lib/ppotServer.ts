@@ -6,6 +6,7 @@ import path from 'node:path';
 import { FieldValue } from 'firebase-admin/firestore';
 import { adminBucket, adminDb } from './firebaseAdmin';
 import type { AuthedCaller } from './adminAuthGuard';
+import type { Role } from './auth';
 import { getServerSettings } from './settingsServer';
 import { createPortalNotification } from './notificationsServer';
 import { getReferral, listReferrals, logReferralActivity } from './referrals';
@@ -306,10 +307,10 @@ export async function sendPpotRequest(input: PpotSendInput, caller: AuthedCaller
 export async function faxRecipientUids(): Promise<string[]> {
   const settings = await getServerSettings();
   if (!settings.fax.enabled) return [];
-  const snap = await adminDb().collection('users').where('role', 'in', ['admin', 'supervisor', 'va']).get();
+  const snap = await adminDb().collection('users').where('role', 'in', ['admin', 'supervisor', 'va', 'assistant']).get();
   return snap.docs
     .filter((d) => (d.data() as { active?: boolean }).active !== false)
-    .filter((d) => canUseFax(settings.fax, d.id, (d.data() as { role?: 'admin' | 'supervisor' | 'va' }).role))
+    .filter((d) => canUseFax(settings.fax, d.id, (d.data() as { role?: Role }).role))
     .map((d) => d.id);
 }
 

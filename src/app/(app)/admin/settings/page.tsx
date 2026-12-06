@@ -1,8 +1,9 @@
 'use client';
 
+import { isAssistantRole, roleLabel } from '@/lib/roles';
 import { PortalLoadingPanel } from '@/components/PortalLoadingPanel';
 import { AssistantClientAccessSettings } from '@/components/AssistantClientAccessSettings';
-import { canCreateClientFromReferral } from '@/lib/referralPermissions';
+import { canCreateClientFromReferral, canViewReferrals } from '@/lib/referralPermissions';
 import type { Role } from '@/lib/auth';
 import { validPpotSchedule } from '@/lib/ppotSchedule';
 import { useEffect, useState } from 'react';
@@ -170,13 +171,13 @@ export default function AdminSettingsPage() {
         setReviewerOptions(opts);
         setReferralOptions(
           data.users
-            .filter((u) => u.active !== false && ['admin', 'supervisor', 'va'].includes(u.role || ''))
+            .filter((u) => u.active !== false && ['admin', 'supervisor', 'va', 'assistant'].includes(u.role || ''))
             .map((u) => ({ uid: u.uid, displayName: u.displayName || '(no name)', role: u.role as Role }))
             .sort((a, b) => a.displayName.localeCompare(b.displayName)),
         );
         setFaxOptions(
           data.users
-            .filter((u) => u.active !== false && (u.role === 'supervisor' || u.role === 'va'))
+            .filter((u) => u.active !== false && (u.role === 'supervisor' || isAssistantRole(u.role)))
             .map((u) => ({ uid: u.uid, displayName: u.displayName || '(no name)', role: u.role || '' }))
             .sort((a, b) => a.displayName.localeCompare(b.displayName)),
         );
@@ -326,6 +327,18 @@ export default function AdminSettingsPage() {
       const cur = prev.edwp.userUids ?? faxOptions.filter((o) => o.role === 'va').map((o) => o.uid);
       const next = on ? Array.from(new Set([...cur, uid])) : cur.filter((u) => u !== uid);
       return { ...prev, edwp: { userUids: next } };
+    });
+  };
+
+  // Assistants of either role; the Referrals Access picker lists only them
+  // (admins always have access, supervisors and nurses never do).
+  const assistantOptions = referralOptions.filter((o) => isAssistantRole(o.role));
+  const toggleReferralAccessUser = (uid: string, on: boolean) => {
+    setDirty(true);
+    setDraft((prev) => {
+      const cur = prev.referralAccess.userUids ?? assistantOptions.filter((o) => o.role === 'va').map((o) => o.uid);
+      const next = on ? Array.from(new Set([...cur, uid])) : cur.filter((u) => u !== uid);
+      return { ...prev, referralAccess: { userUids: next } };
     });
   };
 
@@ -1154,14 +1167,46 @@ export default function AdminSettingsPage() {
                   <label key={o.uid}>
                     <input type="checkbox" checked={checked} onChange={(e) => toggleFaxUser(o.uid, e.target.checked)} />
                     <span style={{ fontWeight: 600 }}>{o.displayName}</span>
-                    <span style={{ color: '#5c6b7a', fontSize: 12.5 }}>{o.role === 'va' ? 'Virtual Assistant' : 'Supervisor'}</span>
+                    <span style={{ color: '#5c6b7a', fontSize: 12.5 }}>{roleLabel(o.role)}</span>
                   </label>
                 );
               })}
             </div>
           ) : (
             <div style={{ fontSize: 13.5, color: '#5c6b7a', padding: '9px 0' }}>
-              No active supervisors or virtual assistants to list (or the staff list is unavailable right now).
+              No active supervisors or assistants to list (or the staff list is unavailable right now).
+            </div>
+          )}
+        </SettingsSection>
+
+        <SettingsSection title="Referrals Access" {...inGroup('Intake & access')}>
+          <p style={sectionSubStyle}>
+            Referrals and Agencies show every referral (names, contact details, health information, and documents)
+            and the partner agencies they are shared with. Admins always have access. Check the assistants who
+            should have it too; everyone else no longer sees either page, and the portal refuses their data.
+          </p>
+          {draft.referralAccess.userUids === null && (
+            <div style={{ fontSize: 13, color: '#5c6b7a', background: '#f8fafc', border: '1px solid #e5e7eb', borderRadius: 6, padding: '8px 12px', marginBottom: 8 }}>
+              Not set yet: every virtual assistant has access, and no assistant does. Checking or unchecking anyone saves an exact list.
+            </div>
+          )}
+          {assistantOptions.length > 0 ? (
+            <div className={styles.staffList}>
+              {assistantOptions.map((o) => (
+                <label key={o.uid}>
+                  <input
+                    type="checkbox"
+                    checked={canViewReferrals(draft.referralAccess, o.uid, o.role)}
+                    onChange={(e) => toggleReferralAccessUser(o.uid, e.target.checked)}
+                  />
+                  <span style={{ fontWeight: 600 }}>{o.displayName}</span>
+                  <span style={{ color: '#5c6b7a', fontSize: 12.5 }}>{roleLabel(o.role)}</span>
+                </label>
+              ))}
+            </div>
+          ) : (
+            <div style={{ fontSize: 13.5, color: '#5c6b7a', padding: '9px 0' }}>
+              No active assistants to list (or the staff list is unavailable right now).
             </div>
           )}
         </SettingsSection>
@@ -1170,7 +1215,8 @@ export default function AdminSettingsPage() {
           <p style={sectionSubStyle}>
             Admins and supervisors have access by default. Checked people can preview and create client
             records from referrals. Uncheck anyone to remove this permission, then save. Creating a record copies referral details and
-            documents into the client record and moves the referral to Active. It does not grant
+            documents into the client record and moves the referral to Active. An assistant also needs
+            Referrals Access above to reach a referral in the first place. It does not grant
             access to clinical profiles or permission to manage existing client records.
           </p>
           <div className={styles.staffList}>
@@ -1183,7 +1229,7 @@ export default function AdminSettingsPage() {
                     const checked = e.target.checked;
                     setDirty(true);
                     setDraft((prev) => ({ ...prev, referralConversion: {
-                      userUids: checked && o.role === 'va'
+                      userUids: checked && isAssistantRole(o.role)
                         ? Array.from(new Set([...prev.referralConversion.userUids, o.uid]))
                         : prev.referralConversion.userUids.filter((uid) => uid !== o.uid),
                       excludedUserUids: checked
@@ -1194,8 +1240,8 @@ export default function AdminSettingsPage() {
                 />
                 <span>{o.displayName}</span>
                 <span style={{ color: '#5c6b7a', fontSize: 12.5 }}>
-                  {o.role === 'admin' ? 'Admin' : o.role === 'supervisor' ? 'Supervisor' : 'Virtual Assistant'}
-                  {o.role !== 'va' && (canCreateClientFromReferral(draft.referralConversion, o.uid, o.role)
+                  {roleLabel(o.role)}
+                  {!isAssistantRole(o.role) && (canCreateClientFromReferral(draft.referralConversion, o.uid, o.role)
                     ? ' — Has access by default' : ' — Access removed')}
                 </span>
               </label>
@@ -1231,14 +1277,14 @@ export default function AdminSettingsPage() {
                   <label key={o.uid}>
                     <input type="checkbox" checked={checked} onChange={(e) => toggleEdwpUser(o.uid, e.target.checked)} />
                     <span style={{ fontWeight: 600 }}>{o.displayName}</span>
-                    <span style={{ color: '#5c6b7a', fontSize: 12.5 }}>{o.role === 'va' ? 'Virtual Assistant' : 'Supervisor'}</span>
+                    <span style={{ color: '#5c6b7a', fontSize: 12.5 }}>{roleLabel(o.role)}</span>
                   </label>
                 );
               })}
             </div>
           ) : (
             <div style={{ fontSize: 13.5, color: '#5c6b7a', padding: '9px 0' }}>
-              No active supervisors or virtual assistants to list (or the staff list is unavailable right now).
+              No active supervisors or assistants to list (or the staff list is unavailable right now).
             </div>
           )}
         </SettingsSection>

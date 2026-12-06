@@ -9,7 +9,7 @@ import { normalizeUSFaxNumber } from './verbalOrderShared';
 
 /** Roles the settings picker can grant. Admins always have access once the
  *  feature is on; nurses never do (it is an office tool). */
-export const FAX_GRANTABLE_ROLES: readonly Role[] = ['supervisor', 'va'];
+export const FAX_GRANTABLE_ROLES: readonly Role[] = ['supervisor', 'va', 'assistant'];
 
 /**
  * Who may use the Fax Center. The feature must be switched on in Settings;

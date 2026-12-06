@@ -14,7 +14,7 @@ initializeApp({ credential: applicationDefault(), projectId: 'heart-and-soul-hc'
 const db = getFirestore();
 const settings = (await db.doc('settings/global').get()).data() || {};
 const grants = Array.isArray(settings.assistantClients?.grants) ? settings.assistantClients.grants : [];
-const assistants = await db.collection('users').where('role', '==', 'va').get();
+const assistants = await db.collection('users').where('role', 'in', ['va', 'assistant']).get();
 const batch = db.batch();
 for (const snap of assistants.docs) {
   const g = grants.find((x) => x && x.uid === snap.id && (x.scope === 'gapp' || x.scope === 'all'));

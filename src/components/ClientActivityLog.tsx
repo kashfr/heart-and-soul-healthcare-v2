@@ -1,5 +1,6 @@
 'use client';
 
+import { roleLabel } from '@/lib/roles';
 import { PortalLoadingPanel } from '@/components/PortalLoadingPanel';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
@@ -80,7 +81,7 @@ export function ClientActivityLog({ patientId, actorUid, changeType, filterClien
             {entry.patientName && <p className={styles.client}>{entry.patientExists ? <Link href={`/admin/clients/${encodeURIComponent(entry.patientId!)}?tab=activity`}>{entry.patientName}</Link> : entry.patientName}</p>}
             <h3>{action}</h3>
             <div className={styles.meta}>
-              <span><strong>{entry.actorName}</strong>{entry.actorRole && ` (${entry.actorRole === 'va' ? 'Assistant' : entry.actorRole})`}</span>
+              <span><strong>{entry.actorName}</strong>{entry.actorRole && ` (${roleLabel(entry.actorRole) || entry.actorRole})`}</span>
               <time dateTime={entry.at || undefined}>{formatDateTimeUS(entry.at || '')}</time>
             </div>
           </div>

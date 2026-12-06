@@ -1,5 +1,6 @@
 'use client';
 
+import { isAssistantRole } from '@/lib/roles';
 import { PortalLoadingPanel } from '@/components/PortalLoadingPanel';
 import { backdropDismiss } from '@/lib/backdropDismiss';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -93,7 +94,7 @@ function ReferralContent({
   const canEdit =
     (referral.source === 'phone' || isEditableSource(referral.source)) &&
     !referral.patientId &&
-    (viewerRole === 'admin' || viewerRole === 'va');
+    (viewerRole === 'admin' || isAssistantRole(viewerRole));
   const [created, setCreated] = useState<{ patientId: string; mrn: string; documentsMoved: number } | null>(null);
   const canCreateClient = canCreateClientFromReferral(settings.referralConversion, viewerUid, viewerRole);
   const patientId = created?.patientId || referral.patientId || null;

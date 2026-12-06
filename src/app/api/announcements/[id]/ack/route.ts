@@ -9,7 +9,7 @@ export const dynamic = 'force-dynamic';
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   let caller;
   try {
-    caller = await requireRole(request, ['admin', 'supervisor', 'nurse', 'va']);
+    caller = await requireRole(request, ['admin', 'supervisor', 'nurse', 'va', 'assistant']);
   } catch (err) {
     if (err instanceof AdminAuthError) return NextResponse.json({ error: err.message }, { status: err.status });
     throw err;

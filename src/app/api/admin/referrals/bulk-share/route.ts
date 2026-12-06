@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
-import { requireRole, AdminAuthError } from '@/lib/adminAuthGuard';
+import { AdminAuthError } from '@/lib/adminAuthGuard';
+import { requireReferralAccess } from '@/lib/referralAccessServer';
 import { referOutOnShare } from '@/lib/referrals';
 import { createReferralSharesBatch } from '@/lib/referralShares';
 import { buildShareUrl } from '@/lib/shareLink';
@@ -14,7 +15,7 @@ const MAX_BATCH = 100;
 export async function POST(request: Request) {
   let caller;
   try {
-    caller = await requireRole(request, ['admin', 'va']);
+    caller = await requireReferralAccess(request);
   } catch (err) {
     if (err instanceof AdminAuthError) {
       return NextResponse.json({ error: err.message }, { status: err.status });

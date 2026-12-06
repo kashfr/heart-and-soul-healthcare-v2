@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
-import { requireRole, AdminAuthError } from '@/lib/adminAuthGuard';
+import { AdminAuthError } from '@/lib/adminAuthGuard';
+import { requireReferralAccess } from '@/lib/referralAccessServer';
 import { updatePhoneReferral } from '@/lib/referrals';
 import { agencyTodayISO } from '@/lib/verbalOrderServer';
 import { phoneReferralFromBody, validatePhoneReferral } from '@/lib/phoneReferralShared';
@@ -14,7 +15,7 @@ export const dynamic = 'force-dynamic';
 export async function PUT(request: Request, { params }: { params: Promise<{ id: string }> }) {
   let caller;
   try {
-    caller = await requireRole(request, ['admin', 'va']);
+    caller = await requireReferralAccess(request);
   } catch (err) {
     if (err instanceof AdminAuthError) return NextResponse.json({ error: err.message }, { status: err.status });
     throw err;

@@ -1,3 +1,4 @@
+import { isAssistantRole } from '@/lib/roles';
 import type { Role } from './auth';
 
 export interface AssistantClientGrant {
@@ -34,7 +35,7 @@ export function getAssistantClientGrant(
   uid: string | null | undefined,
   role: Role | null | undefined,
 ): AssistantClientGrant | null {
-  if (!uid || role !== 'va') return null;
+  if (!uid || !isAssistantRole(role)) return null;
   return mergeAssistantClients(settings).grants.find((g) => g.uid === uid) ?? null;
 }
 

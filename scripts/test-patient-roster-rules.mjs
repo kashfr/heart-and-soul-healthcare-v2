@@ -94,6 +94,10 @@ try {
   batch.set(adminDb.doc('users/va-gapp'), { role: 'va', active: true, clientAccess: { scope: 'gapp', editInfo: true, uploadDocuments: true } });
   batch.set(adminDb.doc('users/va-all'), { role: 'va', active: true, clientAccess: { scope: 'all', editInfo: false, uploadDocuments: false } });
   batch.set(adminDb.doc('users/va-view'), { role: 'va', active: true, clientAccess: { scope: 'gapp', editInfo: false, uploadDocuments: false } });
+  // The in-office Assistant role follows the same rules as the virtual
+  // assistant: nothing without a grant, staff-like upkeep with one.
+  batch.set(adminDb.doc('users/assistant'), { role: 'assistant', active: true });
+  batch.set(adminDb.doc('users/assistant-gapp'), { role: 'assistant', active: true, clientAccess: { scope: 'gapp', editInfo: true, uploadDocuments: true } });
   batch.set(adminDb.doc('users/inactive-va-gapp'), { role: 'va', active: false, clientAccess: { scope: 'gapp', editInfo: true, uploadDocuments: true } });
   batch.set(adminDb.doc('patients/gapp-client'), { name: 'A Demo', dob: '2000-01-01', program: 'gapp' });
   batch.set(adminDb.doc('patients/other-client'), { name: 'B Demo', dob: '2000-01-01', program: 'now-comp' });
@@ -171,6 +175,24 @@ try {
   // The administrative audit stays the owner's: no other role reads it, and no
   // browser writes it.
   activeClients.set('va-gapp', vaGapp);
+
+  // Assistant role (in the US): no grant, no client data and no charting;
+  // with a grant, the same scope, upkeep, and limits as the virtual assistant.
+  const assistant = client('assistant');
+  activeClients.set('assistant', assistant);
+  await cannotReadRoster(assistant);
+  await denied(() => getDocFromServer(doc(assistant, 'patients/gapp-client/clinical/profile')));
+  await denied(() => getDocsFromServer(query(collection(assistant, 'careTasks'), where('patientId', '==', 'gapp-client'))));
+  await denied(() => setDoc(doc(assistant, 'careTaskAdministrations', 'forbidden'), { patientId: 'gapp-client', taskId: 't1', date: '2026-12-06', documentedBy: 'assistant', at: serverTimestamp() }));
+  const assistantGapp = client('assistant-gapp');
+  activeClients.set('assistant-gapp', assistantGapp);
+  assert.equal((await getDocFromServer(doc(assistantGapp, 'patients', 'gapp-client'))).exists(), true); assertions++;
+  await denied(() => getDocFromServer(doc(assistantGapp, 'patients', 'other-client')));
+  await allowed(() => updateDoc(doc(assistantGapp, 'patients', 'gapp-client'), { name: 'Updated by in-office assistant' }));
+  await denied(() => deleteDoc(doc(assistantGapp, 'patients', 'created-by-assistant')));
+  await denied(() => getDocFromServer(doc(assistantGapp, 'billingRates', 'rate')));
+  await denied(() => setDoc(doc(assistantGapp, 'marOrders', 'forbidden-2'), { patientId: 'gapp-client', createdBy: 'assistant-gapp', createdAt: serverTimestamp(), status: 'active' }));
+  await denied(() => setDoc(doc(assistantGapp, 'careTaskAdministrations', 'forbidden-2'), { patientId: 'gapp-client', taskId: 't1', date: '2026-12-06', documentedBy: 'assistant-gapp', at: serverTimestamp() }));
   for (const [role, db] of activeClients) {
     const audit = doc(db, 'patients/gapp-client/administrativeAudit/audit-entry');
     if (role === 'admin') {

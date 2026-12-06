@@ -1,5 +1,6 @@
 'use client';
 
+import { isAssistantRole } from '@/lib/roles';
 import { PortalLoadingPanel } from '@/components/PortalLoadingPanel';
 import { useEffect, useMemo, useState } from 'react';
 import { btn, btnIcon, btnPrimary } from '@/components/buttons';
@@ -127,7 +128,7 @@ export default function MonthlyMarPage() {
   const canAdminister =
     !isViewingAs &&
     profile?.active === true &&
-    profile?.role !== 'va' &&
+    !isAssistantRole(profile?.role) &&
     (profile?.credential === 'RN' || profile?.credential === 'LPN');
   // Adding / changing / discontinuing a med is within an RN/LPN's scope, and
   // supervisors + admins may do it too; the med goes live immediately, with no

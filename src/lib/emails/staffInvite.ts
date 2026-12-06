@@ -20,7 +20,7 @@ import { emailLogoRow } from './logo';
 const FROM_ADDRESS = 'notifications@heartandsoulhc.org';
 const SIGNIN_URL = 'https://www.heartandsoulhc.org/login';
 
-export type StaffInviteRole = 'admin' | 'supervisor' | 'nurse' | 'va';
+export type StaffInviteRole = 'admin' | 'supervisor' | 'nurse' | 'va' | 'assistant';
 
 export interface StaffInviteParams {
   to: string;
@@ -49,6 +49,7 @@ function roleLabel(role: StaffInviteRole): string {
   if (role === 'admin') return 'an Admin';
   if (role === 'supervisor') return 'a Supervisor';
   if (role === 'va') return 'a Virtual Assistant';
+  if (role === 'assistant') return 'an Assistant';
   return 'a Nurse';
 }
 

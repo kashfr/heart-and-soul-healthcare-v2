@@ -1,7 +1,7 @@
 import { doc, getDoc, setDoc, serverTimestamp } from 'firebase/firestore';
 import { db } from './firebase';
 
-export type Role = 'admin' | 'supervisor' | 'nurse' | 'va';
+export type Role = 'admin' | 'supervisor' | 'nurse' | 'va' | 'assistant';
 
 /** A staff member's self-service request to change their login email. Email is
     the auth identity, so changes never happen client-side — the user proposes a
@@ -32,7 +32,7 @@ export interface UserProfile {
   /** Present when the user has an open self-service email-change request
       awaiting admin approval. Cleared when an admin approves or dismisses it. */
   emailChangeRequest?: EmailChangeRequest;
-  /** Virtual assistants only: the Settings > Assistant Client Access grant,
+  /** Assistants and virtual assistants only: the Settings > Assistant Client Access grant,
       mirrored here by the settings route so the Firestore and Storage rules
       can read it from the profile. Absent when she has no client access. */
   clientAccess?: { scope: 'gapp' | 'all'; editInfo: boolean; uploadDocuments: boolean };

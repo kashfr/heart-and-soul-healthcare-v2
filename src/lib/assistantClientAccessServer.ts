@@ -1,6 +1,7 @@
 import 'server-only';
 import { FieldValue } from 'firebase-admin/firestore';
 import { adminDb } from './firebaseAdmin';
+import { ASSISTANT_ROLES } from './roles';
 import { mergeAssistantClients, type AssistantClientsSettings } from './assistantClientAccess';
 
 /**
@@ -15,7 +16,7 @@ import { mergeAssistantClients, type AssistantClientsSettings } from './assistan
 export async function mirrorAssistantClientAccess(settings: AssistantClientsSettings | undefined): Promise<string[]> {
   const grants = mergeAssistantClients(settings).grants;
   const db = adminDb();
-  const assistants = await db.collection('users').where('role', '==', 'va').get();
+  const assistants = await db.collection('users').where('role', 'in', [...ASSISTANT_ROLES]).get();
   const batch = db.batch();
   const granted: string[] = [];
   for (const snap of assistants.docs) {

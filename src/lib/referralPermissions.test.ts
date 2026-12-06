@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canCreateClientFromReferral } from './referralPermissions';
+import { canCreateClientFromReferral, canViewReferrals } from './referralPermissions';
 import { mergeWithDefaults } from './settings';
 
 describe('referral client creation permission', () => {
@@ -27,5 +27,37 @@ describe('referral client creation permission', () => {
     expect(mergeWithDefaults({ referralConversion: { userUids: null } }).referralConversion.userUids).toEqual([]);
     expect(mergeWithDefaults({ referralConversion: { userUids: [' v ', 'v', 123] } }).referralConversion.userUids).toEqual(['v']);
     expect(canCreateClientFromReferral(undefined, 'v', 'va')).toBe(false);
+  });
+});
+
+describe('referrals access', () => {
+  it('keeps the original rule until a list is saved: every virtual assistant, no assistant', () => {
+    const settings = mergeWithDefaults(null).referralAccess;
+    expect(settings).toEqual({ userUids: null });
+    expect(canViewReferrals(settings, 'a', 'admin')).toBe(true);
+    expect(canViewReferrals(settings, 'rosita', 'va')).toBe(true);
+    expect(canViewReferrals(settings, 'kate', 'assistant')).toBe(false);
+    expect(canViewReferrals(undefined, 'rosita', 'va')).toBe(true);
+    expect(canViewReferrals(undefined, 'kate', 'assistant')).toBe(false);
+  });
+  it('follows the saved list exactly for both assistant roles', () => {
+    expect(canViewReferrals({ userUids: ['kate'] }, 'kate', 'assistant')).toBe(true);
+    expect(canViewReferrals({ userUids: ['kate'] }, 'rosita', 'va')).toBe(false);
+    expect(canViewReferrals({ userUids: [] }, 'rosita', 'va')).toBe(false);
+    expect(canViewReferrals({ userUids: [] }, 'a', 'admin')).toBe(true);
+  });
+  it('never opens referrals to supervisors, nurses, or a missing caller', () => {
+    expect(canViewReferrals({ userUids: ['s'] }, 's', 'supervisor')).toBe(false);
+    expect(canViewReferrals({ userUids: ['n'] }, 'n', 'nurse')).toBe(false);
+    expect(canViewReferrals({ userUids: ['kate'] }, null, 'assistant')).toBe(false);
+    expect(canViewReferrals({ userUids: ['kate'] }, 'kate', null)).toBe(false);
+  });
+  it('cleans a malformed saved list and treats a non-list as not set', () => {
+    expect(mergeWithDefaults({ referralAccess: { userUids: [' kate ', 'kate', 5] } }).referralAccess.userUids).toEqual(['kate']);
+    expect(mergeWithDefaults({ referralAccess: { userUids: 'kate' } }).referralAccess.userUids).toBeNull();
+  });
+  it('lets a granted assistant create client records only when individually checked', () => {
+    expect(canCreateClientFromReferral({ userUids: ['kate'] }, 'kate', 'assistant')).toBe(true);
+    expect(canCreateClientFromReferral({ userUids: [] }, 'kate', 'assistant')).toBe(false);
   });
 });

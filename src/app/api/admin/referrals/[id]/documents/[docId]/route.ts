@@ -1,7 +1,8 @@
 import { validateFileFaxToClient } from '@/lib/docCategories';
 import { NextResponse } from 'next/server';
 import { PDFDocument } from 'pdf-lib';
-import { requireRole, AdminAuthError } from '@/lib/adminAuthGuard';
+import { AdminAuthError } from '@/lib/adminAuthGuard';
+import { requireReferralAccess } from '@/lib/referralAccessServer';
 import { replaceReferralDocument, editReferralDocumentDetails, SIGNED_PPOT_DOC_ID, ReferralDocumentError } from '@/lib/referralDocumentsServer';
 
 export const runtime = 'nodejs';
@@ -9,7 +10,7 @@ const MAX_BYTES = 20 * 1024 * 1024;
 
 export async function PUT(request: Request, { params }: { params: Promise<{ id: string; docId: string }> }) {
   try {
-    const caller = await requireRole(request, ['admin', 'supervisor', 'va']);
+    const caller = await requireReferralAccess(request, { supervisor: true });
     const { id, docId } = await params;
     const revision = request.headers.get('If-Match') || '';
     if (!/^[A-Za-z0-9_-]{1,128}$/.test(id) || !/^[A-Za-z0-9_-]{1,128}$/.test(docId) || !/^[a-f0-9]{64}$/.test(revision)) {
@@ -46,7 +47,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
 
 export async function PATCH(request: Request, { params }: { params: Promise<{ id: string; docId: string }> }) {
   try {
-    const caller = await requireRole(request, ['admin', 'supervisor', 'va']);
+    const caller = await requireReferralAccess(request, { supervisor: true });
     const { id, docId } = await params;
     const revision = request.headers.get('If-Match') || '';
     if (!/^[A-Za-z0-9_-]{1,128}$/.test(id) || !/^[A-Za-z0-9_-]{1,128}$/.test(docId) || !/^[a-f0-9]{64}$/.test(revision)) return NextResponse.json({ error: 'Invalid document version. Refresh and try again.' }, { status: 400 });

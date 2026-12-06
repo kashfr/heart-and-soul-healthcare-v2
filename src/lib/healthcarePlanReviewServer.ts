@@ -1,4 +1,5 @@
 import 'server-only';
+import { isAssistantRole } from '@/lib/roles';
 import { createHash } from 'node:crypto';
 import { FieldValue, type Timestamp } from 'firebase-admin/firestore';
 import { adminBucket, adminDb } from './firebaseAdmin';
@@ -181,7 +182,7 @@ export async function listHealthcarePlans(patientId: string, caller: AuthedCalle
       const u = s.data();
       if (!reader || !u) continue;
       // Deactivated accounts and non-clinical roles drop off unless they hold a receipt.
-      if ((u.active === false || u.role === 'va') && Object.keys(reader.reviewed).length === 0) {
+      if ((u.active === false || isAssistantRole(u.role)) && Object.keys(reader.reviewed).length === 0) {
         byUid.delete(s.id);
         continue;
       }

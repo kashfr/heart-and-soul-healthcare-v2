@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
-import { requireRole, AdminAuthError } from '@/lib/adminAuthGuard';
+import { AdminAuthError } from '@/lib/adminAuthGuard';
+import { requireReferralAccess } from '@/lib/referralAccessServer';
 import { listReferralDocuments } from '@/lib/referralDocumentsServer';
 import {
   REFERRAL_UPLOAD_MAX_BYTES, openPpotForReferral, uploadReferralDocument, uploadSignedPpotForReferral,
@@ -10,14 +11,13 @@ import { agencyTodayISO } from '@/lib/verbalOrderServer';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-const ROLES = ['admin', 'supervisor', 'va'] as const;
 const MAX_BODY_BYTES = Math.ceil(REFERRAL_UPLOAD_MAX_BYTES * 1.4) + 16_000;
 const TOO_BIG = 'That file is too large. Keep it under 10 MB.';
 
 /** GET /api/admin/referrals/[id]/documents  papers filed against this referral, and any open PPOT request. */
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    await requireRole(request, [...ROLES]);
+    await requireReferralAccess(request, { supervisor: true });
   } catch (err) {
     if (err instanceof AdminAuthError) return NextResponse.json({ error: err.message }, { status: err.status });
     throw err;
@@ -36,7 +36,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   let caller;
   try {
-    caller = await requireRole(request, [...ROLES]);
+    caller = await requireReferralAccess(request, { supervisor: true });
   } catch (err) {
     if (err instanceof AdminAuthError) return NextResponse.json({ error: err.message }, { status: err.status });
     throw err;

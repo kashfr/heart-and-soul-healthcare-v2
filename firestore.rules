@@ -41,11 +41,17 @@ service cloud.firestore {
     // grant is mirrored by the settings route onto users/{uid}.clientAccess
     // ({scope, editInfo, uploadDocuments}), so these rules read it from the
     // profile doc they already load for the role (one cached get).
+    // The two office roles: the virtual assistant ('va', remote) and the
+    // assistant ('assistant', in the US). Same permission model in these
+    // rules: nothing clinical, client access only through the grant.
+    function isAssistantRole() {
+      return getRole() in ['va', 'assistant'];
+    }
     function assistantAccess() {
       return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('clientAccess', null);
     }
     function isGrantedAssistant() {
-      return hasActiveProfile() && getRole() == 'va' && assistantAccess() != null;
+      return hasActiveProfile() && isAssistantRole() && assistantAccess() != null;
     }
     function assistantCanEdit() {
       return isGrantedAssistant() && assistantAccess().get('editInfo', false) == true;
@@ -89,11 +95,11 @@ service cloud.firestore {
     }
 
     // Any active portal member who documents care (staff, nurses, aides) —
-    // everyone except the administrative VA role. Care-task charting is open
+    // everyone except the administrative assistant roles. Care-task charting is open
     // to this population, so reading the task list must be too (same
     // first-shift chicken-and-egg as the MAR otherwise).
     function isActiveCareStaff() {
-      return hasActiveProfile() && getRole() != 'va';
+      return hasActiveProfile() && !isAssistantRole();
     }
 
     // --- Collections ---
@@ -280,7 +286,7 @@ service cloud.firestore {
             && get(/databases/$(database)/documents/patients/$(resource.data.patientId))
                  .data.get('assignedNurseIds', []).hasAny([request.auth.uid]));
       allow create: if hasActiveProfile()
-        && getRole() != 'va'
+        && !isAssistantRole()
         && incomingData().patientId is string && incomingData().patientId.size() > 0
         && incomingData().taskId is string && incomingData().taskId.size() > 0
         && incomingData().date is string && incomingData().date.size() == 10

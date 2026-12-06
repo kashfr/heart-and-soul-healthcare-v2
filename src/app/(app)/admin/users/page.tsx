@@ -108,7 +108,8 @@ const ROLE_OPTIONS: { value: Role; label: string; desc: string }[] = [
   { value: 'admin', label: 'Admin', desc: 'Full access to everything, including staff management.' },
   { value: 'supervisor', label: 'Supervisor', desc: 'Review all submissions; cannot manage staff or patients.' },
   { value: 'nurse', label: 'Nurse', desc: 'Submit and view only their own progress notes.' },
-  { value: 'va', label: 'Virtual Assistant', desc: 'Referrals pipeline, sharing, and agencies only. No patients, records, submissions, staff, or settings.' },
+  { value: 'va', label: 'Virtual Assistant', desc: 'Remote office support. Referrals and agencies by default; clients, fax, and consents only when granted in Settings. No clinical charting, staff, or settings.' },
+  { value: 'assistant', label: 'Assistant', desc: 'In-office support. Sees only what is granted in Settings (referrals, clients, fax, consents). No clinical charting, staff, or settings.' },
 ];
 
 // Clinical credential levels. Independent of portal role — a supervisor can

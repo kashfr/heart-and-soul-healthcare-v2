@@ -10,5 +10,5 @@ export default function RecordsLayout({
 }) {
   // A granted assistant reads the order book like staff; the pages' own
   // gates keep charting and medication changes with clinicians and admin.
-  return <AuthGuard allow={['admin', 'supervisor', 'va']}><AssistantAccessGate>{children}</AssistantAccessGate></AuthGuard>;
+  return <AuthGuard allow={['admin', 'supervisor', 'va', 'assistant']}><AssistantAccessGate>{children}</AssistantAccessGate></AuthGuard>;
 }

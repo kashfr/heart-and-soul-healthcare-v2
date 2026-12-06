@@ -1,5 +1,6 @@
 'use client';
 
+import { isAssistantRole } from '@/lib/roles';
 import { backdropDismiss } from '@/lib/backdropDismiss';
 import MonthPicker from '@/components/MonthPicker';
 
@@ -306,7 +307,7 @@ function SubmissionList() {
   const listQuery = params.toString();
   const target = isViewingAs ? effectiveUid ?? undefined : undefined;
   const { index, rows, pageSize: loadedPageSize, loading, error: loadError, refresh: reloadSubmissions } =
-    useSubmissionPages(listQuery, page, !authLoading && settingsReady && !!user && !!effectiveUid && !!role && role !== 'va', target);
+    useSubmissionPages(listQuery, page, !authLoading && settingsReady && !!user && !!effectiveUid && !!role && !isAssistantRole(role), target);
   const submissions = rows ?? [];
   const ids = index?.ids;
   const matchCount = ids?.length ?? 0;

@@ -1,5 +1,6 @@
 'use client';
 
+import { isAssistantRole } from '@/lib/roles';
 import { PortalLoadingPanel } from '@/components/PortalLoadingPanel';
 import { useEffect, useMemo, useState } from 'react';
 import { btn, btnIcon, btnPrimary } from '@/components/buttons';
@@ -98,7 +99,7 @@ export default function MonthlyTarPage() {
   // which is the whole point of the level flag on a care task. "View as" is
   // read-only, so impersonation can never reach a write.
   const hasLicense = profile?.credential === 'RN' || profile?.credential === 'LPN';
-  const canChartAny = !isViewingAs && profile?.active === true && profile?.role !== 'va';
+  const canChartAny = !isViewingAs && profile?.active === true && !isAssistantRole(profile?.role);
   const canChart = (task: CareTask) => canChartAny && (task.level === 'skilled' ? hasLicense : true);
 
   useEffect(() => {

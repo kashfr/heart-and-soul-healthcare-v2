@@ -1,5 +1,6 @@
 'use client';
 
+import { isAssistantRole } from '@/lib/roles';
 import AdminLoading from '@/app/(app)/admin/loading';
 
 import { PortalLoadingPanel } from '@/components/PortalLoadingPanel';
@@ -41,7 +42,7 @@ function HandoffsPageInner() {
 
   // Handoffs are clinical communication; the VA role has no business need
   // (rules deny the reads anyway).
-  if (role === 'va') return null;
+  if (isAssistantRole(role)) return null;
 
   return (
     <div className={layout.page}>
