@@ -1,8 +1,6 @@
 // Canonical age-string computation for progress notes. The stored
 // `q5_ageYears` field is a display string ("4", "5 mo", "12 days") derived
-// from the client's DOB as-of the date of service. Keeping this in one place
-// means the progress-note form, the admin note editor, and the maintenance
-// recompute tool can't drift from each other.
+// from the client's DOB as of the date of service in both the form and the note editor.
 
 /**
  * Parse a stored date string anchored at local noon — matching the form's

@@ -12,15 +12,8 @@ import { findExactPatientId, type RosterPatientLite } from '@/lib/levenshtein';
  * Two things in one endpoint, both triggered after a nurse submits a
  * progress note:
  *
- *   1. Auto-link (server-side fallback for the maintenance queue):
- *      If the note has no `patientId` but its typed `q3_clientName` +
- *      `q4_dateofBirth` exact-match a roster patient (same logic as
- *      the one-time backfill), set `patientId` here. Catches the case
- *      where the nurse typed the patient identity manually instead of
- *      picking from the roster dropdown — without this, those notes
- *      would silently accumulate in /admin/maintenance/link-notes.
- *      Only EXACT matches are auto-linked; near matches still go to
- *      admin review (where the "did you mean" normalization applies).
+ *   1. If the form saved a free-text name, link the note when the name
+ *      and DOB identify exactly one roster patient.
  *
  *   2. Care-team membership: once a `patientId` is known (either set
  *      by the form or just inferred above), arrayUnion the caller's
@@ -32,10 +25,8 @@ import { findExactPatientId, type RosterPatientLite } from '@/lib/levenshtein';
  * prevents anyone from granting themselves access to an arbitrary
  * patient by guessing a noteId they didn't author.
  *
- * Failure is non-fatal at the caller — the note is already saved by
- * the time we get here. Worst case the nurse doesn't get auto-added
- * and an admin can either link the note from the maintenance page or
- * add her manually from the Patients page.
+ * The note is already saved when this runs. Staff can also manage the
+ * patient’s care team from the Clients page.
  *
  * Allowed callers: nurse, supervisor, admin (any signed-in staff who
  * might author a note for a patient).
@@ -83,12 +74,7 @@ export async function POST(request: Request) {
     );
   }
 
-  // Step 1 — auto-link fallback. If the form didn't capture patientId
-  // (nurse typed the identity manually instead of picking from the
-  // dropdown), try to recover it here via the same exact name+DOB
-  // match the one-time backfill uses. Near matches are intentionally
-  // NOT auto-linked — those still go to the admin review queue so
-  // the "did you mean" normalization step can apply.
+  // Recover the roster link for an exact free-text match.
   if (!patientId) {
     const typedName = (noteData.q3_clientName as string) || '';
     const typedDob = (noteData.q4_dateofBirth as string) || '';

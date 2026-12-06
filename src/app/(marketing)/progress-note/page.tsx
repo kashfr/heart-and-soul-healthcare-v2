@@ -2118,13 +2118,7 @@ function ProgressNotePageInner() {
             body: JSON.stringify({ noteId: docId }),
           }).catch((err) => console.error('Shift-change alert failed:', err));
         }
-        // Self-healing care-team membership. Always fired post-save —
-        // the endpoint handles BOTH the "patientId set by the form"
-        // case AND the "nurse typed manually so patientId is empty but
-        // name+DOB exact-match a roster patient" case. The latter
-        // recovers notes that would otherwise pile up in the
-        // /admin/maintenance/link-notes queue. Fire-and-forget — the
-        // note is already saved either way.
+        // After saving, link exact roster matches and add the author to the care team.
         if (user) {
           void authedFetch('/api/care-team/auto-add-author', {
             method: 'POST',

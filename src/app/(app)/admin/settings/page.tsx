@@ -719,10 +719,7 @@ export default function AdminSettingsPage() {
         {/* --- Patient roster enforcement --- */}
         <SettingsSection title="Patient Roster" {...inGroup('Clinical work')} status={draft.patient.allowFreeText ? 'Free-text names allowed' : 'Roster selection required'}>
           <p style={sectionSubStyle}>
-            Control whether nurses can type a patient name freely, or must select from
-            the existing roster. Tightening this stops typo notes from accumulating in
-            /admin/maintenance/link-notes; loosening it lets nurses get notes in for
-            patients you haven&apos;t added to the roster yet.
+            Choose whether nurses must select a patient from the roster or may enter a name for a patient who has yet to be added.
           </p>
 
           <Toggle
