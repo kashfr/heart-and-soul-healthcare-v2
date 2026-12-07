@@ -9,6 +9,7 @@ import { sendReferralConfirmation } from '@/lib/emails/referralConfirmation';
 import { formatDateUS } from '@/lib/dateFormat';
 import { buildHsReferral, hsRefusal, type HsAnswers } from '@/lib/websiteIntake';
 import { emailLogoBlock } from '@/lib/emails/logo';
+import { resolveReferralRecipients } from '@/lib/emails/referralRecipients';
 import { headers } from 'next/headers';
 import { describeSource, describeUserAgent, sanitizeAttribution, type VisitAttribution } from '@/lib/visitAttribution';
 
@@ -161,7 +162,9 @@ export async function processReferralSubmission(data: any, visit?: unknown) {
     // 2. Send Email
     const { data: result, error } = await resend.emails.send({
       from: FROM_EMAIL,
-      to: NOTIFICATION_EMAIL,
+      // Settings > Referral Emails, read at send time. The contact form
+      // above still goes to the office inbox.
+      to: await resolveReferralRecipients(),
       replyTo: referrer.email,
       subject: `New Client Referral: ${client.firstName} ${client.lastName}`,
       html: `

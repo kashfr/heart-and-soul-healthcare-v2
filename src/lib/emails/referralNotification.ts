@@ -3,13 +3,13 @@ import { Resend } from 'resend';
 import type { ReferralInput } from '@/lib/referrals';
 import { referralPortalButtonHtml } from '@/lib/emails/referralPortalLink';
 import { emailLogoBlock } from './logo';
+import { resolveReferralRecipients } from './referralRecipients';
 
 // Notification for a referral that arrived via the API intake (e.g. the GAPP
 // website). The portal's own /referral form already sends its own richer email
 // from actions.ts, so this is used only by the intake endpoint.
 
 const FROM_ADDRESS = 'Heart & Soul Healthcare <notifications@heartandsoulhc.org>';
-const NOTIFICATION_EMAIL = 'info@heartandsoulhc.org';
 
 const SOURCE_LABEL: Record<string, string> = {
   'gapp-website': 'Georgia Pediatric Program website',
@@ -90,7 +90,8 @@ export async function sendReferralNotification(
   try {
     const { error } = await resend.emails.send({
       from: FROM_ADDRESS,
-      to: NOTIFICATION_EMAIL,
+      // Settings > Referral Emails, read at send time.
+      to: await resolveReferralRecipients(),
       replyTo: isValidEmail(referral.clientEmail) ? referral.clientEmail : undefined,
       subject: `New Referral: ${referral.clientName || 'Unknown'}`,
       html,

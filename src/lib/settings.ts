@@ -1,4 +1,5 @@
 import { isAssistantClientGrant, mergeAssistantClients, type AssistantClientsSettings } from './assistantClientAccess';
+import { DEFAULT_REFERRAL_EMAIL, MAX_REFERRAL_EMAILS, isValidEmailAddress, normalizeEmailList } from './referralEmailRecipients';
 /**
  * Org-wide settings stored in a single Firestore document at
  * `settings/global`. Edited via /admin/settings (admin-only) and read
@@ -390,6 +391,18 @@ export interface ReferralAccessSettings {
   userUids: string[];
 }
 
+/**
+ * Who receives the "new referral" email (website and GAPP-site referrals).
+ * `emails` are typed addresses; `userUids` are office assistants switched on
+ * to receive it too, at their portal sign-in address, and only while they
+ * hold Referrals Access (referralEmailRecipients.ts). Before this setting
+ * existed every referral went to the office inbox, which stays the default.
+ */
+export interface ReferralEmailsSettings {
+  emails: string[];
+  userUids: string[];
+}
+
 export interface ReferralConversionSettings {
   /** Individual VAs permitted to create client records from referrals. */
   userUids: string[];
@@ -400,6 +413,7 @@ export interface ReferralConversionSettings {
 export interface AppSettings {
   assistantClients: AssistantClientsSettings;
   referralAccess: ReferralAccessSettings;
+  referralEmails: ReferralEmailsSettings;
   referralConversion: ReferralConversionSettings;
   supportCoordination: SupportCoordinationSettings;
   verbalOrders: VerbalOrdersSettings;
@@ -428,6 +442,7 @@ export interface AppSettings {
 export const DEFAULT_SETTINGS: AppSettings = {
   assistantClients: { grants: [] },
   referralAccess: { userUids: [] },
+  referralEmails: { emails: [DEFAULT_REFERRAL_EMAIL], userUids: [] },
   referralConversion: { userUids: [], excludedUserUids: [] },
   supportCoordination: { agencies: [] },
   verbalOrders: { overdueDays: 14, escalateDays: 30, returnFax: '' },
@@ -563,6 +578,7 @@ export function mergeWithDefaults(partial: unknown): AppSettings {
     edwp: mergeEdwp(p.edwp),
     assistantClients: mergeAssistantClients(p.assistantClients),
     referralAccess: { userUids: mergeEdwp(p.referralAccess).userUids ?? [] },
+    referralEmails: mergeReferralEmails(p.referralEmails),
     referralConversion: {
       userUids: mergeEdwp(p.referralConversion).userUids ?? [],
       excludedUserUids: mergeEdwp({ userUids: (p.referralConversion as Partial<ReferralConversionSettings> | undefined)?.excludedUserUids }).userUids ?? [],
@@ -636,6 +652,16 @@ function mergeEsign(input: unknown): EsignSettings {
     .map((w) => w.trim().slice(0, 60))
     .filter(Boolean);
   return { trackKeywords: Array.from(new Set(words.map((w) => w.toLowerCase()))).slice(0, 20) };
+}
+
+function mergeReferralEmails(input: unknown): ReferralEmailsSettings {
+  const src = (input ?? {}) as Partial<ReferralEmailsSettings>;
+  // Not saved yet: the office inbox, as before the setting existed.
+  const emails = Array.isArray(src.emails) ? normalizeEmailList(src.emails) : [DEFAULT_REFERRAL_EMAIL];
+  return {
+    emails: emails.length > 0 ? emails : [DEFAULT_REFERRAL_EMAIL],
+    userUids: mergeEdwp({ userUids: src.userUids }).userUids ?? [],
+  };
 }
 
 function mergeEdwp(input: unknown): EdwpSettings {
@@ -857,6 +883,27 @@ export function validateSettings(payload: unknown): AppSettings {
     (!Array.isArray(referralAccess.userUids) || referralAccess.userUids.some((u) => typeof u !== 'string'))
   ) {
     throw new SettingsValidationError('referralAccess.userUids', 'Choose staff members for referrals access.');
+  }
+
+  const referralEmails = (p.referralEmails ?? {}) as Partial<ReferralEmailsSettings>;
+  if (referralEmails.emails !== undefined) {
+    const list = referralEmails.emails;
+    if (!Array.isArray(list) || list.length === 0) {
+      throw new SettingsValidationError('referralEmails.emails', 'Add at least one email address for new referrals.');
+    }
+    if (list.length > MAX_REFERRAL_EMAILS) {
+      throw new SettingsValidationError('referralEmails.emails', `Keep the list to ${MAX_REFERRAL_EMAILS} email addresses or fewer.`);
+    }
+    const bad = list.find((e) => !isValidEmailAddress(e));
+    if (bad !== undefined) {
+      throw new SettingsValidationError('referralEmails.emails', `"${String(bad)}" is not a valid email address.`);
+    }
+  }
+  if (
+    referralEmails.userUids !== undefined &&
+    (!Array.isArray(referralEmails.userUids) || referralEmails.userUids.some((u) => typeof u !== 'string'))
+  ) {
+    throw new SettingsValidationError('referralEmails.userUids', 'Choose staff members for referral emails.');
   }
 
   const edwp = (p.edwp ?? {}) as Partial<EdwpSettings>;
