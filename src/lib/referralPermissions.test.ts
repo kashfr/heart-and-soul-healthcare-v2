@@ -31,14 +31,17 @@ describe('referral client creation permission', () => {
 });
 
 describe('referrals access', () => {
-  it('keeps the original rule until a list is saved: every virtual assistant, no assistant', () => {
+  it('gives nobody but admins access by default, virtual assistants included', () => {
     const settings = mergeWithDefaults(null).referralAccess;
-    expect(settings).toEqual({ userUids: null });
+    expect(settings).toEqual({ userUids: [] });
     expect(canViewReferrals(settings, 'a', 'admin')).toBe(true);
-    expect(canViewReferrals(settings, 'rosita', 'va')).toBe(true);
+    expect(canViewReferrals(settings, 'rosita', 'va')).toBe(false);
     expect(canViewReferrals(settings, 'kate', 'assistant')).toBe(false);
-    expect(canViewReferrals(undefined, 'rosita', 'va')).toBe(true);
+    expect(canViewReferrals(undefined, 'rosita', 'va')).toBe(false);
     expect(canViewReferrals(undefined, 'kate', 'assistant')).toBe(false);
+    // A list stored as null by the first version of this setting is empty too.
+    expect(canViewReferrals({ userUids: null } as never, 'rosita', 'va')).toBe(false);
+    expect(mergeWithDefaults({ referralAccess: { userUids: null } }).referralAccess.userUids).toEqual([]);
   });
   it('follows the saved list exactly for both assistant roles', () => {
     expect(canViewReferrals({ userUids: ['kate'] }, 'kate', 'assistant')).toBe(true);
@@ -52,9 +55,9 @@ describe('referrals access', () => {
     expect(canViewReferrals({ userUids: ['kate'] }, null, 'assistant')).toBe(false);
     expect(canViewReferrals({ userUids: ['kate'] }, 'kate', null)).toBe(false);
   });
-  it('cleans a malformed saved list and treats a non-list as not set', () => {
+  it('cleans a malformed saved list and treats a non-list as empty', () => {
     expect(mergeWithDefaults({ referralAccess: { userUids: [' kate ', 'kate', 5] } }).referralAccess.userUids).toEqual(['kate']);
-    expect(mergeWithDefaults({ referralAccess: { userUids: 'kate' } }).referralAccess.userUids).toBeNull();
+    expect(mergeWithDefaults({ referralAccess: { userUids: 'kate' } }).referralAccess.userUids).toEqual([]);
   });
   it('lets a granted assistant create client records only when individually checked', () => {
     expect(canCreateClientFromReferral({ userUids: ['kate'] }, 'kate', 'assistant')).toBe(true);

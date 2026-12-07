@@ -16,7 +16,7 @@ const state = vi.hoisted(() => ({
     branding: { orgName: 'Test Healthcare' },
     fax: { enabled: true, userUids: [] as string[] },
     edwp: { userUids: null as string[] | null },
-    referralAccess: { userUids: null as string[] | null },
+    referralAccess: { userUids: [] as string[] },
     assistantClients: { grants: [] as AssistantClientGrant[] },
   },
 }));
@@ -85,7 +85,7 @@ beforeEach(() => {
   state.awaitingReview = 3;
   state.settings.fax = { enabled: true, userUids: [] };
   state.settings.edwp = { userUids: null };
-  state.settings.referralAccess = { userUids: null };
+  state.settings.referralAccess = { userUids: [] };
   state.settings.assistantClients = { grants: [] };
 });
 
@@ -138,6 +138,10 @@ describe('grouped sidebar navigation', () => {
   it('keeps assistants limited to their existing client, intake, and office grants and removes empty groups on revocation', () => {
     state.user = { uid: 'assistant-one', role: 'va', isViewingAs: false };
     const { rerender } = render(shell());
+    openAll();
+    expect(leafPaths()).toEqual(['/admin', '/admin/edwp-consents']);
+    state.settings.referralAccess = { userUids: ['assistant-one'] };
+    rerender(shell());
     openAll();
     expect(leafPaths()).toEqual(['/admin', '/admin/referrals', '/admin/agencies', '/admin/edwp-consents']);
     state.settings.fax.userUids = ['assistant-one'];

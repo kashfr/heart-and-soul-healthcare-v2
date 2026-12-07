@@ -7,8 +7,8 @@
  * (`assistant`, works in the US). They share one permission model: nothing
  * clinical, and every office area (clients, referrals, fax, EDWP consents)
  * is opened person by person in Settings. The only difference is the
- * "not set yet" default of the older pickers, which was written for the
- * virtual assistant and stays hers alone.
+ * "not set yet" default of the older EDWP Consents picker, which was written
+ * for the virtual assistant and stays hers alone.
  */
 import type { Role } from './auth';
 

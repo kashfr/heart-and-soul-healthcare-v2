@@ -8,7 +8,7 @@ import { isAssistantRole } from './roles';
  * Role check plus the Settings > Referrals Access grant; throws
  * AdminAuthError like requireRole. Admins always pass. An office assistant
  * (either role) passes only while checked in Settings, read live on every
- * call. `supervisor: true` is for the few referral routes supervisors also
+ * call; nobody is admitted by default. `supervisor: true` is for the few referral routes supervisors also
  * use (referral documents, creating a client record); a supervisor's access
  * there is by role, as before.
  */

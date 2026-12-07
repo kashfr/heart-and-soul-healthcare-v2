@@ -14,11 +14,11 @@ from `src/lib/roles.ts` wherever code means "either office assistant"; never
 compare against `'va'` alone unless the difference below is intended.
 `ROLE_LABELS` / `roleLabel()` in the same file hold the display names.
 
-The only difference is the "not set yet" default of two pickers, which was
-written for the virtual assistant and stays hers: until a list is first
-saved, every virtual assistant has Referrals Access and EDWP Consents access,
-and no Assistant does. A new Assistant therefore sees only the Dashboard
-until an admin checks something for them.
+The only difference is the "not set yet" default of the older EDWP Consents
+picker, which was written for the virtual assistant and stays hers: until
+that list is first saved, every virtual assistant has EDWP Consents access
+and no Assistant does. Referrals Access has no such default (owner decision,
+12/06/2026): nobody but admins has it until checked.
 
 `firestore.rules` (`isAssistantRole()`) and `storage.rules` treat both roles
 alike: client data only through the mirrored `users/{uid}.clientAccess`
@@ -27,9 +27,10 @@ clears grants for both roles.
 
 ## Referrals Access
 
-Settings > Referrals Access (`settings.referralAccess.userUids`, `null` =
-not set yet) decides which assistants of either role may open Referrals and
-Agencies. Admins always may. Supervisors and nurses never see the pages; a
+Settings > Referrals Access (`settings.referralAccess.userUids`) decides
+which assistants of either role may open Referrals and Agencies. Admins
+always may. A missing, unsaved, or `null` list is an empty list: every
+person, virtual assistants included, is switched on by hand. Supervisors and nurses never see the pages; a
 supervisor still reaches the referral document and create-client routes by
 role, as before.
 

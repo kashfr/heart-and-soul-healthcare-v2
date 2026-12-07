@@ -10,9 +10,9 @@ import { requireReferralAccess } from './referralAccessServer';
 
 const request = new Request('http://localhost/test');
 const caller = (uid: string, role: string) => ({ uid, role, profile: { displayName: uid } } as AuthedCaller);
-const saved = (userUids: string[] | null) => vi.mocked(getServerSettings).mockResolvedValue({ ...DEFAULT_SETTINGS, referralAccess: { userUids } });
+const saved = (userUids: string[]) => vi.mocked(getServerSettings).mockResolvedValue({ ...DEFAULT_SETTINGS, referralAccess: { userUids } });
 
-beforeEach(() => { vi.clearAllMocks(); saved(null); });
+beforeEach(() => { vi.clearAllMocks(); saved([]); });
 
 it('asks for the office roles, adding supervisors only where the route allows them', async () => {
   vi.mocked(requireRole).mockResolvedValue(caller('owner', 'admin'));
@@ -30,9 +30,9 @@ it('passes admins and supervisors without reading the list', async () => {
   expect(getServerSettings).not.toHaveBeenCalled();
 });
 
-it('before a list is saved, admits the virtual assistant and refuses the assistant', async () => {
+it('refuses both assistant roles until someone is checked', async () => {
   vi.mocked(requireRole).mockResolvedValue(caller('rosita', 'va'));
-  await expect(requireReferralAccess(request)).resolves.toMatchObject({ uid: 'rosita' });
+  await expect(requireReferralAccess(request)).rejects.toMatchObject({ status: 403 });
   vi.mocked(requireRole).mockResolvedValue(caller('kate', 'assistant'));
   await expect(requireReferralAccess(request)).rejects.toMatchObject({ status: 403 });
 });

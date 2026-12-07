@@ -336,7 +336,7 @@ export default function AdminSettingsPage() {
   const toggleReferralAccessUser = (uid: string, on: boolean) => {
     setDirty(true);
     setDraft((prev) => {
-      const cur = prev.referralAccess.userUids ?? assistantOptions.filter((o) => o.role === 'va').map((o) => o.uid);
+      const cur = prev.referralAccess.userUids;
       const next = on ? Array.from(new Set([...cur, uid])) : cur.filter((u) => u !== uid);
       return { ...prev, referralAccess: { userUids: next } };
     });
@@ -1175,14 +1175,10 @@ export default function AdminSettingsPage() {
         <SettingsSection title="Referrals Access" {...inGroup('Intake & access')}>
           <p style={sectionSubStyle}>
             Referrals and Agencies show every referral (names, contact details, health information, and documents)
-            and the partner agencies they are shared with. Admins always have access. Check the assistants who
-            should have it too; everyone else no longer sees either page, and the portal refuses their data.
+            and the partner agencies they are shared with. Admins always have access. Nobody else has it by
+            default: check each assistant or virtual assistant who should, then save. Anyone unchecked does not
+            see either page, and the portal refuses their data.
           </p>
-          {draft.referralAccess.userUids === null && (
-            <div style={{ fontSize: 13, color: '#5c6b7a', background: '#f8fafc', border: '1px solid #e5e7eb', borderRadius: 6, padding: '8px 12px', marginBottom: 8 }}>
-              Not set yet: every virtual assistant has access, and no assistant does. Checking or unchecking anyone saves an exact list.
-            </div>
-          )}
           {assistantOptions.length > 0 ? (
             <div className={styles.staffList}>
               {assistantOptions.map((o) => (
