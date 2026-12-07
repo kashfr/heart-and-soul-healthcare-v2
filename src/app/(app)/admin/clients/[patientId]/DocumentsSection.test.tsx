@@ -3,6 +3,8 @@ import { cleanup, render, screen, fireEvent, waitFor } from '@testing-library/re
 
 const fileNoteMock = vi.fn<(noteId: string) => Promise<void>>(async () => {});
 const refreshPlanMock = vi.fn<(id: string) => Promise<void>>(async () => {});
+const pageCountMock = vi.fn<(id: string) => Promise<number>>(async () => 6);
+const editPagesMock = vi.fn<(id: string, file: File, edit: unknown, pageCount: number) => Promise<string>>(async () => 'Replaced page 2 with 1 page');
 const syncMock = vi.fn<(patientId: string, opts?: { refresh?: boolean }) => Promise<{ filed: number; refreshed: number; skipped: number; errors: string[] }>>(async () => ({ filed: 0, refreshed: 0, skipped: 0, errors: [] }));
 
 vi.mock('@/lib/patientDocuments', async () => {
@@ -12,6 +14,8 @@ vi.mock('@/lib/patientDocuments', async () => {
     CORE_DOC_CATEGORIES: ['Plan of Care (485)', 'Initial Assessment', 'Supervisory Visit', 'RN Oversight'],
     ALLOWED_DOC_TYPES: { 'application/pdf': 'PDF' },
     deletePatientDocument: vi.fn(),
+    editDocumentPages: (id: string, file: File, edit: unknown, pageCount: number) => editPagesMock(id, file, edit, pageCount),
+    getDocumentPageCount: (id: string) => pageCountMock(id),
     fileNoteDocument: (noteId: string) => fileNoteMock(noteId),
     getDocumentBlob: vi.fn(),
     movePatientDocument: vi.fn(),
@@ -84,6 +88,10 @@ function renderSection(documents: PatientDocument[], opts: { isStaff?: boolean; 
 beforeEach(() => {
   fileNoteMock.mockClear();
   syncMock.mockClear();
+  pageCountMock.mockClear();
+  editPagesMock.mockClear();
+  // jsdom has no scrollIntoView; the field escort calls it on a blocked save.
+  Element.prototype.scrollIntoView = vi.fn();
 });
 
 describe('DocumentsSection, entries filed from a note', () => {
@@ -247,3 +255,63 @@ describe('DocumentsSection, entries filed from a service plan', () => {
   });
 });
 
+
+describe('DocumentsSection, replace or add pages', () => {
+  const pageFile = () => new File(['%PDF-1.4'], 'page-2.pdf', { type: 'application/pdf' });
+  const chooseFile = (file: File) => {
+    const input = document.querySelector('input[type="file"][accept*="image/png"]') as HTMLInputElement;
+    fireEvent.change(input, { target: { files: [file] } });
+  };
+
+  it('offers Pages on an uploaded PDF only', () => {
+    renderSection([uploaded, fromNote, { ...uploaded, id: 'doc-img', title: 'Photo', contentType: 'image/jpeg' }]);
+    expect(screen.getAllByRole('button', { name: /^Pages$/ })).toHaveLength(1);
+    cleanup();
+  });
+
+  it('replaces a single page with the uploaded file', async () => {
+    const { onToast, onChanged } = renderSection([uploaded]);
+    fireEvent.click(screen.getByRole('button', { name: /^Pages$/ }));
+    await screen.findByText(/has 6 pages/);
+    fireEvent.change(screen.getByLabelText(/Replace page/), { target: { value: '2' } });
+    const file = pageFile();
+    chooseFile(file);
+    fireEvent.click(screen.getByRole('button', { name: 'Save Pages' }));
+    await waitFor(() => expect(editPagesMock).toHaveBeenCalledWith('doc-upload', file, { mode: 'replace', from: 2, to: 2 }, 6));
+    await waitFor(() => expect(onToast).toHaveBeenCalledWith('Replaced page 2 with 1 page in "Plan of care".'));
+    expect(onChanged).toHaveBeenCalled();
+    cleanup();
+  });
+
+  it('adds pages at the end by default', async () => {
+    renderSection([uploaded]);
+    fireEvent.click(screen.getByRole('button', { name: /^Pages$/ }));
+    await screen.findByText(/has 6 pages/);
+    fireEvent.change(screen.getByLabelText(/What to do/), { target: { value: 'insert' } });
+    const file = pageFile();
+    chooseFile(file);
+    fireEvent.click(screen.getByRole('button', { name: 'Save Pages' }));
+    await waitFor(() => expect(editPagesMock).toHaveBeenCalledWith('doc-upload', file, { mode: 'insert', after: 6 }, 6));
+    cleanup();
+  });
+
+  it('points at the missing page and file instead of saving', async () => {
+    renderSection([uploaded]);
+    fireEvent.click(screen.getByRole('button', { name: /^Pages$/ }));
+    await screen.findByText(/has 6 pages/);
+    fireEvent.click(screen.getByRole('button', { name: 'Save Pages' }));
+    expect(await screen.findByText('Choose the page to replace.')).toBeTruthy();
+    expect(screen.getByText('Choose the file with the replacement page(s).')).toBeTruthy();
+    expect(editPagesMock).not.toHaveBeenCalled();
+    cleanup();
+  });
+
+  it('shows the server reason when the pages cannot be edited', async () => {
+    pageCountMock.mockRejectedValueOnce(new Error('This document is password protected, so its pages cannot be edited here.'));
+    renderSection([uploaded]);
+    fireEvent.click(screen.getByRole('button', { name: /^Pages$/ }));
+    expect(await screen.findByText(/password protected/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Save Pages' })).toBeNull();
+    cleanup();
+  });
+});

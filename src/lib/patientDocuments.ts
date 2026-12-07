@@ -1,3 +1,4 @@
+import type { PageEdit } from './pdfPageEdit';
 import {
   collection,
   doc,
@@ -77,6 +78,8 @@ export interface PatientDocument {
   replacedAt?: unknown;
   replacedBy?: string;
   replacedByName?: string;
+  /** Page-level edits (Pages on the Documents tab), oldest first. */
+  pageEdits?: { at: string; by: string; byName: string; summary: string; sourceFileName?: string; pagesBefore?: number; pagesAfter?: number }[];
   /** Set when staff edited the title, category, or date by hand. A note-filed
    *  entry keeps those details when the note is re-filed. */
   detailsEditedAt?: unknown;
@@ -428,6 +431,41 @@ export async function updateDocumentDetails(
     const data = await res.json().catch(() => ({}));
     throw new Error(data.error || `Could not save (${res.status}).`);
   }
+}
+
+/** Staff: how many pages a stored PDF has (throws the server's plain reason when its pages cannot be edited). */
+export async function getDocumentPageCount(id: string): Promise<number> {
+  const res = await authedFetch(`/api/documents/${encodeURIComponent(id)}/pages`);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `Could not open the document (${res.status}).`);
+  return Number(data.pageCount) || 0;
+}
+
+/**
+ * Staff: replace or add pages inside a stored PDF without re-uploading the
+ * whole document. `file` holds only the new page(s): a PDF (all of its pages
+ * are used) or one JPG/PNG. Returns the server's one-line summary.
+ */
+export async function editDocumentPages(
+  id: string,
+  file: File,
+  edit: PageEdit,
+  pageCount: number,
+): Promise<string> {
+  const form = new FormData();
+  form.set('file', file);
+  form.set('mode', edit.mode);
+  if (edit.mode === 'replace') {
+    form.set('from', String(edit.from));
+    form.set('to', String(edit.to));
+  } else {
+    form.set('after', String(edit.after));
+  }
+  form.set('pageCount', String(pageCount));
+  const res = await authedFetch(`/api/documents/${encodeURIComponent(id)}/pages`, { method: 'POST', body: form });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `Could not save the pages (${res.status}).`);
+  return String(data.summary || 'Pages updated');
 }
 
 /**
