@@ -1,5 +1,6 @@
 import { isAssistantClientGrant, mergeAssistantClients, type AssistantClientsSettings } from './assistantClientAccess';
 import { DEFAULT_REFERRAL_EMAIL, MAX_REFERRAL_EMAILS, isValidEmailAddress, normalizeEmailList } from './referralEmailRecipients';
+import { DEFAULT_REFERRAL_FOLLOW_UP, REFERRAL_FOLLOW_UP_MAX_DAYS, mergeReferralFollowUp, type ReferralFollowUpSettings } from './referralFollowUp';
 /**
  * Org-wide settings stored in a single Firestore document at
  * `settings/global`. Edited via /admin/settings (admin-only) and read
@@ -414,6 +415,9 @@ export interface AppSettings {
   assistantClients: AssistantClientsSettings;
   referralAccess: ReferralAccessSettings;
   referralEmails: ReferralEmailsSettings;
+  /** How soon a referral with no contact counts as needing follow-up, and
+   *  whether the weekday digest goes out (referralFollowUp.ts). */
+  referralFollowUp: ReferralFollowUpSettings;
   referralConversion: ReferralConversionSettings;
   supportCoordination: SupportCoordinationSettings;
   verbalOrders: VerbalOrdersSettings;
@@ -443,6 +447,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   assistantClients: { grants: [] },
   referralAccess: { userUids: [] },
   referralEmails: { emails: [DEFAULT_REFERRAL_EMAIL], userUids: [] },
+  referralFollowUp: { ...DEFAULT_REFERRAL_FOLLOW_UP },
   referralConversion: { userUids: [], excludedUserUids: [] },
   supportCoordination: { agencies: [] },
   verbalOrders: { overdueDays: 14, escalateDays: 30, returnFax: '' },
@@ -579,6 +584,7 @@ export function mergeWithDefaults(partial: unknown): AppSettings {
     assistantClients: mergeAssistantClients(p.assistantClients),
     referralAccess: { userUids: mergeEdwp(p.referralAccess).userUids ?? [] },
     referralEmails: mergeReferralEmails(p.referralEmails),
+    referralFollowUp: mergeReferralFollowUp(p.referralFollowUp),
     referralConversion: {
       userUids: mergeEdwp(p.referralConversion).userUids ?? [],
       excludedUserUids: mergeEdwp({ userUids: (p.referralConversion as Partial<ReferralConversionSettings> | undefined)?.excludedUserUids }).userUids ?? [],
@@ -904,6 +910,17 @@ export function validateSettings(payload: unknown): AppSettings {
     (!Array.isArray(referralEmails.userUids) || referralEmails.userUids.some((u) => typeof u !== 'string'))
   ) {
     throw new SettingsValidationError('referralEmails.userUids', 'Choose staff members for referral emails.');
+  }
+
+  const referralFollowUp = (p.referralFollowUp ?? {}) as Partial<ReferralFollowUpSettings>;
+  for (const field of ['firstContactDays', 'quietDays'] as const) {
+    const v = referralFollowUp[field];
+    if (v !== undefined && !(Number.isInteger(v) && v >= 1 && v <= REFERRAL_FOLLOW_UP_MAX_DAYS)) {
+      throw new SettingsValidationError(`referralFollowUp.${field}`, `Enter a whole number of business days from 1 to ${REFERRAL_FOLLOW_UP_MAX_DAYS}.`);
+    }
+  }
+  if (referralFollowUp.digest !== undefined && typeof referralFollowUp.digest !== 'boolean') {
+    throw new SettingsValidationError('referralFollowUp.digest', 'Choose whether the daily follow-up digest is on.');
   }
 
   const edwp = (p.edwp ?? {}) as Partial<EdwpSettings>;

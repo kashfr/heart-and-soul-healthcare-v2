@@ -5,6 +5,7 @@ import { PortalLoadingPanel } from '@/components/PortalLoadingPanel';
 import { AssistantClientAccessSettings } from '@/components/AssistantClientAccessSettings';
 import { canCreateClientFromReferral, canViewReferrals } from '@/lib/referralPermissions';
 import { canReceiveReferralEmails, isValidEmailAddress, MAX_REFERRAL_EMAILS } from '@/lib/referralEmailRecipients';
+import { REFERRAL_FOLLOW_UP_MAX_DAYS } from '@/lib/referralFollowUp';
 import type { Role } from '@/lib/auth';
 import { validPpotSchedule } from '@/lib/ppotSchedule';
 import { useEffect, useState } from 'react';
@@ -58,6 +59,9 @@ function validateSettingsDraft(d: AppSettings): Record<string, string> {
   const errs: Record<string, string> = {};
   if (d.referralEmails.emails.length === 0) {
     errs['referralEmails.emails'] = 'Add at least one email address for new referrals.';
+  }
+  for (const key of ['firstContactDays', 'quietDays'] as const) {
+    if (!isWholeNumberBetween(d.referralFollowUp[key], 1, REFERRAL_FOLLOW_UP_MAX_DAYS)) errs[`referralFollowUp.${key}`] = `Enter a whole number of business days from 1 to ${REFERRAL_FOLLOW_UP_MAX_DAYS}.`;
   }
   if (!isWholeNumberBetween(d.submissions.pageSize, 5, 100)) {
     errs['submissions.pageSize'] = 'Enter a whole number of rows between 5 and 100.';
@@ -1312,6 +1316,43 @@ export default function AdminSettingsPage() {
               No active assistants to list (or the staff list is unavailable right now).
             </div>
           )}
+        </SettingsSection>
+
+        <SettingsSection title="Referral Follow-Up" {...inGroup('Intake & access')}>
+          <p style={sectionSubStyle}>
+            How long a referral may wait before it shows under Needs Follow-Up on the Referrals table. Days are
+            business days (Monday to Friday). A referral with a follow-up date still ahead of it is left alone
+            until that date.
+          </p>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 14, fontWeight: 600, color: '#2c3e50', margin: '4px 0 10px' }}>
+            <input
+              type="checkbox"
+              checked={draft.referralFollowUp.digest}
+              onChange={(e) => {
+                const digest = e.target.checked;
+                setDirty(true);
+                setDraft((prev) => ({ ...prev, referralFollowUp: { ...prev.referralFollowUp, digest } }));
+              }}
+            />
+            Send the weekday follow-up digest
+          </label>
+          <p style={sectionSubStyle}>
+            Each weekday at 8 AM, everyone with Referrals Access gets a portal notification naming the referrals
+            that need outreach, and the Referral Emails list gets an email with the counts only (no names).
+            Nothing is sent on a day with nothing to chase.
+          </p>
+          <Field label="First contact within (business days)" hint="A new referral with no logged contact is flagged after this many business days." id={settingsFieldId('referralFollowUp.firstContactDays')} error={fieldErrors['referralFollowUp.firstContactDays']}>
+            <input type="number" min={1} max={REFERRAL_FOLLOW_UP_MAX_DAYS} step={1} value={draft.referralFollowUp.firstContactDays} style={{ ...inputStyle, ...hi('referralFollowUp.firstContactDays') }} onChange={(e) => {
+              clearFieldError('referralFollowUp.firstContactDays'); setDirty(true);
+              setDraft((prev) => ({ ...prev, referralFollowUp: { ...prev.referralFollowUp, firstContactDays: Number(e.target.value) } }));
+            }} />
+          </Field>
+          <Field label="Follow up again after (business days)" hint="An open referral (New through Authorization) with no follow-up date is flagged this many business days after the last logged contact." id={settingsFieldId('referralFollowUp.quietDays')} error={fieldErrors['referralFollowUp.quietDays']}>
+            <input type="number" min={1} max={REFERRAL_FOLLOW_UP_MAX_DAYS} step={1} value={draft.referralFollowUp.quietDays} style={{ ...inputStyle, ...hi('referralFollowUp.quietDays') }} onChange={(e) => {
+              clearFieldError('referralFollowUp.quietDays'); setDirty(true);
+              setDraft((prev) => ({ ...prev, referralFollowUp: { ...prev.referralFollowUp, quietDays: Number(e.target.value) } }));
+            }} />
+          </Field>
         </SettingsSection>
 
         <SettingsSection title="Create Client Records from Referrals" {...inGroup('Intake & access')}>

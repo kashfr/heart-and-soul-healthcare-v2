@@ -28,6 +28,7 @@ import {
 import styles from './Referrals.module.css';
 import { withSelectChevron } from '@/lib/selectChevron';
 import { todayEasternISO } from '@/lib/documentDate';
+import { followUpReasonLabel, referralFollowUpReason, type ReferralFollowUpSettings } from '@/lib/referralFollowUp';
 import { formatDateUS } from '@/lib/dateFormat';
 import { PROGRAMS } from '@/lib/programs';
 import ShareBadge from './ShareBadge';
@@ -69,7 +70,9 @@ function partnerSortValue(summary: PartnerMatchSummary | null): number {
 interface Props {
   referrals: Referral[];
   stageFilter: ReferralStage | 'all';
+  /** Only referrals that need outreach today (referralFollowUp.ts). */
   dueOnly: boolean;
+  followUp: ReferralFollowUpSettings;
   onOpen: (referral: Referral, trigger: HTMLElement, order: string[]) => void;
   onPrint: (list: Referral[]) => void;
   onDelete: (ids: string[]) => void;
@@ -83,7 +86,7 @@ const STAGE_RANK: Record<ReferralStage, number> = REFERRAL_STAGES.reduce(
   {} as Record<ReferralStage, number>
 );
 
-export default function ReferralTable({ referrals: candidates, stageFilter, dueOnly, onOpen, onPrint, onDelete, canDelete, onChanged }: Props) {
+export default function ReferralTable({ referrals: candidates, stageFilter, dueOnly, followUp, onOpen, onPrint, onDelete, canDelete, onChanged }: Props) {
   const [today, setToday] = useState(() => todayEasternISO());
   useEffect(() => {
     const update = () => setToday(todayEasternISO());
@@ -93,8 +96,8 @@ export default function ReferralTable({ referrals: candidates, stageFilter, dueO
   }, []);
   const referrals = useMemo(() => candidates.filter(r =>
     (stageFilter === 'all' || stageFilter === r.stage) &&
-    (!dueOnly || (r.stage !== 'closed' && r.nextFollowUp && r.nextFollowUp <= today))
-  ), [candidates, stageFilter, dueOnly, today]);
+    (!dueOnly || referralFollowUpReason(r, today, followUp) !== null)
+  ), [candidates, stageFilter, dueOnly, today, followUp]);
   const [sortKey, setSortKey] = useState<SortKey>('submittedAt');
   const [sortDir, setSortDir] = useState<SortDir>('desc');
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
@@ -308,7 +311,12 @@ export default function ReferralTable({ referrals: candidates, stageFilter, dueO
                 </td>
                 <td className={styles.stageCell}><StageBadge stage={r.stage} /></td>
                 <td data-label="Next follow-up" className={styles.dateCell}>
-                  {r.nextFollowUp ? <time dateTime={r.nextFollowUp}>{formatDateUS(r.nextFollowUp)}</time> : '—'}
+                  {r.nextFollowUp
+                    ? <time dateTime={r.nextFollowUp}>{formatDateUS(r.nextFollowUp)}</time>
+                    : (() => {
+                      const reason = referralFollowUpReason(r, today, followUp);
+                      return reason ? <span className={styles.followUpFlag}>{followUpReasonLabel(reason)}</span> : '—';
+                    })()}
                 </td>
                 <td data-label="Last outreach" className={styles.dateCell}>{formatDate(r.lastOutreachAt ?? null) || '—'}</td>
                 <td data-label="Received" className={styles.dateCell}>{formatDate(r.submittedAt)}</td>

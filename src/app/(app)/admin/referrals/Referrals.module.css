@@ -99,6 +99,7 @@
 .callTable tbody tr:hover, .callTable tbody tr:focus-within { background: #f4f8fa; }
 .callTable tbody tr:last-child td { border-bottom: 0; }
 .dateCell { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.followUpFlag { display: inline-block; padding: 1px 8px; border-radius: 999px; background: #fef3c7; color: #92400e; font-size: 12px; font-weight: 600; }
 @media (max-width: 750px) {
   .mobileSort { display: flex; }
   .mobileSort label { font-size: 13px; }

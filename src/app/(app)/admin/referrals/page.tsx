@@ -12,6 +12,8 @@ import { useSettings } from '@/components/SettingsProvider';
 import { type GappServiceKey } from '@/lib/georgia';
 import type { ServiceKey } from '@/lib/diagnosisCatalog';
 import { assessReferralFit } from '@/lib/referralFit';
+import { referralFollowUpReason } from '@/lib/referralFollowUp';
+import { todayEasternISO } from '@/lib/documentDate';
 import { summarizePartnerMatches } from '@/lib/agencyMatch';
 import { usePartnerAgencies } from './PartnerAgenciesProvider';
 import ReferralBoard from './ReferralBoard';
@@ -57,6 +59,11 @@ export default function ReferralsPage() {
   // The saved agency directory drives the partner-match badge and its filter.
   const { agencies } = usePartnerAgencies();
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  // How many referrals need outreach today, shown on the Needs Follow-Up button.
+  const needsFollowUp = useMemo(() => {
+    const today = todayEasternISO();
+    return referrals.filter(r => referralFollowUpReason(r, today, settings.referralFollowUp) !== null).length;
+  }, [referrals, settings.referralFollowUp]);
   const [printList, setPrintList] = useState<Referral[] | null>(null);
   // A move into Referred Out that needs an agency captured first (drag or
   // dropdown). The card doesn't move until the modal is confirmed.
@@ -125,6 +132,15 @@ export default function ReferralsPage() {
   useEffect(() => {
     try {
       const url = new URL(window.location.href);
+      // The follow-up digest (bell and email) links here with ?queue=follow-up:
+      // show the table with Needs Follow-Up on, whatever view was saved.
+      if (url.searchParams.get('queue') === 'follow-up') {
+        setView('table');
+        setStageFilter('all');
+        setDueOnly(true);
+        url.searchParams.delete('queue');
+        window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
+      }
       const id = url.searchParams.get('open');
       if (!id) return;
       linkedId.current = id;
@@ -480,7 +496,7 @@ export default function ReferralsPage() {
             <button type="button" aria-pressed={dueOnly} onClick={() => {
               if (!dueOnly && stageFilter === 'new') setStageFilter('all');
               setDueOnly(!dueOnly);
-            }}>Due today or overdue</button>
+            }}>Needs Follow-Up{needsFollowUp > 0 ? ` (${needsFollowUp})` : ''}</button>
           </div>
         )}
 
@@ -515,6 +531,7 @@ export default function ReferralsPage() {
           <ReferralTable
             stageFilter={stageFilter}
             dueOnly={dueOnly}
+            followUp={settings.referralFollowUp}
             referrals={filtered}
             onOpen={openReferral}
             onPrint={openPrint}
