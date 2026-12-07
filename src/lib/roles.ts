@@ -21,6 +21,11 @@ export function isAssistantRole(role: unknown): role is AssistantRole {
   return role === 'va' || role === 'assistant';
 }
 
+/** Every role an account can hold. The invite and edit routes both validate
+ *  against this one list, so a new role cannot be creatable but not
+ *  assignable (the edit route once kept its own shorter copy). */
+export const ALL_ROLES: readonly Role[] = ['admin', 'supervisor', 'nurse', 'va', 'assistant'];
+
 export const ROLE_LABELS: Record<Role, string> = {
   admin: 'Admin',
   supervisor: 'Supervisor',
