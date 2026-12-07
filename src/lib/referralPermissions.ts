@@ -5,9 +5,9 @@ import type { ReferralAccessSettings, ReferralConversionSettings } from './setti
 /**
  * Who may open Referrals and Agencies. Pure, so the sidebar, the pages and
  * the API routes share one rule (referralPermissions.test.ts). Admins always
- * may. An office assistant (either role) may when checked in Settings >
- * Referrals Access; until that list is first saved, the original rule holds:
- * every virtual assistant, and no in-office assistant.
+ * may. An office assistant (either role) may only when checked in Settings >
+ * Referrals Access. There is no default access: a missing or unsaved list
+ * admits no one, virtual assistants included.
  */
 export function canViewReferrals(
   settings: ReferralAccessSettings | undefined,
@@ -17,8 +17,7 @@ export function canViewReferrals(
   if (!uid || !role) return false;
   if (role === 'admin') return true;
   if (!isAssistantRole(role)) return false;
-  if (!settings || settings.userUids === null || settings.userUids === undefined) return role === 'va';
-  return settings.userUids.includes(uid);
+  return Array.isArray(settings?.userUids) && settings.userUids.includes(uid);
 }
 
 /** Grant only referral conversion; this does not grant general clinical access. */
