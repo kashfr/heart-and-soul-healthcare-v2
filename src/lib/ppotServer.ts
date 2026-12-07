@@ -19,6 +19,7 @@ import { addReferralDocument } from './referralDocumentsServer';
 import { formatDateUS, formatDateUSFile } from './dateFormat';
 import { stampAppendixTIdentity } from './pdf/appendixTStamp';
 import { ppotDueMilestone, ppotAge } from './ppotSchedule';
+import { clientPpotLookalikes } from './ppotDocumentLinkServer';
 import { srfaxConfig } from './fax/srfax';
 import { canUseFax } from './faxShared';
 import { validateFileFaxToClient, type FileFaxToClientInput } from './docCategories';
@@ -365,8 +366,8 @@ export async function runPpotRecertSweep(): Promise<{ reminded: number; errors: 
 export async function runPpotReminderSweep(
   thresholds: { overdueDays: number; escalateDays: number },
   canFax: boolean,
-): Promise<{ refaxed: number; escalated: number; errors: string[] }> {
-  const out = { refaxed: 0, escalated: 0, errors: [] as string[] };
+): Promise<{ refaxed: number; held: number; escalated: number; errors: string[] }> {
+  const out = { refaxed: 0, held: 0, escalated: 0, errors: [] as string[] };
   const settings = await getServerSettings();
   if (!settings.fax.enabled) return out;
   const db = adminDb();
@@ -386,7 +387,25 @@ export async function runPpotReminderSweep(
     const memberName = String(x.memberName || 'a member');
     const sentUS = formatDateUS(String(x.date || ''));
     try {
-      if (due !== null && canFax) {
+      // A document that looks like the signed form is already on the chart
+      // and nobody has said whether it is: hold the fax (the physician may
+      // have answered already) and ask staff to confirm, once a day.
+      const lookalikes = due !== null && canFax && x.subjectKind === 'client' ? await clientPpotLookalikes(String(x.subjectId || '')) : [];
+      if (lookalikes.length > 0) {
+        if (x.heldNoticeDate !== today) {
+          await d.ref.update({ heldNoticeDate: today });
+          recipients ??= await faxRecipientUids();
+          for (const uid of recipients) {
+            await createPortalNotification(db, {
+              userId: uid,
+              kind: 'ppot-overdue',
+              text: `The Appendix T follow-up fax for ${memberName} was held: "${lookalikes[0].title}" on the chart looks like the signed PPOT. Open Documents and answer whether it is, so the request can be closed or the follow-up sent.`,
+              href: `/admin/clients/${String(x.subjectId || '')}?tab=documents`,
+            });
+          }
+          out.held++;
+        }
+      } else if (due !== null && canFax) {
         const result = await sendPpotFollowup(d.id, undefined, true);
         if (result.ok) {
           await ring(`The Appendix T request for ${memberName} (sent ${sentUS}) is still outstanding. A follow-up fax was submitted to ${x.recipientName || 'the physician'}. Check Sent Faxes for delivery.`);

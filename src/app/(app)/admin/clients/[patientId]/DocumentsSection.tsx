@@ -15,6 +15,7 @@ import { draftFromPeriod, formatDocumentPeriod, resolvePeriodDraft, type Documen
 import { documentDateError } from '@/lib/documentDate';
 import {
   ALLOWED_DOC_TYPES,
+  answerPpotLookalike,
   CORE_DOC_CATEGORIES,
   DOC_CATEGORIES,
   DOC_CATEGORY_GROUPS,
@@ -23,6 +24,7 @@ import {
   fileNoteDocument,
   getDocumentBlob,
   getDocumentPageCount,
+  getOpenClientPpot,
   movePatientDocument,
   refreshServicePlanDocumentPdf,
   renderDocumentInWindow,
@@ -33,9 +35,12 @@ import {
   uploadPatientDocument,
   type DocCategory,
   type DocUploader,
+  type OpenClientPpot,
   type PatientDocument,
 } from '@/lib/patientDocuments';
 import { pageEditError, PAGE_SOURCE_TYPES, type PageEdit } from '@/lib/pdfPageEdit';
+import { isPpotLookalike } from '@/lib/ppotShared';
+import { formatDateUS } from '@/lib/dateFormat';
 import { browseDocuments, DEFAULT_DOCUMENT_FILTERS, type DocumentFilters } from '@/lib/documentBrowse';
 import DocumentBrowseToolbar from './DocumentBrowseToolbar';
 import { getPatients, type Patient } from '@/lib/patients';
@@ -100,6 +105,19 @@ export default function DocumentsSection({
   const [editing, setEditing] = useState<PatientDocument | null>(null);
   const [replacing, setReplacing] = useState<PatientDocument | null>(null);
   const [paging, setPaging] = useState<PatientDocument | null>(null);
+  // A PPOT request still waiting on the signed Appendix T: ask about any
+  // document that looks like one, so it is not left filed as an ordinary
+  // document while the Fax Center keeps faxing the physician.
+  const [openPpot, setOpenPpot] = useState<OpenClientPpot | null>(null);
+  const [confirmingPpot, setConfirmingPpot] = useState<PatientDocument | null>(null);
+  useEffect(() => {
+    if (!isStaff) return;
+    let live = true;
+    getOpenClientPpot(patientId).then((o) => { if (live) setOpenPpot(o); }).catch(() => undefined);
+    return () => { live = false; };
+    // Re-checked whenever the list changes: an upload, an edit, a filed fax.
+  }, [patientId, isStaff, documents]);
+  const ppotLookalikes = useMemo(() => (openPpot ? documents.filter((d) => isPpotLookalike(d)) : []), [openPpot, documents]);
   const [moving, setMoving] = useState<PatientDocument | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [syncing, setSyncing] = useState<'sync' | 'refresh' | null>(null);
@@ -128,6 +146,19 @@ export default function DocumentsSection({
   }, [accessible]);
 
   // Identifies the current set of healthcare plan files; '' when there are none.
+  const notPpot = async (d: PatientDocument) => {
+    if (!d.id || blockWrite()) return;
+    setBusyId(d.id);
+    try {
+      await answerPpotLookalike(d.id, null);
+      onChanged();
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : 'Could not save.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   const healthcarePlanKey = useMemo(
     () => documents.filter((d) => d.category === HEALTHCARE_PLAN_CATEGORY && !d.archived).map((d) => `${d.id}:${d.storagePath}`).sort().join('|'),
     [documents],
@@ -295,6 +326,22 @@ export default function DocumentsSection({
         </div>
       </div>
 
+      {openPpot && ppotLookalikes.map((d) => (
+        <div key={d.id} role="alert" style={ppotAskStyle}>
+          <div style={{ flex: '1 1 260px', minWidth: 0 }}>
+            <strong>Is “{d.title}” the signed PPOT (Appendix T)?</strong>
+            <div style={{ marginTop: 2 }}>
+              The request faxed to {openPpot.recipientName || 'the physician'}{openPpot.date ? ` on ${formatDateUS(openPpot.date)}` : ''} is still waiting
+              {openPpot.followupCount > 0 ? ` (${openPpot.followupCount} follow-up ${openPpot.followupCount === 1 ? 'fax' : 'faxes'} sent)` : ''}.
+              Automatic follow-up faxes are on hold until this is answered.
+            </div>
+          </div>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            <button type="button" className={`${btnPrimary} ${btnSm}`} disabled={busyId === d.id} onClick={() => setConfirmingPpot(d)}>Yes, Mark Received</button>
+            <button type="button" className={`${btn} ${btnSm}`} disabled={busyId === d.id} onClick={() => notPpot(d)}>No, a Different Document</button>
+          </div>
+        </div>
+      ))}
       <DocumentBrowseToolbar filters={filters} onChange={setFilters} isStaff={isStaff} shown={visible.length} total={accessible.length} />
 
       {visible.length === 0 ? (
@@ -449,6 +496,18 @@ export default function DocumentsSection({
           onClose={() => setMoving(null)}
           onMoved={(title, toName) => {
             onToast(`Moved "${title}" to ${toName}.`);
+            onChanged();
+          }}
+        />
+      )}
+      {confirmingPpot && openPpot && (
+        <ConfirmSignedPpotModal
+          document={confirmingPpot}
+          open={openPpot}
+          onClose={() => setConfirmingPpot(null)}
+          onSaved={(title) => {
+            setOpenPpot(null);
+            onToast(`Marked "${title}" as the signed PPOT. The request is closed and follow-up faxes have stopped.`);
             onChanged();
           }}
         />
@@ -682,6 +741,69 @@ function MoveDocumentModal({
         <div style={actionsStyle}>
           <button type="button" className={btn} onClick={onClose} disabled={saving}>Cancel</button>
           <button type="button" className={btnPrimary} onClick={save} disabled={saving || !patients}>{saving ? 'Moving…' : 'Move Document'}</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Staff: confirm a document on the chart is the signed Appendix T and close the open PPOT request. */
+function ConfirmSignedPpotModal({
+  document: d,
+  open,
+  onClose,
+  onSaved,
+}: {
+  document: PatientDocument;
+  open: OpenClientPpot;
+  onClose: () => void;
+  onSaved: (title: string) => void;
+}) {
+  const { blockWrite } = useViewAsGuard();
+  const [signedDate, setSignedDate] = useState(d.docDate || '');
+  const [dateError, setDateError] = useState<string | undefined>();
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const save = async () => {
+    if (saving || !d.id || blockWrite()) return;
+    const problem = !signedDate ? 'Enter the date the physician signed it.' : signedDate > todayISO() ? 'The signed date cannot be in the future.' : undefined;
+    if (!applyFieldErrors({ signedDate: problem }, ['signedDate'], (e) => setDateError(e.signedDate), () => 'doc-ppot-signed-date')) return;
+    setSaving(true);
+    setError(null);
+    try {
+      await answerPpotLookalike(d.id, signedDate);
+      onSaved(d.title);
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not save. Please try again.');
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div style={backdropStyle} role="dialog" aria-modal="true" aria-label="Mark as the signed PPOT">
+      <div style={sheetStyle}>
+        <div style={sheetTitleStyle}>Mark as the Signed PPOT</div>
+        <div style={{ ...hintStyle, marginBottom: 12 }}>
+          “{d.title}” will be recorded as the signed Appendix T from {open.recipientName || 'the physician'}. The PPOT request is marked received, follow-up faxes stop, and the document moves to ISP / Plan of Treatment with this date. The file itself is not changed.
+        </div>
+        <label style={fieldStyle} id="doc-ppot-signed-date">
+          <span style={fieldLabelStyle}>Date the physician signed *</span>
+          <input
+            type="date"
+            value={signedDate}
+            max={todayISO()}
+            onChange={(e) => { setSignedDate(e.target.value); setDateError(undefined); }}
+            style={{ ...inputStyle, maxWidth: 200, ...(dateError ? FIELD_ERROR_STYLE : null) }}
+            aria-invalid={!!dateError}
+          />
+          <FieldError message={dateError} />
+        </label>
+        {error && <div style={errBoxStyle}>{error}</div>}
+        <div style={actionsStyle}>
+          <button type="button" className={btn} onClick={onClose} disabled={saving}>Cancel</button>
+          <button type="button" className={btnPrimary} onClick={save} disabled={saving}>{saving ? 'Saving…' : 'Mark Received'}</button>
         </div>
       </div>
     </div>
@@ -966,6 +1088,7 @@ const NAVY = '#1a3a5c';
 const toolbarStyle: CSSProperties = { display: 'flex', alignItems: 'flex-start', gap: 10, flexWrap: 'wrap', marginBottom: 12 };
 const chipStyle: CSSProperties = { padding: '4px 10px', borderRadius: 999, border: '1px solid #d0d7de', background: 'white', color: '#374151', fontSize: 12, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' };
 const chipActiveStyle: CSSProperties = { ...chipStyle, background: NAVY, color: 'white', border: `1px solid ${NAVY}` };
+const ppotAskStyle: CSSProperties = { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10, padding: '10px 12px', marginBottom: 12, background: '#fff7ed', border: '1px solid #fdba74', borderRadius: 10, color: '#7c2d12', fontSize: 13, lineHeight: 1.45 };
 const emptyStyle: CSSProperties = { padding: '20px 14px', color: '#7f8c8d', fontSize: 13, textAlign: 'center', background: '#f8fafc', borderRadius: 8, lineHeight: 1.5 };
 const listStyle: CSSProperties = { listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 8 };
 const rowStyle: CSSProperties = { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10, padding: '10px 12px', background: 'white', border: '1px solid #e5e7eb', borderRadius: 10 };
