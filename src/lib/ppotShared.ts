@@ -330,3 +330,32 @@ export function validatePpotFiling(input: { requestKey?: string; signedDate?: st
   if (d > today) return 'The signed date cannot be in the future.';
   return null;
 }
+
+// ---------------------------------------------------------------------------
+// Catching a signed PPOT that was filed as an ordinary document
+// ---------------------------------------------------------------------------
+
+/** The Documents category a signed Appendix T is filed under. */
+export const PPOT_DOC_CATEGORY = 'ISP / Plan of Treatment';
+
+const PPOT_WORDS = /\bppot\b|plan\s+of\s+treatment|appendix\s*t\b/i;
+
+/**
+ * Whether a document's labeling suggests it is a signed Appendix T: its title
+ * or file name says PPOT, "plan of treatment" or "Appendix T", or it sits in
+ * the plan-of-treatment category. Only asked while a PPOT request is still
+ * waiting, so an ISP on a client with nothing outstanding is never flagged.
+ * Deliberately loose: a wrong guess costs one "No" click, a miss costs
+ * follow-up faxes to a physician who already answered.
+ */
+export function looksLikePpot(d: { title?: string; fileName?: string; category?: string }): boolean {
+  const words = (s?: string) => (s || '').replace(/[_\-.]+/g, ' ');
+  return d.category === PPOT_DOC_CATEGORY || PPOT_WORDS.test(words(d.title)) || PPOT_WORDS.test(words(d.fileName));
+}
+
+/** A document the open-request check should ask about. */
+export function isPpotLookalike(d: { title?: string; fileName?: string; category?: string; contentType?: string; archived?: boolean; ppotCheck?: string; ppotRequestKey?: string }): boolean {
+  if (d.archived || d.ppotCheck === 'no' || d.ppotRequestKey) return false;
+  if (d.contentType && d.contentType !== 'application/pdf') return false;
+  return looksLikePpot(d);
+}

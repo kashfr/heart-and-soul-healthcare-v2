@@ -7,6 +7,7 @@ import {
 } from '@/lib/referralUploadServer';
 import { validateFileFaxToClient } from '@/lib/docCategories';
 import { agencyTodayISO } from '@/lib/verbalOrderServer';
+import { looksLikePpot } from '@/lib/ppotShared';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -30,7 +31,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
 
 /**
  * POST /api/admin/referrals/[id]/documents
- *   { pdfBase64, category, title, docDate }            any document
+ *   { pdfBase64, category, title, docDate, notSignedPpot? }   any document (notSignedPpot: the
+ *                                                      caller answered "not the signed Appendix T")
  *   { pdfBase64, asSignedPpot: true, docDate }         the signed Appendix T for the open PPOT request
  */
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -68,6 +70,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const category = String(body.category || '');
   const errors = validateFileFaxToClient({ patientId: id, title, category, docDate }, today);
   if (Object.keys(errors).length) return NextResponse.json({ error: Object.values(errors)[0], fields: errors }, { status: 400 });
+  // A PPOT request is waiting and this looks like the signed form: the caller
+  // must say it is not (the dialog's required question) before it is filed
+  // as an ordinary document and the follow-up faxes keep going.
+  if (body.notSignedPpot !== true && looksLikePpot({ title, category }) && (await openPpotForReferral(id)).open) {
+    const msg = 'This looks like the signed Appendix T, and a PPOT request is still waiting. Answer whether it is the signed Appendix T.';
+    return NextResponse.json({ error: msg, fields: { signedPpot: msg } }, { status: 409 });
+  }
   const r = await uploadReferralDocument({ referralId: id, pdf, category, title, docDate, caller });
   return r.ok ? NextResponse.json({ ok: true, documentId: r.documentId }) : NextResponse.json({ error: r.error }, { status: r.status });
 }

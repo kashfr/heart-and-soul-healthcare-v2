@@ -7,10 +7,10 @@ import { FileUp, X } from 'lucide-react';
 import { authedFetch } from '@/lib/authedFetch';
 import { withSelectChevron } from '@/lib/selectChevron';
 import { DOC_CATEGORY_GROUPS } from '@/lib/docCategories';
-import { applyFieldErrors, FieldError, FIELD_ERROR_STYLE } from '@/lib/formEscort';
+import { applyFieldErrors, FieldError, FIELD_ERROR_STYLE, FIELD_ERROR_WRAP_STYLE } from '@/lib/formEscort';
 
-type Field = 'file' | 'title' | 'category' | 'docDate';
-const ORDER: readonly Field[] = ['file', 'title', 'category', 'docDate'];
+type Field = 'file' | 'signedPpot' | 'title' | 'category' | 'docDate';
+const ORDER: readonly Field[] = ['file', 'signedPpot', 'title', 'category', 'docDate'];
 const fieldId = (k: Field) => `referral-upload-${k}`;
 const MAX_BYTES = 10 * 1024 * 1024;
 
@@ -45,7 +45,10 @@ export default function UploadReferralDocumentModal({
   onSaved: (asSignedPpot: boolean) => void;
 }) {
   const [file, setFile] = useState<File | null>(null);
-  const [asSignedPpot, setAsSignedPpot] = useState(false);
+  // With a PPOT request waiting, staff must answer whether this is the signed
+  // form: null = not answered yet. With none waiting it is simply not one.
+  const [ppotAnswer, setPpotAnswer] = useState<boolean | null>(openPpot ? null : false);
+  const asSignedPpot = ppotAnswer === true;
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState('');
   const [docDate, setDocDate] = useState('');
@@ -71,6 +74,7 @@ export default function UploadReferralDocumentModal({
     if (!file) v.file = 'Choose the PDF.';
     else if (file.type && file.type !== 'application/pdf') v.file = 'The file must be a PDF.';
     else if (file.size > MAX_BYTES) v.file = 'That file is too large. Keep it under 10 MB.';
+    if (openPpot && ppotAnswer === null) v.signedPpot = 'Answer whether this is the signed Appendix T.';
     if (!asSignedPpot) {
       if (!title.trim()) v.title = 'Give the document a title.';
       if (!category) v.category = 'Choose a category.';
@@ -81,7 +85,7 @@ export default function UploadReferralDocumentModal({
     setBusy(true);
     try {
       const pdfBase64 = await readAsBase64(file!);
-      const body = asSignedPpot ? { pdfBase64, asSignedPpot: true, docDate } : { pdfBase64, title: title.trim(), category, docDate };
+      const body = asSignedPpot ? { pdfBase64, asSignedPpot: true, docDate } : { pdfBase64, title: title.trim(), category, docDate, ...(openPpot ? { notSignedPpot: true } : {}) };
       const res = await authedFetch(`/api/admin/referrals/${referralId}/documents`, { method: 'POST', body: JSON.stringify(body) });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -123,13 +127,25 @@ export default function UploadReferralDocumentModal({
               <FieldError message={errors.file} />
             </label>
             {openPpot && (
-              <label style={checkRow}>
-                <input type="checkbox" checked={asSignedPpot} onChange={(e) => { setAsSignedPpot(e.target.checked); setErrors({}); }} style={{ marginTop: 2 }} />
+              <div id={fieldId('signedPpot')} role="radiogroup" aria-label="Is this the signed Appendix T?" style={{ ...checkRow, display: 'grid', gap: 8, ...(errors.signedPpot ? FIELD_ERROR_WRAP_STYLE : null) }}>
                 <span>
-                  <strong>This is the signed Appendix T</strong> for the open PPOT request{openPpot.recipientName ? ` (${openPpot.recipientName})` : ''}.
-                  <span style={{ display: 'block', color: '#5c6b7a', marginTop: 2 }}>Marks the request received, the same as File as Signed PPOT in the Fax Center, so follow-up faxes stop.</span>
+                  <strong>Is this the signed Appendix T (PPOT)?</strong>
+                  <span style={{ display: 'block', color: '#5c6b7a', marginTop: 2 }}>
+                    A PPOT request is still waiting{openPpot.recipientName ? ` on ${openPpot.recipientName}` : ''}. Answering Yes marks it received, the same as File as Signed PPOT in the Fax Center, so follow-up faxes stop.
+                  </span>
                 </span>
-              </label>
+                <span style={{ display: 'flex', gap: 18, flexWrap: 'wrap' }}>
+                  <label style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
+                    <input type="radio" name="referral-upload-ppot" checked={ppotAnswer === true} onChange={() => { setPpotAnswer(true); setErrors({}); }} />
+                    Yes, It Is the Signed Appendix T
+                  </label>
+                  <label style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
+                    <input type="radio" name="referral-upload-ppot" checked={ppotAnswer === false} onChange={() => { setPpotAnswer(false); setErrors({}); }} />
+                    No, a Different Document
+                  </label>
+                </span>
+                <FieldError message={errors.signedPpot} />
+              </div>
             )}
             {!asSignedPpot && (
               <>

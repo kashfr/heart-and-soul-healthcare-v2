@@ -39,7 +39,7 @@ it('files a signed Appendix T against the open PPOT request', async () => {
   const saved = vi.fn();
   render(<UploadReferralDocumentModal referralId="r1" openPpot={{ recipientName: 'Dr. Ann Eggert' }} onClose={vi.fn()} onSaved={saved} />);
   fireEvent.change(screen.getByLabelText('PDF'), { target: { files: [pdf()] } });
-  fireEvent.click(screen.getByRole('checkbox'));
+  fireEvent.click(screen.getByRole('radio', { name: /Yes, It Is the Signed Appendix T/ }));
   expect(screen.queryByLabelText('Category')).toBeNull();
   fireEvent.change(screen.getByLabelText('Date the physician signed'), { target: { value: '2026-10-17' } });
   fireEvent.click(screen.getByRole('button', { name: /File Signed Appendix T/ }));
@@ -47,4 +47,22 @@ it('files a signed Appendix T against the open PPOT request', async () => {
   const body = JSON.parse(vi.mocked(authedFetch).mock.calls[0][1]!.body as string);
   expect(body).toMatchObject({ asSignedPpot: true, docDate: '2026-10-17' });
   expect(body).not.toHaveProperty('category');
+});
+
+it('will not upload while a PPOT request is waiting until the question is answered', async () => {
+  vi.mocked(authedFetch).mockClear();
+  vi.mocked(authedFetch).mockResolvedValue(new Response(JSON.stringify({ ok: true, documentId: 'd1' })));
+  Element.prototype.scrollIntoView = vi.fn();
+  const saved = vi.fn();
+  render(<UploadReferralDocumentModal referralId="r1" openPpot={{ recipientName: 'Dr. Ann Eggert' }} onClose={vi.fn()} onSaved={saved} />);
+  fireEvent.change(screen.getByLabelText('PDF'), { target: { files: [pdf()] } });
+  fireEvent.change(screen.getByLabelText('Category'), { target: { value: 'Other' } });
+  fireEvent.change(screen.getByLabelText('Document date'), { target: { value: '2026-10-17' } });
+  fireEvent.click(screen.getByRole('button', { name: /^Upload$/ }));
+  expect(await screen.findByText('Answer whether this is the signed Appendix T.')).toBeTruthy();
+  expect(authedFetch).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('radio', { name: /No, a Different Document/ }));
+  fireEvent.click(screen.getByRole('button', { name: /^Upload$/ }));
+  await waitFor(() => expect(saved).toHaveBeenCalledWith(false));
+  expect(JSON.parse(vi.mocked(authedFetch).mock.calls[0][1]!.body as string)).toMatchObject({ notSignedPpot: true });
 });

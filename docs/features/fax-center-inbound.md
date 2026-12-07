@@ -104,6 +104,39 @@ Original request dates are never reset. Filing/cancellation blocks future claims
 Schedule edits apply to existing requests on the next scheduled check and never
 send anything directly from the settings screen. No SMS is sent.
 
+## Catching a signed PPOT filed as an ordinary document
+
+A signed Appendix T that is uploaded or filed as a plain document leaves its
+request at `sent`, and the Fax Center keeps faxing the physician (this
+happened: six follow-ups for a form already on the chart). Three catches:
+
+- **Referral upload.** While the referral's PPOT request is waiting, Upload
+  Document will not submit until staff answer "Is this the signed Appendix T
+  (PPOT)?". Yes files it against the request (`uploadSignedPpotForReferral`);
+  No sends `notSignedPpot: true`. The route returns 409 for a lookalike
+  uploaded without that answer.
+- **Client Documents tab.** While `ppotRequests/client_{id}` is waiting
+  (`GET /api/documents/ppot-open`), every document that looks like a PPOT
+  (`isPpotLookalike` in `ppotShared.ts`: title or file name says PPOT, "plan
+  of treatment" or "Appendix T", or the category is ISP / Plan of Treatment)
+  gets an amber prompt. "Yes, Mark Received" asks the signed date and calls
+  `markDocumentAsSignedPpot` (`ppotDocumentLinkServer.ts`): the request
+  becomes received with `received.source: 'document'`, and the document gets
+  the category, the signed date, `ppotRequestKey` and `ppotCheck: 'yes'`. The
+  file is not touched. "No" stores `ppotCheck: 'no'` so it is not asked again.
+  This covers every way a document reaches the chart: upload, Edit, a fax
+  filed to the client, and documents carried over when a referral converts.
+- **Automatic follow-ups.** `runPpotReminderSweep` holds the scheduled fax
+  for a client request while an unanswered lookalike is on the chart, and
+  sends Fax Center users one bell a day linking to the Documents tab
+  (`heldNoticeDate` on the request). Answering either way releases it.
+  Manual Send Follow-up Fax is not held.
+
+Not covered: order dates on the care plan and MAR are not advanced when a
+request is closed from a document (File as Signed PPOT in the Fax Center
+offers that checklist); set them by hand. A fax filed to a REFERRAL as an
+ordinary document is only caught once the referral becomes a client.
+
 ## Correcting a referral PDF before conversion
 
 The referral drawer offers Replace PDF on ordinary documents and the signed

@@ -78,6 +78,10 @@ export interface PatientDocument {
   replacedAt?: unknown;
   replacedBy?: string;
   replacedByName?: string;
+  /** Set on the signed Appendix T that closed a PPOT request. */
+  ppotRequestKey?: string;
+  /** Staff's answer to "is this the signed PPOT?" while a request was waiting. */
+  ppotCheck?: 'yes' | 'no';
   /** Page-level edits (Pages on the Documents tab), oldest first. */
   pageEdits?: { at: string; by: string; byName: string; summary: string; sourceFileName?: string; pagesBefore?: number; pagesAfter?: number }[];
   /** Set when staff edited the title, category, or date by hand. A note-filed
@@ -426,6 +430,38 @@ export async function updateDocumentDetails(
   const res = await authedFetch(`/api/documents/${encodeURIComponent(id)}`, {
     method: 'PATCH',
     body: JSON.stringify({ title: patch.title.trim(), category: patch.category, docDate: patch.docDate, periodStart: patch.periodStart ?? '', periodEnd: patch.periodEnd ?? '' }),
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data.error || `Could not save (${res.status}).`);
+  }
+}
+
+/** A client's PPOT request that is still waiting on the signed Appendix T. */
+export interface OpenClientPpot {
+  recipientName: string;
+  date: string;
+  requestType: 'new' | 'recert';
+  followupCount: number;
+}
+
+/** Staff: the client's open PPOT request, or null when nothing is waiting. */
+export async function getOpenClientPpot(patientId: string): Promise<OpenClientPpot | null> {
+  const res = await authedFetch(`/api/documents/ppot-open?patientId=${encodeURIComponent(patientId)}`);
+  if (!res.ok) return null;
+  const data = await res.json().catch(() => ({}));
+  return (data.open as OpenClientPpot | null) || null;
+}
+
+/**
+ * Staff: answer "is this document the signed PPOT?". With a signed date the
+ * client's open request is marked received from this document; with null the
+ * document is remembered as not the PPOT.
+ */
+export async function answerPpotLookalike(id: string, signedDate: string | null): Promise<void> {
+  const res = await authedFetch(`/api/documents/${encodeURIComponent(id)}/ppot`, {
+    method: 'POST',
+    body: JSON.stringify(signedDate ? { signedDate } : { notPpot: true }),
   });
   if (!res.ok) {
     const data = await res.json().catch(() => ({}));

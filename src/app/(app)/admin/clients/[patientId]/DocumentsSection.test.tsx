@@ -5,6 +5,8 @@ const fileNoteMock = vi.fn<(noteId: string) => Promise<void>>(async () => {});
 const refreshPlanMock = vi.fn<(id: string) => Promise<void>>(async () => {});
 const pageCountMock = vi.fn<(id: string) => Promise<number>>(async () => 6);
 const editPagesMock = vi.fn<(id: string, file: File, edit: unknown, pageCount: number) => Promise<string>>(async () => 'Replaced page 2 with 1 page');
+const openPpotMock = vi.fn<(patientId: string) => Promise<{ recipientName: string; date: string; requestType: 'new' | 'recert'; followupCount: number } | null>>(async () => null);
+const answerPpotMock = vi.fn<(id: string, signedDate: string | null) => Promise<void>>(async () => {});
 const syncMock = vi.fn<(patientId: string, opts?: { refresh?: boolean }) => Promise<{ filed: number; refreshed: number; skipped: number; errors: string[] }>>(async () => ({ filed: 0, refreshed: 0, skipped: 0, errors: [] }));
 
 vi.mock('@/lib/patientDocuments', async () => {
@@ -14,6 +16,8 @@ vi.mock('@/lib/patientDocuments', async () => {
     CORE_DOC_CATEGORIES: ['Plan of Care (485)', 'Initial Assessment', 'Supervisory Visit', 'RN Oversight'],
     ALLOWED_DOC_TYPES: { 'application/pdf': 'PDF' },
     deletePatientDocument: vi.fn(),
+    answerPpotLookalike: (id: string, signedDate: string | null) => answerPpotMock(id, signedDate),
+    getOpenClientPpot: (patientId: string) => openPpotMock(patientId),
     editDocumentPages: (id: string, file: File, edit: unknown, pageCount: number) => editPagesMock(id, file, edit, pageCount),
     getDocumentPageCount: (id: string) => pageCountMock(id),
     fileNoteDocument: (noteId: string) => fileNoteMock(noteId),
@@ -89,6 +93,9 @@ beforeEach(() => {
   fileNoteMock.mockClear();
   syncMock.mockClear();
   pageCountMock.mockClear();
+  answerPpotMock.mockClear();
+  openPpotMock.mockReset();
+  openPpotMock.mockResolvedValue(null);
   editPagesMock.mockClear();
   // jsdom has no scrollIntoView; the field escort calls it on a blocked save.
   Element.prototype.scrollIntoView = vi.fn();
@@ -312,6 +319,45 @@ describe('DocumentsSection, replace or add pages', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Pages$/ }));
     expect(await screen.findByText(/password protected/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Save Pages' })).toBeNull();
+    cleanup();
+  });
+});
+
+describe('DocumentsSection, a signed PPOT filed as an ordinary document', () => {
+  const waiting = { recipientName: 'Dr. Ann Eggert', date: '2026-11-10', requestType: 'new' as const, followupCount: 6 };
+  const ppotDoc: PatientDocument = { ...uploaded, id: 'doc-ppot', category: 'Other', title: 'Physician Plan of Treatment (1)', docDate: '2026-11-20' };
+
+  it('asks about a lookalike while a PPOT request is waiting, and marks it received', async () => {
+    openPpotMock.mockResolvedValue(waiting);
+    const { onToast, onChanged } = renderSection([ppotDoc, uploaded]);
+    expect(await screen.findByText(/Is “Physician Plan of Treatment \(1\)” the signed PPOT/)).toBeTruthy();
+    expect(screen.getByText(/6 follow-up faxes sent/)).toBeTruthy();
+    expect(screen.queryByText(/Is “Plan of care” the signed PPOT/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, Mark Received' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Mark Received' }));
+    await waitFor(() => expect(answerPpotMock).toHaveBeenCalledWith('doc-ppot', '2026-11-20'));
+    await waitFor(() => expect(onToast).toHaveBeenCalled());
+    expect(onChanged).toHaveBeenCalled();
+    cleanup();
+  });
+
+  it('remembers a No so it stops asking', async () => {
+    openPpotMock.mockResolvedValue(waiting);
+    renderSection([ppotDoc]);
+    fireEvent.click(await screen.findByRole('button', { name: 'No, a Different Document' }));
+    await waitFor(() => expect(answerPpotMock).toHaveBeenCalledWith('doc-ppot', null));
+    cleanup();
+  });
+
+  it('asks nothing when no request is waiting, or the document was already answered', async () => {
+    renderSection([ppotDoc]);
+    await waitFor(() => expect(openPpotMock).toHaveBeenCalled());
+    expect(screen.queryByText(/the signed PPOT/)).toBeNull();
+    cleanup();
+    openPpotMock.mockResolvedValue(waiting);
+    renderSection([{ ...ppotDoc, ppotCheck: 'no' }]);
+    await waitFor(() => expect(openPpotMock).toHaveBeenCalledTimes(2));
+    expect(screen.queryByText(/the signed PPOT/)).toBeNull();
     cleanup();
   });
 });

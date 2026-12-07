@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  isPpotLookalike,
+  looksLikePpot,
   cleanMedicaidId,
   defaultPpotNote,
   latestAuthEnd,
@@ -207,5 +209,27 @@ describe('defaultPpotRequestType', () => {
     expect(defaultPpotRequestType({ kind: 'referral', authEnd: '' })).toBe('new');
     expect(defaultPpotRequestType({ kind: 'client', authEnd: '2027-04-30' })).toBe('recert');
     expect(defaultPpotRequestType({ kind: 'client', authEnd: '' })).toBe('');
+  });
+});
+
+describe('looksLikePpot', () => {
+  it('recognizes the ways a signed Appendix T gets labeled', () => {
+    expect(looksLikePpot({ title: 'Test Client   Physician Plan of Treatment (1)' })).toBe(true);
+    expect(looksLikePpot({ title: 'signed ppot' })).toBe(true);
+    expect(looksLikePpot({ fileName: 'Appendix_T_Signed_11-20-2026.pdf' })).toBe(true);
+    expect(looksLikePpot({ title: 'Scan', category: 'ISP / Plan of Treatment' })).toBe(true);
+  });
+  it('leaves ordinary documents alone', () => {
+    expect(looksLikePpot({ title: 'Georgia HIPAA Medical Release Form', category: 'Consent / Release (ROI)' })).toBe(false);
+    expect(looksLikePpot({ title: 'Plan of care', category: 'Plan of Care (485)' })).toBe(false);
+    expect(looksLikePpot({ title: 'Appendix P', fileName: 'spot-check.pdf' })).toBe(false);
+  });
+  it('stops asking once answered, archived, already linked, or not a PDF', () => {
+    const d = { title: 'Signed PPOT', contentType: 'application/pdf' };
+    expect(isPpotLookalike(d)).toBe(true);
+    expect(isPpotLookalike({ ...d, ppotCheck: 'no' })).toBe(false);
+    expect(isPpotLookalike({ ...d, archived: true })).toBe(false);
+    expect(isPpotLookalike({ ...d, ppotRequestKey: 'client_p1' })).toBe(false);
+    expect(isPpotLookalike({ ...d, contentType: 'image/jpeg' })).toBe(false);
   });
 });
