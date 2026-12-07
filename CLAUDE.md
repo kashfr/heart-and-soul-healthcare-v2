@@ -21,6 +21,8 @@ Read the matching note before changing one of these features.
   toggle (who may open Referrals and Agencies): docs/features/assistant-roles-and-referral-access.md
 - Referral emails (Settings > Referral Emails: who receives the new-referral
   email, typed addresses plus assistants with Referrals Access): docs/features/referral-emails.md
+- Referral follow-up (Needs Follow-Up on the Referrals table, the weekday
+  digest, Settings > Referral Follow-Up): docs/features/referral-follow-up.md
 - Assistant client access (VA grants mirrored to users/{uid}.clientAccess; the staff dashboard with no deletes, dollars, or charting):
   docs/features/assistant-client-access.md
 - Home Supervisory Visit form, shared vitals component, abnormal-vitals

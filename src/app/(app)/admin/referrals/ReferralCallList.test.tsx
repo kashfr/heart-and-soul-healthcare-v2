@@ -43,7 +43,7 @@ it('keeps the sorted call list navigable when logging a contact moves a referral
   fireEvent.click(button('New referrals'));
   expect(button('Open referral from Alpha')).toBeInTheDocument();
   expect(screen.queryByText('Former Owner')).toBeNull();
-  fireEvent.click(button('Due today or overdue'));
+  fireEvent.click(button('Needs Follow-Up (2)'));
   expect(screen.getByText('2 referrals')).toBeInTheDocument();
   fireEvent.click(button('Name'));
   const table = within(screen.getByRole('table'));

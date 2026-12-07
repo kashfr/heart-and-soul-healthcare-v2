@@ -16,6 +16,7 @@ import { pollInFlightFaxes } from '@/lib/faxCenterServer';
 import { purgeStaleFaxDrafts } from '@/lib/faxDraftServer';
 import { faxRecipientUids, listOpenPpotRequests, ppotInboundBellText, runPpotRecertSweep, runPpotReminderSweep } from '@/lib/ppotServer';
 import { createPortalNotification } from '@/lib/notificationsServer';
+import { runReferralFollowUpDigest } from '@/lib/referralFollowUpServer';
 import { ppotCandidatesForInbound } from '@/lib/ppotShared';
 import { candidateOrdersForInboundFax, inboundFaxBell, inboundFaxGeneralBellText, inboundFaxSender, verbalOrderUrgency } from '@/lib/verbalOrderShared';
 
@@ -59,6 +60,10 @@ function ymd(d: Date): string {
  *     open.
  *  8. Fax Center drafts: delete drafts not saved in 30 days (FAX_DRAFT_KEEP_DAYS),
  *     PDFs included. Hourly (first tick of the hour), any day.
+ *  9. Referral follow-up digest: once per weekday, in the same office-hours
+ *     slot, everyone with Referrals access is told which referrals have a
+ *     follow-up due, no first contact, or no recent contact
+ *     (referralFollowUpServer.ts).
  */
 export async function GET(request: Request) {
   const secret = process.env.CRON_SECRET;
@@ -68,7 +73,7 @@ export async function GET(request: Request) {
   const db = adminDb();
   const today = agencyTodayISO();
   const thresholds = await verbalOrderThresholds();
-  const summary = { inboundSeen: 0, inboundUnmatched: 0, statusPolled: 0, reminded: 0, escalated: 0, faxCenterPolled: 0, ppotRecertReminded: 0, ppotRefaxed: 0, ppotEscalated: 0, faxDraftsPurged: 0, errors: [] as string[] };
+  const summary = { inboundSeen: 0, inboundUnmatched: 0, statusPolled: 0, reminded: 0, escalated: 0, faxCenterPolled: 0, ppotRecertReminded: 0, ppotRefaxed: 0, ppotEscalated: 0, referralFollowUps: 0, faxDraftsPurged: 0, errors: [] as string[] };
 
   const openSnap = await db.collection('verbalOrders').where('status', 'in', ['taken', 'faxed']).get();
   const open = openSnap.docs.map((d) => serializeVerbalOrder(d.id, d.data() || {}));
@@ -228,6 +233,15 @@ export async function GET(request: Request) {
       summary.errors.push(...r.errors);
     } catch (err) {
       summary.errors.push(`ppot reminders: ${err instanceof Error ? err.message : String(err)}`);
+    }
+    // 9. Referral follow-up digest: once per weekday, on the first of these
+    // hourly ticks (8 AM Eastern), so the list is waiting when the office opens.
+    try {
+      const r = await runReferralFollowUpDigest();
+      summary.referralFollowUps = r.total;
+      summary.errors.push(...r.errors);
+    } catch (err) {
+      summary.errors.push(`referral follow-up: ${err instanceof Error ? err.message : String(err)}`);
     }
   }
 
