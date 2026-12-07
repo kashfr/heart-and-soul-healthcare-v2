@@ -52,4 +52,6 @@ Read the matching note before changing one of these features.
   docs/features/referral-attribution.md
 - Healthcare plan review (Healthcare Plan documents, read receipts, the
   progress-note panel and submit gate): docs/features/healthcare-plan-review.md
+- Document page edits (Pages on the Documents tab: replace or add pages inside
+  a stored PDF): docs/features/document-page-edit.md
 - Declared test account and test client: TEST-ACCOUNT.md

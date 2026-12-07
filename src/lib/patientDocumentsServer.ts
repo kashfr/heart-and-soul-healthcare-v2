@@ -10,6 +10,7 @@ import type { AuthedCaller } from './adminAuthGuard';
 import { renderNotePdf, notePdfFilename, isoFromAnyDate } from './notePdfServer';
 import type { ProgressNoteFormData } from './pdf/ProgressNotePDF';
 import { formatDateUS } from './dateFormat';
+import { describePageEdit, editPdfPages, PageEditError, pdfPageCount, type PageEdit, type PageSourceType } from './pdfPageEdit';
 
 /**
  * Privileged (Admin SDK) side of client documents:
@@ -22,6 +23,8 @@ import { formatDateUS } from './dateFormat';
  *    refresh mode, also re-render every note already on file.
  *  - deleteDocumentWithAudit: admin hard-delete of a document (bytes +
  *    metadata) with a deletedDocuments snapshot, like deleted notes.
+ *  - editDocumentPages: replace or add pages inside a stored PDF without
+ *    re-uploading the whole file (docs/features/document-page-edit.md).
  *  - cleanupReplacedFiles: after a client-side Replace, remove every object in
  *    the document's folder other than the current one so a wrongly uploaded
  *    file (possibly another client's PHI) does not linger.
@@ -353,4 +356,106 @@ export async function updateDocumentDetailsServer(
     detailsEditedByName: caller.profile.displayName || caller.email || '',
   });
   return { ok: true };
+}
+
+export type DocumentPagesResult<T> = { ok: true } & T | { ok: false; status: number; error: string };
+
+/** Why a document's pages cannot be edited here, or null when they can. */
+function pageEditBlocker(data: Record<string, unknown>): string | null {
+  if (data.autoFiled) {
+    return 'This PDF is generated from a note or service plan. Change the note or plan instead; the PDF follows it.';
+  }
+  if (String(data.contentType || '') !== 'application/pdf') {
+    return 'Pages can only be replaced or added in a PDF. Use Replace to swap this file.';
+  }
+  if (!data.patientId || !data.storagePath) return 'This document has no file on record.';
+  return null;
+}
+
+/** How many pages the stored PDF has (the dialog needs it to offer page numbers). */
+export async function getDocumentPageCount(documentId: string): Promise<DocumentPagesResult<{ pageCount: number }>> {
+  const snap = await adminDb().collection('patientDocuments').doc(documentId).get();
+  if (!snap.exists) return { ok: false, status: 404, error: 'Document not found.' };
+  const data = snap.data() as Record<string, unknown>;
+  const blocker = pageEditBlocker(data);
+  if (blocker) return { ok: false, status: 400, error: blocker };
+  try {
+    const [bytes] = await adminBucket().file(String(data.storagePath)).download();
+    return { ok: true, pageCount: await pdfPageCount(bytes) };
+  } catch (err) {
+    if (err instanceof PageEditError) return { ok: false, status: 400, error: err.message };
+    throw err;
+  }
+}
+
+/**
+ * Replace or add pages inside a stored PDF. The edited PDF is written as a
+ * NEW object in the document's own folder (Storage objects are immutable),
+ * the metadata is repointed and stamped like a Replace (replacedAt/By, which
+ * the healthcare plan review also watches), the edit is appended to
+ * `pageEdits`, and the previous file is removed, the same as Replace.
+ * `expectedPageCount` is what the dialog showed: a mismatch means someone
+ * else changed the file in between, so the page numbers may be wrong.
+ */
+export async function editDocumentPages(
+  documentId: string,
+  source: { bytes: Uint8Array; contentType: PageSourceType; fileName: string },
+  edit: PageEdit,
+  expectedPageCount: number | null,
+  caller: AuthedCaller,
+): Promise<DocumentPagesResult<{ summary: string; pageCount: number }>> {
+  const ref = adminDb().collection('patientDocuments').doc(documentId);
+  const snap = await ref.get();
+  if (!snap.exists) return { ok: false, status: 404, error: 'Document not found.' };
+  const data = snap.data() as Record<string, unknown>;
+  const blocker = pageEditBlocker(data);
+  if (blocker) return { ok: false, status: 400, error: blocker };
+  const patientId = String(data.patientId);
+  const oldPath = String(data.storagePath);
+
+  let result;
+  try {
+    const [base] = await adminBucket().file(oldPath).download();
+    if (expectedPageCount !== null && (await pdfPageCount(base)) !== expectedPageCount) {
+      return { ok: false, status: 409, error: 'This document changed since you opened it. Close this window and try again.' };
+    }
+    result = await editPdfPages(base, source.bytes, source.contentType, edit);
+  } catch (err) {
+    if (err instanceof PageEditError) return { ok: false, status: 400, error: err.message };
+    throw err;
+  }
+
+  // A new name every time: the old object cannot be overwritten, and a
+  // stale browser tab must not find the new bytes under the old path.
+  const original = String(data.fileName || 'document.pdf').replace(/^(?:pages|replaced)-[\d-]+-/, '');
+  const fileName = `pages-${Date.now()}-${original}`.slice(0, 160);
+  const storagePath = `patients/${patientId}/documents/${documentId}/${fileName}`;
+  await adminBucket().file(storagePath).save(Buffer.from(result.bytes), { contentType: 'application/pdf', resumable: false });
+
+  const summary = describePageEdit(edit, result.pagesAdded, result.pagesBefore);
+  const byName = caller.profile.displayName || caller.email || '';
+  await ref.update({
+    ...clientAuditActor(caller),
+    fileName,
+    storagePath,
+    size: result.bytes.length,
+    replacedAt: FieldValue.serverTimestamp(),
+    replacedBy: caller.uid,
+    replacedByName: byName,
+    pageEdits: FieldValue.arrayUnion({
+      at: new Date().toISOString(),
+      by: caller.uid,
+      byName,
+      summary,
+      sourceFileName: source.fileName.slice(0, 160),
+      pagesBefore: result.pagesBefore,
+      pagesAfter: result.pagesAfter,
+    }),
+  });
+  try {
+    await cleanupFolderExcept(patientId, documentId, storagePath);
+  } catch (err) {
+    console.error('Old file cleanup after a page edit failed (metadata already repointed):', err);
+  }
+  return { ok: true, summary, pageCount: result.pagesAfter };
 }

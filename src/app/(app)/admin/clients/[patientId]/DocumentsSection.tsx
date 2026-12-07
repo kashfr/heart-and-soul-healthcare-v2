@@ -7,7 +7,7 @@ import { useViewAsGuard } from '@/components/ImpersonationProvider';
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { btn, btnDanger, btnPrimary, btnSm } from '@/components/buttons';
 import Link from 'next/link';
-import { Archive, ArchiveRestore, ArrowRightLeft, ExternalLink, FileText, FileUp, FilePenLine, Image as ImageIcon, Pencil, RefreshCw, Replace, Trash2 } from 'lucide-react';
+import { Archive, ArchiveRestore, ArrowRightLeft, ExternalLink, FileStack, FileText, FileUp, FilePenLine, Image as ImageIcon, Pencil, RefreshCw, Replace, Trash2 } from 'lucide-react';
 import { applyFieldErrors, FieldError, FIELD_ERROR_STYLE, FIELD_ERROR_WRAP_STYLE } from '@/lib/formEscort';
 import { withSelectChevron } from '@/lib/selectChevron';
 import DocumentPeriodFields from '@/components/DocumentPeriodFields';
@@ -19,8 +19,10 @@ import {
   DOC_CATEGORIES,
   DOC_CATEGORY_GROUPS,
   deletePatientDocument,
+  editDocumentPages,
   fileNoteDocument,
   getDocumentBlob,
+  getDocumentPageCount,
   movePatientDocument,
   refreshServicePlanDocumentPdf,
   renderDocumentInWindow,
@@ -33,6 +35,7 @@ import {
   type DocUploader,
   type PatientDocument,
 } from '@/lib/patientDocuments';
+import { pageEditError, PAGE_SOURCE_TYPES, type PageEdit } from '@/lib/pdfPageEdit';
 import { browseDocuments, DEFAULT_DOCUMENT_FILTERS, type DocumentFilters } from '@/lib/documentBrowse';
 import DocumentBrowseToolbar from './DocumentBrowseToolbar';
 import { getPatients, type Patient } from '@/lib/patients';
@@ -96,6 +99,7 @@ export default function DocumentsSection({
   const [uploadOpen, setUploadOpen] = useState(false);
   const [editing, setEditing] = useState<PatientDocument | null>(null);
   const [replacing, setReplacing] = useState<PatientDocument | null>(null);
+  const [paging, setPaging] = useState<PatientDocument | null>(null);
   const [moving, setMoving] = useState<PatientDocument | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [syncing, setSyncing] = useState<'sync' | 'refresh' | null>(null);
@@ -323,7 +327,7 @@ export default function DocumentsSection({
                   {` · ${ALLOWED_DOC_TYPES[d.contentType] || 'File'}`}
                   {d.size ? ` · ${fmtSize(d.size)}` : ''}
                   {d.uploadedByName ? ` · ${d.autoFiled ? 'documented' : 'uploaded'} by ${d.uploadedByName}` : ''}
-                  {d.replacedByName ? ` · file replaced by ${d.replacedByName}` : ''}
+                  {d.pageEdits?.length ? ` · pages edited by ${d.pageEdits[d.pageEdits.length - 1].byName}` : d.replacedByName ? ` · file replaced by ${d.replacedByName}` : ''}
                   {d.detailsEditedByName ? ` · details edited by ${d.detailsEditedByName}` : ''}
                   {d.movedByName ? ` · moved here by ${d.movedByName}` : ''}
                   {d.sourceNoteId && (
@@ -384,6 +388,11 @@ export default function DocumentsSection({
                     <Replace size={14} /> Replace
                   </button>
                 )}
+                {isStaff && !d.autoFiled && d.contentType === 'application/pdf' && (
+                  <button type="button" onClick={() => setPaging(d)} disabled={busyId === d.id} className={`${btn} ${btnSm}`} title="Replace or add individual pages without re-uploading the whole document">
+                    <FileStack size={14} /> Pages
+                  </button>
+                )}
                 {isStaff && (
                   <button
                     type="button"
@@ -440,6 +449,16 @@ export default function DocumentsSection({
           onClose={() => setMoving(null)}
           onMoved={(title, toName) => {
             onToast(`Moved "${title}" to ${toName}.`);
+            onChanged();
+          }}
+        />
+      )}
+      {paging && (
+        <EditPagesModal
+          document={paging}
+          onClose={() => setPaging(null)}
+          onSaved={(title, summary) => {
+            onToast(`${summary} in "${title}".`);
             onChanged();
           }}
         />
@@ -663,6 +682,191 @@ function MoveDocumentModal({
         <div style={actionsStyle}>
           <button type="button" className={btn} onClick={onClose} disabled={saving}>Cancel</button>
           <button type="button" className={btnPrimary} onClick={save} disabled={saving || !patients}>{saving ? 'Moving…' : 'Move Document'}</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+type PagesField = 'from' | 'to' | 'after' | 'file';
+const PAGES_FIELD_ORDER: readonly PagesField[] = ['from', 'to', 'after', 'file'];
+const pagesFieldId = (k: PagesField) => `doc-pages-${k}`;
+
+/**
+ * Staff: replace or add individual pages of a PDF. The upload holds only the
+ * new page(s); the server splices them in and every other page stays as it
+ * was. See docs/features/document-page-edit.md.
+ */
+function EditPagesModal({
+  document: d,
+  onClose,
+  onSaved,
+}: {
+  document: PatientDocument;
+  onClose: () => void;
+  onSaved: (title: string, summary: string) => void;
+}) {
+  const { blockWrite } = useViewAsGuard();
+  const [pageCount, setPageCount] = useState<number | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [mode, setMode] = useState<PageEdit['mode']>('replace');
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const [after, setAfter] = useState('');
+  const [file, setFile] = useState<File | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Partial<Record<PagesField, string>>>({});
+  const fileInput = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    let live = true;
+    if (!d.id) return;
+    getDocumentPageCount(d.id)
+      .then((n) => {
+        if (!live) return;
+        setPageCount(n);
+        setAfter(String(n));
+      })
+      .catch((err) => { if (live) setLoadError(err instanceof Error ? err.message : 'Could not open the document.'); });
+    return () => { live = false; };
+  }, [d.id]);
+
+  const clear = (k: PagesField) => { if (fieldErrors[k]) setFieldErrors((f) => ({ ...f, [k]: undefined })); };
+  const pick = (f: File | null) => { setFile(f); setError(null); clear('file'); };
+  const pages = pageCount ? Array.from({ length: pageCount }, (_, i) => i + 1) : [];
+
+  const save = async () => {
+    if (saving || !d.id || !pageCount || blockWrite()) return;
+    const errs: Partial<Record<PagesField, string>> = {};
+    let edit: PageEdit;
+    if (mode === 'replace') {
+      // "Through page" left alone means a single page.
+      edit = { mode, from: Number(from || NaN), to: Number(to || from || NaN) };
+      if (!from) errs.from = 'Choose the page to replace.';
+      else {
+        const rangeError = pageEditError(edit, pageCount);
+        if (rangeError) errs.to = rangeError;
+      }
+    } else {
+      edit = { mode, after: Number(after === '' ? NaN : after) };
+      const rangeError = pageEditError(edit, pageCount);
+      if (rangeError) errs.after = rangeError;
+    }
+    if (!file) errs.file = mode === 'replace' ? 'Choose the file with the replacement page(s).' : 'Choose the file with the page(s) to add.';
+    else if (!(file.type in PAGE_SOURCE_TYPES)) errs.file = 'Upload the new page(s) as a PDF, JPG, or PNG.';
+    else if (file.size >= 20 * 1024 * 1024) errs.file = 'That file is too large (20 MB max).';
+    if (!applyFieldErrors(errs, PAGES_FIELD_ORDER, setFieldErrors, pagesFieldId)) return;
+    if (!file) return;
+    setSaving(true);
+    setError(null);
+    try {
+      const summary = await editDocumentPages(d.id, file, edit, pageCount);
+      onSaved(d.title, summary);
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not save the pages. Please try again.');
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div style={backdropStyle} role="dialog" aria-modal="true" aria-label="Replace or add pages">
+      <div style={sheetStyle}>
+        <div style={sheetTitleStyle}>Replace or Add Pages</div>
+        <div style={{ ...hintStyle, marginBottom: 12 }}>
+          “{d.title}”{pageCount ? ` has ${pageCount} ${pageCount === 1 ? 'page' : 'pages'}.` : ''} Upload only the new page(s). Every other page, the title, category, and date stay as they are.
+        </div>
+        {loadError ? (
+          <div style={errBoxStyle}>{loadError}</div>
+        ) : !pageCount ? (
+          <div style={{ ...hintStyle, marginBottom: 12 }}>Counting pages…</div>
+        ) : (
+          <>
+            <label style={fieldStyle}>
+              <span style={fieldLabelStyle}>What to do *</span>
+              <select value={mode} onChange={(e) => { setMode(e.target.value as PageEdit['mode']); setFieldErrors({}); }} style={selectStyle}>
+                <option value="replace">Replace Pages</option>
+                <option value="insert">Add Pages</option>
+              </select>
+            </label>
+            {mode === 'replace' ? (
+              <div style={grid2Style}>
+                <label style={fieldStyle} id={pagesFieldId('from')}>
+                  <span style={fieldLabelStyle}>Replace page *</span>
+                  <select
+                    value={from}
+                    onChange={(e) => { setFrom(e.target.value); if (to && Number(to) < Number(e.target.value)) setTo(''); clear('from'); clear('to'); }}
+                    style={{ ...selectStyle, ...(fieldErrors.from ? FIELD_ERROR_STYLE : null) }}
+                    aria-invalid={!!fieldErrors.from}
+                  >
+                    <option value="">Select a Page…</option>
+                    {pages.map((n) => <option key={n} value={n}>Page {n}</option>)}
+                  </select>
+                  <FieldError message={fieldErrors.from} />
+                </label>
+                <label style={fieldStyle} id={pagesFieldId('to')}>
+                  <span style={fieldLabelStyle}>Through page</span>
+                  <select
+                    value={to}
+                    onChange={(e) => { setTo(e.target.value); clear('to'); }}
+                    style={{ ...selectStyle, ...(fieldErrors.to ? FIELD_ERROR_STYLE : null) }}
+                    aria-invalid={!!fieldErrors.to}
+                  >
+                    <option value="">Just That Page</option>
+                    {pages.filter((n) => !from || n > Number(from)).map((n) => <option key={n} value={n}>Page {n}</option>)}
+                  </select>
+                  <FieldError message={fieldErrors.to} />
+                </label>
+              </div>
+            ) : (
+              <label style={fieldStyle} id={pagesFieldId('after')}>
+                <span style={fieldLabelStyle}>Where the new pages go *</span>
+                <select
+                  value={after}
+                  onChange={(e) => { setAfter(e.target.value); clear('after'); }}
+                  style={{ ...selectStyle, ...(fieldErrors.after ? FIELD_ERROR_STYLE : null) }}
+                  aria-invalid={!!fieldErrors.after}
+                >
+                  <option value={pageCount}>At the End (After Page {pageCount})</option>
+                  <option value="0">At the Beginning (Before Page 1)</option>
+                  {pages.slice(0, -1).map((n) => <option key={n} value={n}>After Page {n}</option>)}
+                </select>
+                <FieldError message={fieldErrors.after} />
+              </label>
+            )}
+            <div id={pagesFieldId('file')}>
+              <button
+                type="button"
+                style={{ ...dropZoneStyle, marginBottom: 4, ...(fieldErrors.file ? FIELD_ERROR_WRAP_STYLE : null) }}
+                onClick={() => fileInput.current?.click()}
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => { e.preventDefault(); pick(e.dataTransfer.files?.[0] || null); }}
+              >
+                <FileUp size={20} color="#5c6b7a" />
+                {file ? <span style={{ fontWeight: 600, color: '#1f2937' }}>{file.name}</span> : <span style={{ color: '#5c6b7a' }}>Click to choose the file with the new page(s) (or drop it here)</span>}
+                <span style={dropHintStyle}>PDF (all of its pages are used) or one JPG / PNG · 20 MB max</span>
+              </button>
+              <FieldError message={fieldErrors.file} />
+            </div>
+            <input
+              ref={fileInput}
+              type="file"
+              accept={Object.keys(PAGE_SOURCE_TYPES).join(',')}
+              style={{ display: 'none' }}
+              onChange={(e) => pick(e.target.files?.[0] || null)}
+            />
+            <div style={{ ...hintStyle, margin: '10px 0 12px' }}>
+              The current file is replaced by the edited one, and the change is recorded on the document with your name.
+            </div>
+          </>
+        )}
+        {error && <div style={errBoxStyle}>{error}</div>}
+        <div style={actionsStyle}>
+          <button type="button" className={btn} onClick={onClose} disabled={saving}>Cancel</button>
+          {pageCount && !loadError ? (
+            <button type="button" className={btnPrimary} onClick={save} disabled={saving}>{saving ? 'Saving…' : 'Save Pages'}</button>
+          ) : null}
         </div>
       </div>
     </div>
