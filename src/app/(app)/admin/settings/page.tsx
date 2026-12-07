@@ -4,6 +4,7 @@ import { isAssistantRole, roleLabel } from '@/lib/roles';
 import { PortalLoadingPanel } from '@/components/PortalLoadingPanel';
 import { AssistantClientAccessSettings } from '@/components/AssistantClientAccessSettings';
 import { canCreateClientFromReferral, canViewReferrals } from '@/lib/referralPermissions';
+import { canReceiveReferralEmails, isValidEmailAddress, MAX_REFERRAL_EMAILS } from '@/lib/referralEmailRecipients';
 import type { Role } from '@/lib/auth';
 import { validPpotSchedule } from '@/lib/ppotSchedule';
 import { useEffect, useState } from 'react';
@@ -55,6 +56,9 @@ const isWholeNumberBetween = (n: unknown, lo: number, hi: number) =>
  */
 function validateSettingsDraft(d: AppSettings): Record<string, string> {
   const errs: Record<string, string> = {};
+  if (d.referralEmails.emails.length === 0) {
+    errs['referralEmails.emails'] = 'Add at least one email address for new referrals.';
+  }
   if (!isWholeNumberBetween(d.submissions.pageSize, 5, 100)) {
     errs['submissions.pageSize'] = 'Enter a whole number of rows between 5 and 100.';
   }
@@ -192,6 +196,8 @@ export default function AdminSettingsPage() {
   const [toast, setToast] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   // Staging input for the intake service-area county picker.
   const [countyInput, setCountyInput] = useState('');
+  // Staging input for the Referral Emails address list.
+  const [referralEmailInput, setReferralEmailInput] = useState('');
   // Provider-list email: preview visibility + test-send state.
   const [showEmailPreview, setShowEmailPreview] = useState(false);
   const [sendingTest, setSendingTest] = useState(false);
@@ -339,6 +345,32 @@ export default function AdminSettingsPage() {
       const cur = prev.referralAccess.userUids;
       const next = on ? Array.from(new Set([...cur, uid])) : cur.filter((u) => u !== uid);
       return { ...prev, referralAccess: { userUids: next } };
+    });
+  };
+
+  const addReferralEmail = () => {
+    const email = referralEmailInput.trim().toLowerCase();
+    const fail = (message: string) => setFieldErrors((prev) => ({ ...prev, 'referralEmails.emails': message }));
+    if (!email) return fail('Type an email address, then choose Add.');
+    if (!isValidEmailAddress(email)) return fail(`"${referralEmailInput.trim()}" is not a valid email address.`);
+    if (draft.referralEmails.emails.includes(email)) return fail('That address is already on the list.');
+    if (draft.referralEmails.emails.length >= MAX_REFERRAL_EMAILS) return fail(`Keep the list to ${MAX_REFERRAL_EMAILS} email addresses or fewer.`);
+    clearFieldError('referralEmails.emails');
+    setDirty(true);
+    setDraft((prev) => ({ ...prev, referralEmails: { ...prev.referralEmails, emails: [...prev.referralEmails.emails, email] } }));
+    setReferralEmailInput('');
+  };
+  const removeReferralEmail = (email: string) => {
+    clearFieldError('referralEmails.emails');
+    setDirty(true);
+    setDraft((prev) => ({ ...prev, referralEmails: { ...prev.referralEmails, emails: prev.referralEmails.emails.filter((e) => e !== email) } }));
+  };
+  const toggleReferralEmailUser = (uid: string, on: boolean) => {
+    setDirty(true);
+    setDraft((prev) => {
+      const cur = prev.referralEmails.userUids;
+      const next = on ? Array.from(new Set([...cur, uid])) : cur.filter((u) => u !== uid);
+      return { ...prev, referralEmails: { ...prev.referralEmails, userUids: next } };
     });
   };
 
@@ -1192,6 +1224,88 @@ export default function AdminSettingsPage() {
                   <span style={{ color: '#5c6b7a', fontSize: 12.5 }}>{roleLabel(o.role)}</span>
                 </label>
               ))}
+            </div>
+          ) : (
+            <div style={{ fontSize: 13.5, color: '#5c6b7a', padding: '9px 0' }}>
+              No active assistants to list (or the staff list is unavailable right now).
+            </div>
+          )}
+        </SettingsSection>
+
+        <SettingsSection title="Referral Emails" {...inGroup('Intake & access')}>
+          <p style={sectionSubStyle}>
+            Every new referral from the Heart &amp; Soul website or the Georgia Pediatric Program website is
+            emailed to the addresses below. Add or remove addresses, then save. The email includes the
+            client&apos;s name, contact details, and health information, so list only inboxes that should
+            receive it. Contact form messages and EDWP consents are not affected.
+          </p>
+          <Field label="Send new referrals to" id={settingsFieldId('referralEmails.emails')} error={fieldErrors['referralEmails.emails']}>
+            <div style={{ display: 'flex', gap: 8, maxWidth: 460 }}>
+              <input
+                type="email"
+                value={referralEmailInput}
+                onChange={(e) => { setReferralEmailInput(e.target.value); clearFieldError('referralEmails.emails'); }}
+                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addReferralEmail(); } }}
+                placeholder="name@example.com"
+                style={{ ...inputStyle, flex: 1, ...hi('referralEmails.emails') }}
+                aria-invalid={!!fieldErrors['referralEmails.emails']}
+                autoComplete="off"
+              />
+              <button type="button" onClick={addReferralEmail} className={btn}>
+                <Plus size={14} /> Add
+              </button>
+            </div>
+          </Field>
+          {draft.referralEmails.emails.length > 0 && (
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, margin: '10px 0 4px' }}>
+              {draft.referralEmails.emails.map((email) => (
+                <span
+                  key={email}
+                  style={{
+                    display: 'inline-flex', alignItems: 'center', gap: 5, background: '#eef5ff',
+                    color: '#1a3a5c', border: '1px solid #d6e4f7', borderRadius: 999,
+                    padding: '3px 6px 3px 10px', fontSize: 12.5, fontWeight: 600,
+                  }}
+                >
+                  {email}
+                  <button
+                    type="button"
+                    onClick={() => removeReferralEmail(email)}
+                    style={{ display: 'inline-flex', background: 'transparent', border: 'none', color: '#5c7aa3', cursor: 'pointer', padding: 0 }}
+                    aria-label={`Remove ${email}`}
+                  >
+                    <X size={12} />
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
+
+          <h3 style={{ fontSize: 14, color: '#2c3e50', margin: '16px 0 4px' }}>Also Send to Assistants</h3>
+          <p style={sectionSubStyle}>
+            Check an assistant or virtual assistant to send her every new referral too, at the email she signs
+            in with. Only someone with Referrals Access above can be checked, and removing that access stops
+            her emails.
+          </p>
+          {assistantOptions.length > 0 ? (
+            <div className={styles.staffList}>
+              {assistantOptions.map((o) => {
+                const eligible = canReceiveReferralEmails(draft.referralAccess, o);
+                return (
+                  <label key={o.uid} style={eligible ? undefined : { opacity: 0.6 }}>
+                    <input
+                      type="checkbox"
+                      disabled={!eligible}
+                      checked={eligible && draft.referralEmails.userUids.includes(o.uid)}
+                      onChange={(e) => toggleReferralEmailUser(o.uid, e.target.checked)}
+                    />
+                    <span style={{ fontWeight: 600 }}>{o.displayName}</span>
+                    <span style={{ color: '#5c6b7a', fontSize: 12.5 }}>
+                      {roleLabel(o.role)}{eligible ? '' : ' · Needs Referrals Access'}
+                    </span>
+                  </label>
+                );
+              })}
             </div>
           ) : (
             <div style={{ fontSize: 13.5, color: '#5c6b7a', padding: '9px 0' }}>

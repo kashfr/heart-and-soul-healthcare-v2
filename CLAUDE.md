@@ -19,6 +19,8 @@ Read the matching note before changing one of these features.
 
 - Assistant roles (Virtual Assistant vs. Assistant) and the Referrals Access
   toggle (who may open Referrals and Agencies): docs/features/assistant-roles-and-referral-access.md
+- Referral emails (Settings > Referral Emails: who receives the new-referral
+  email, typed addresses plus assistants with Referrals Access): docs/features/referral-emails.md
 - Assistant client access (VA grants mirrored to users/{uid}.clientAccess; the staff dashboard with no deletes, dollars, or charting):
   docs/features/assistant-client-access.md
 - Home Supervisory Visit form, shared vitals component, abnormal-vitals
