@@ -4,6 +4,7 @@ import { FirebaseAuthError } from 'firebase-admin/auth';
 import { adminAuth, adminDb } from '@/lib/firebaseAdmin';
 import { requireRole, AdminAuthError } from '@/lib/adminAuthGuard';
 import type { Role } from '@/lib/auth';
+import { ALL_ROLES } from '@/lib/roles';
 import { sendStaffInvite } from '@/lib/emails/staffInvite';
 import { toAppResetLink } from '@/lib/resetLink';
 import { formatUSPhone, isValidUSPhone, phoneDigits } from '@/lib/phone';
@@ -16,7 +17,7 @@ interface CreateUserBody {
   phone?: string;
 }
 
-const VALID_ROLES: Role[] = ['admin', 'supervisor', 'nurse', 'va', 'assistant'];
+const VALID_ROLES = ALL_ROLES;
 
 function badRequest(message: string) {
   return NextResponse.json({ error: message }, { status: 400 });

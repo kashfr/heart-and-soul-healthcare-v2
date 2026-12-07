@@ -5,9 +5,10 @@ import { adminAuth, adminDb } from '@/lib/firebaseAdmin';
 import { requireRole, AdminAuthError } from '@/lib/adminAuthGuard';
 import { sendEmailChangedNotice } from '@/lib/emails/emailChanged';
 import type { Role } from '@/lib/auth';
+import { ALL_ROLES } from '@/lib/roles';
 import { formatUSPhone, isValidUSPhone, phoneDigits } from '@/lib/phone';
 
-const VALID_ROLES: Role[] = ['admin', 'supervisor', 'nurse'];
+const VALID_ROLES = ALL_ROLES;
 
 // Lightweight RFC-5322-ish format check. Firebase Auth does stricter
 // validation server-side; this just catches obvious typos before the call.
