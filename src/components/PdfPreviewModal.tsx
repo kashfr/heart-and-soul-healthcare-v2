@@ -2,59 +2,70 @@
 
 import { PortalLoadingPanel } from '@/components/PortalLoadingPanel';
 import { backdropDismiss } from '@/lib/backdropDismiss';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { btn } from '@/components/buttons';
 import { Download, ExternalLink, X } from 'lucide-react';
 import { authedFetch } from '@/lib/authedFetch';
+import MobilePdfReader from './MobilePdfReader';
+import styles from './PdfPreviewModal.module.css';
 
-/**
- * Show a PDF from an authenticated API route inside the page. The bytes are
- * fetched with the user's token and shown from a blob URL, so nothing is
- * cached or reachable without signing in, and no pop-up blocker gets in the
- * way (opening a tab after an await is often blocked). Download and "Open in
- * new tab" are real links, so they work where an embedded PDF doesn't (some
- * phones show only the first page).
- *
- * Pass `url` for a PDF behind a GET route, or `blob` for bytes the caller
- * already holds (a file picked in a form, or the answer to a POST).
- */
-export default function PdfPreviewModal({ title, url, blob, onClose }: { title: string; url?: string; blob?: Blob; onClose: () => void }) {
-  const [blobUrl, setBlobUrl] = useState<string | null>(null);
-  const [fileName, setFileName] = useState('document.pdf');
-  const [error, setError] = useState<string | null>(null);
+const mobileReaderQuery = '(max-width: 1024px), (any-pointer: coarse)';
+function subscribeViewport(onChange: () => void) {
+  const media = window.matchMedia(mobileReaderQuery);
+  media.addEventListener('change', onChange);
+  return () => media.removeEventListener('change', onChange);
+}
+
+type Source = { url?: string; blob?: Blob };
+type Preview = { source: Source; blobUrl: string; fileName: string } | { source: Source; error: string };
+
+/** Both readers and the original-file links share one authenticated download. */
+export default function PdfPreviewModal({ title, url, blob, onClose }: Source & { title: string; onClose: () => void }) {
+  const [preview, setPreview] = useState<Preview | null>(null);
+  const closeButton = useRef<HTMLButtonElement>(null);
+  const useMobileReader = useSyncExternalStore(subscribeViewport, () => window.matchMedia(mobileReaderQuery).matches, () => false);
+  const current = preview?.source.url === url && preview?.source.blob === blob ? preview : null;
+  const blobUrl = current && 'blobUrl' in current ? current.blobUrl : null;
 
   useEffect(() => {
-    let live = true;
-    let made: string | null = null;
-    (async () => {
-      try {
-        if (blob) {
-          made = URL.createObjectURL(new Blob([blob], { type: 'application/pdf' }));
-          if (blob instanceof File && blob.name) setFileName(blob.name);
-          setBlobUrl(made);
-          return;
-        }
+    const controller = new AbortController();
+    let made: string | undefined;
+    async function load() {
+      let bytes = blob;
+      let fileName = blob instanceof File && blob.name ? blob.name : 'document.pdf';
+      if (!bytes) {
         if (!url) throw new Error('Could not open the document.');
-        const res = await authedFetch(url);
+        const res = await authedFetch(url, { signal: controller.signal });
         if (!res.ok) {
           const data = await res.json().catch(() => ({}));
           throw new Error(data.error || `Request failed (${res.status}).`);
         }
-        const name = /filename="([^"]+)"/.exec(res.headers.get('content-disposition') || '')?.[1];
-        const body = await res.blob();
-        made = URL.createObjectURL(new Blob([body], { type: 'application/pdf' }));
-        if (!live) return URL.revokeObjectURL(made);
-        if (name) setFileName(name);
-        setBlobUrl(made);
-      } catch (err) {
-        if (live) setError(err instanceof Error ? err.message : 'Could not open the document.');
+        fileName = /filename="([^"]+)"/.exec(res.headers.get('content-disposition') || '')?.[1] || fileName;
+        bytes = await res.blob();
       }
-    })();
+      if (controller.signal.aborted) return;
+      made = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+      setPreview({ source: { url, blob }, blobUrl: made, fileName });
+    }
+    load().catch(err => {
+      if (!controller.signal.aborted) setPreview({ source: { url, blob }, error: err instanceof Error ? err.message : 'Could not open the document.' });
+    });
     return () => {
-      live = false;
+      controller.abort();
       if (made) URL.revokeObjectURL(made);
     };
   }, [url, blob]);
+
+  useEffect(() => {
+    const trigger = document.activeElement;
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    closeButton.current?.focus({ preventScroll: true });
+    return () => {
+      document.body.style.overflow = overflow;
+      if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus({ preventScroll: true });
+    };
+  }, []);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
@@ -63,29 +74,31 @@ export default function PdfPreviewModal({ title, url, blob, onClose }: { title: 
   }, [onClose]);
 
   return (
-    <div style={backdropStyle} {...backdropDismiss(onClose)}>
-      <div style={modalStyle} onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={title}>
-        <div style={headerStyle}>
-          <strong style={{ fontSize: 15, color: '#1a3a5c', flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{title}</strong>
-          {blobUrl && (
+    <div className={styles.backdrop} {...backdropDismiss(onClose)}>
+      <div className={styles.dialog} onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={title}>
+        <div className={styles.header}>
+          <strong className={styles.title} title={title}>{title}</strong>
+          {current && 'blobUrl' in current && (
             <>
-              <a href={blobUrl} download={fileName} className={btn}>
-                <Download size={14} /> Download
+              <a href={current.blobUrl} download={current.fileName} className={btn} aria-label="Download" title="Download">
+                <Download size={16} /><span>Download</span>
               </a>
-              <a href={blobUrl} target="_blank" rel="noopener noreferrer" className={btn}>
-                <ExternalLink size={14} /> Open in new tab
+              <a href={current.blobUrl} target="_blank" rel="noopener noreferrer" className={btn} aria-label="Open in new tab" title="Open in new tab">
+                <ExternalLink size={16} /><span>Open in new tab</span>
               </a>
             </>
           )}
-          <button onClick={onClose} style={closeStyle} aria-label="Close">
+          <button ref={closeButton} onClick={onClose} className={styles.close} aria-label="Close">
             <X size={18} />
           </button>
         </div>
-        <div style={bodyStyle}>
-          {error ? (
-            <div role="alert" style={{ ...msgStyle, color: '#b3261e' }}>{error}</div>
+        <div className={styles.body}>
+          {current && 'error' in current ? (
+            <p role="alert" className={styles.message}>{current.error}</p>
           ) : blobUrl ? (
-            <iframe src={blobUrl} title={title} style={frameStyle} />
+            useMobileReader
+              ? <MobilePdfReader key={blobUrl} blobUrl={blobUrl} />
+              : <iframe src={blobUrl} title={title} className={styles.frame} />
           ) : (
             <PortalLoadingPanel label="Loading document preview…" compact />
           )}
@@ -94,11 +107,3 @@ export default function PdfPreviewModal({ title, url, blob, onClose }: { title: 
     </div>
   );
 }
-
-const backdropStyle: React.CSSProperties = { position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.55)', zIndex: 1100, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 };
-const modalStyle: React.CSSProperties = { background: 'white', borderRadius: 12, width: '100%', maxWidth: 960, height: '92vh', display: 'flex', flexDirection: 'column', boxShadow: '0 20px 60px rgba(0,0,0,0.3)', overflow: 'hidden' };
-const headerStyle: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 8, padding: '12px 16px', borderBottom: '1px solid #e5e7eb', flexWrap: 'wrap' };
-const closeStyle: React.CSSProperties = { background: 'transparent', border: 'none', color: '#94a3b8', cursor: 'pointer', display: 'inline-flex', padding: 4 };
-const bodyStyle: React.CSSProperties = { flex: 1, minHeight: 0, background: '#f1f5f9' };
-const frameStyle: React.CSSProperties = { width: '100%', height: '100%', border: 'none', display: 'block' };
-const msgStyle: React.CSSProperties = { padding: 24, fontSize: 14, color: '#5c6b7a' };
