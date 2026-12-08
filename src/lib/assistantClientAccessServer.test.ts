@@ -34,10 +34,10 @@ beforeEach(() => {
 });
 
 it('writes each grant onto its assistant, clears revoked ones, and leaves the rest alone', async () => {
-  const granted = await mirrorAssistantClientAccess({ grants: [{ uid: 'rose', scope: 'gapp', editInfo: true, uploadDocuments: false }] });
+  const granted = await mirrorAssistantClientAccess({ grants: [{ uid: 'rose', scope: 'programs', programs: ['gapp', 'now-comp'], editInfo: true, uploadDocuments: false }] });
   expect(granted).toEqual(['rose']);
   expect(fake.updates).toEqual([
-    { uid: 'rose', data: { clientAccess: { scope: 'gapp', editInfo: true, uploadDocuments: false } } },
+    { uid: 'rose', data: { clientAccess: { scope: 'programs', programs: ['now-comp', 'gapp'], editInfo: true, uploadDocuments: false } } },
     { uid: 'former', data: { clientAccess: '__DELETE__' } },
   ]);
 });

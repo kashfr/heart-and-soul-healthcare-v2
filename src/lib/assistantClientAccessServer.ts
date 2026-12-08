@@ -23,7 +23,7 @@ export async function mirrorAssistantClientAccess(settings: AssistantClientsSett
     const grant = grants.find((g) => g.uid === snap.id);
     if (grant) {
       granted.push(snap.id);
-      batch.update(snap.ref, { clientAccess: { scope: grant.scope, editInfo: grant.editInfo, uploadDocuments: grant.uploadDocuments } });
+      batch.update(snap.ref, { clientAccess: { scope: grant.scope, programs: grant.programs, editInfo: grant.editInfo, uploadDocuments: grant.uploadDocuments } });
     } else if (snap.data().clientAccess !== undefined) {
       batch.update(snap.ref, { clientAccess: FieldValue.delete() });
     }

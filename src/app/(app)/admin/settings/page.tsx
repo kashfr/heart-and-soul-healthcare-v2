@@ -57,6 +57,9 @@ const isWholeNumberBetween = (n: unknown, lo: number, hi: number) =>
  */
 function validateSettingsDraft(d: AppSettings): Record<string, string> {
   const errs: Record<string, string> = {};
+  if (d.assistantClients.grants.some((g) => g.scope !== 'all' && g.programs.length === 0)) {
+    errs['assistantClients.grants'] = 'Choose All Clients or at least one client group for each assistant with client access.';
+  }
   if (d.referralEmails.emails.length === 0) {
     errs['referralEmails.emails'] = 'Add at least one email address for new referrals.';
   }
@@ -1357,48 +1360,59 @@ export default function AdminSettingsPage() {
 
         <SettingsSection title="Create Client Records from Referrals" {...inGroup('Intake & access')}>
           <p style={sectionSubStyle}>
-            Admins and supervisors have access by default. Checked people can preview and create client
-            records from referrals. Uncheck anyone to remove this permission, then save. Creating a record copies referral details and
-            documents into the client record and moves the referral to Active. An assistant also needs
-            Referrals Access above to reach a referral in the first place. It does not grant
-            access to clinical profiles or permission to manage existing client records.
+            Creating a client record copies the referral&apos;s details and documents into a new client record and
+            moves the referral to Active. Admins can always do this. Nobody else can by default: check each
+            assistant or virtual assistant who should, then save. Only someone with Referrals Access above can be
+            checked, because she cannot open a referral without it, and removing that access removes this too.
+            It does not grant access to clinical profiles or permission to manage existing client records.
           </p>
-          <div className={styles.staffList}>
-            {referralOptions.map((o) => (
-              <label key={o.uid}>
-                <input
-                  type="checkbox"
-                  checked={canCreateClientFromReferral(draft.referralConversion, o.uid, o.role)}
-                  onChange={(e) => {
-                    const checked = e.target.checked;
-                    setDirty(true);
-                    setDraft((prev) => ({ ...prev, referralConversion: {
-                      userUids: checked && isAssistantRole(o.role)
-                        ? Array.from(new Set([...prev.referralConversion.userUids, o.uid]))
-                        : prev.referralConversion.userUids.filter((uid) => uid !== o.uid),
-                      excludedUserUids: checked
-                        ? (prev.referralConversion.excludedUserUids ?? []).filter((uid) => uid !== o.uid)
-                        : Array.from(new Set([...(prev.referralConversion.excludedUserUids ?? []), o.uid])),
-                    } }));
-                  }}
-                />
-                <span>{o.displayName}</span>
-                <span style={{ color: '#5c6b7a', fontSize: 12.5 }}>
-                  {roleLabel(o.role)}
-                  {!isAssistantRole(o.role) && (canCreateClientFromReferral(draft.referralConversion, o.uid, o.role)
-                    ? ' — Has access by default' : ' — Access removed')}
-                </span>
-              </label>
-            ))}
-            {referralOptions.length === 0 && <p style={sectionSubStyle}>No active staff available, or the staff list could not be loaded.</p>}
-          </div>
+          {assistantOptions.length > 0 ? (
+            <div className={styles.staffList}>
+              {assistantOptions.map((o) => {
+                const eligible = canViewReferrals(draft.referralAccess, o.uid, o.role);
+                return (
+                  <label key={o.uid} style={eligible ? undefined : { opacity: 0.6 }}>
+                    <input
+                      type="checkbox"
+                      disabled={!eligible}
+                      checked={canCreateClientFromReferral(draft.referralConversion, draft.referralAccess, o.uid, o.role)}
+                      onChange={(e) => {
+                        const checked = e.target.checked;
+                        setDirty(true);
+                        setDraft((prev) => ({ ...prev, referralConversion: {
+                          userUids: checked
+                            ? Array.from(new Set([...prev.referralConversion.userUids, o.uid]))
+                            : prev.referralConversion.userUids.filter((uid) => uid !== o.uid),
+                        } }));
+                      }}
+                    />
+                    <span style={{ fontWeight: 600 }}>{o.displayName}</span>
+                    <span style={{ color: '#5c6b7a', fontSize: 12.5 }}>
+                      {roleLabel(o.role)}{eligible ? '' : ' · Needs Referrals Access'}
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+          ) : (
+            <div style={{ fontSize: 13.5, color: '#5c6b7a', padding: '9px 0' }}>
+              No active assistants to list (or the staff list is unavailable right now).
+            </div>
+          )}
         </SettingsSection>
 
         <SettingsSection title="Assistant Client Access" {...inGroup('Intake & access')}>
-          <AssistantClientAccessSettings value={draft.assistantClients} staff={referralOptions} onChange={(assistantClients) => {
-            setDirty(true);
-            setDraft((prev) => ({ ...prev, assistantClients }));
-          }} />
+          <AssistantClientAccessSettings
+            value={draft.assistantClients}
+            staff={referralOptions}
+            fieldId={settingsFieldId('assistantClients.grants')}
+            error={fieldErrors['assistantClients.grants']}
+            onChange={(assistantClients) => {
+              clearFieldError('assistantClients.grants');
+              setDirty(true);
+              setDraft((prev) => ({ ...prev, assistantClients }));
+            }}
+          />
         </SettingsSection>
 
         {/* --- EDWP Consents access --- */}

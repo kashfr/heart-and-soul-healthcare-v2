@@ -96,7 +96,7 @@ function ReferralContent({
     !referral.patientId &&
     (viewerRole === 'admin' || isAssistantRole(viewerRole));
   const [created, setCreated] = useState<{ patientId: string; mrn: string; documentsMoved: number } | null>(null);
-  const canCreateClient = canCreateClientFromReferral(settings.referralConversion, viewerUid, viewerRole);
+  const canCreateClient = canCreateClientFromReferral(settings.referralConversion, settings.referralAccess, viewerUid, viewerRole);
   const patientId = created?.patientId || referral.patientId || null;
 
   const loadActivity = useCallback(async () => {

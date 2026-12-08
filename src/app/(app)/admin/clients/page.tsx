@@ -133,6 +133,8 @@ function ClientsRosterInner() {
   // editing (Settings > Assistant Client Access). Removing a client stays
   // with admin and supervisor; an assistant never erases a record.
   const { isAssistant, grant: assistantGrant } = useAssistantGrant();
+  // A string, so the roster reloads only when the groups really change.
+  const assistantPrograms = assistantGrant?.programs.join(',') ?? '';
   const isStaff = role === 'admin' || role === 'supervisor' || (isAssistant && !!assistantGrant?.editInfo);
   // "View as" shows every control the person sees (so the owner can point
   // her to the right button); the saves themselves are stopped by blockWrite,
@@ -214,10 +216,12 @@ function ClientsRosterInner() {
     let cancelled = false;
     (async () => {
       try {
-        // A GAPP-scoped assistant's list query must carry the program filter
-        // for the read rule to prove it.
+        // An assistant limited to client groups lists one program at a time:
+        // each query must carry a program filter for the read rule to prove it.
         const data = isNurse ? await getPatientsForNurse(uid)
-          : isAssistant && assistantGrant?.scope === 'gapp' ? await getPatientsForProgram('gapp')
+          : isAssistant && assistantGrant?.scope === 'programs'
+            ? (await Promise.all(assistantPrograms.split(',').filter(Boolean).map((p) => getPatientsForProgram(p))))
+              .flat().sort((a, b) => (a.name || '').localeCompare(b.name || ''))
           : await getPatients();
         if (cancelled) return;
         setPatients(data);
@@ -245,7 +249,7 @@ function ClientsRosterInner() {
     return () => {
       cancelled = true;
     };
-  }, [uid, isNurse, isAssistant, assistantGrant?.scope, canManageRoster]);
+  }, [uid, isNurse, isAssistant, assistantGrant?.scope, assistantPrograms, canManageRoster]);
 
   // Fetch the staff list lazily the first time the modal opens — it's
   // only needed by the care team picker, which only renders in the

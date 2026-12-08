@@ -3,8 +3,10 @@
 Settings > Assistant Client Access grants individual active assistants of
 either office role (`va` or `assistant`; see
 assistant-roles-and-referral-access.md) the client roster and the client dashboard: the same screens staff
-use. Each grant has a `gapp` or `all` scope and separate `editInfo` and
-`uploadDocuments` permissions. Missing settings grant no access, and an
+use. Each grant is either every client (`scope: 'all'`) or one or more client
+groups (`scope: 'programs'` with a `programs` list of program ids from
+`programs.ts`: NOW/COMP, GAPP, EDWP, ICWP; see "Client groups" below), with
+separate `editInfo` and `uploadDocuments` permissions. Missing settings grant no access, and an
 assistant without a grant sees a notice on the client pages instead
 (`AssistantAccessGate`). Referral conversion permission remains a separate
 setting.
@@ -30,9 +32,10 @@ from the profile document they already load for the role:
 - `hoursAuthorizations`: owner plus a granted assistant (create and update
   with `editInfo`); delete stays owner-only. `billingRates` and the
   `administrativeAudit` stay owner-only.
-- The `patients` read rule applies the program scope: a `gapp` grant proves a
-  single read or a list query filtered to `program == 'gapp'`
-  (`getPatientsForProgram`); `all` proves the unfiltered roster. Sub-records
+- The `patients` read rule applies the program scope: a `programs` grant
+  proves a single read of a client in one of its groups, or a list query
+  filtered to one of them (`program == 'gapp'`, via `getPatientsForProgram`);
+  `all` proves the unfiltered roster. Sub-records
   and per-client collections are not program-scoped at the rules level; the
   scope is enforced where the roster is listed.
 - Storage: a granted assistant reads client files; `uploadDocuments` allows
@@ -45,6 +48,29 @@ communications (read/log), document metadata edit and replace cleanup,
 service plan PDF refresh, and visit notifications. Document delete and
 move-to-client, service plan authoring, handoff posting, verbal orders, and
 medication error reports keep their staff or clinician gates.
+
+## Client groups (December 2026)
+
+The picker under Settings > Assistant Client Access shows an All Clients
+checkbox and one checkbox per program in `PROGRAMS`, so an assistant can hold
+any combination (for example NOW/COMP and ICWP). A new program added to
+`programs.ts` appears there with no other change. A grant with no group
+chosen cannot be saved (`assistantClients.grants` field error, escorted like
+the other settings fields). A client with no program set is visible only to
+All Clients.
+
+- Stored shape: `{ uid, scope: 'all' | 'programs', programs: string[],
+  editInfo, uploadDocuments }`, mirrored onto `users/{uid}.clientAccess`.
+  `programs` is kept in `programs.ts` order and is empty for `all`.
+- Legacy: before this the scope was `'gapp' | 'all'` with no list. Both
+  `mergeAssistantClients` and `assistantSeesProgram` in `firestore.rules` read
+  a stored `scope: 'gapp'` with no `programs` as the GAPP group alone, so the
+  new rules work against profiles mirrored before the change. Deploy the
+  rules BEFORE the app: the old rules give any non-`all` grant GAPP and
+  nothing else, so a NOW/COMP grant saved under them shows an empty roster.
+- The roster lists a `programs` grant with one `program ==` query per group
+  and merges the results; a single `in` query is not used because each
+  equality query is what the read rule is known to prove.
 
 ## What the assistant sees
 

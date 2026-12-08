@@ -14,13 +14,14 @@ const ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
 /**
  * GET  /api/admin/referrals/[id]/convert   what creating the client record would carry over.
  * POST /api/admin/referrals/[id]/convert   { dob?, program?, diagnosis? }  create it.
- * Admins, supervisors, and individually authorized VAs.
+ * Admins, plus assistants who hold Referrals Access and are individually
+ * checked under Settings > Create Client Records from Referrals.
  */
 async function guard(request: Request) {
   try {
-    const caller = await requireReferralAccess(request, { supervisor: true });
+    const caller = await requireReferralAccess(request);
     const settings = await getServerSettings();
-    if (!canCreateClientFromReferral(settings.referralConversion, caller.uid, caller.role)) {
+    if (!canCreateClientFromReferral(settings.referralConversion, settings.referralAccess, caller.uid, caller.role)) {
       throw new AdminAuthError(403, 'You do not have permission to create client records from referrals.');
     }
     return { caller };

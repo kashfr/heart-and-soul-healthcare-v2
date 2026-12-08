@@ -93,6 +93,8 @@ try {
   // only; GAPP scope, view only; and a granted but deactivated account.
   batch.set(adminDb.doc('users/va-gapp'), { role: 'va', active: true, clientAccess: { scope: 'gapp', editInfo: true, uploadDocuments: true } });
   batch.set(adminDb.doc('users/va-all'), { role: 'va', active: true, clientAccess: { scope: 'all', editInfo: false, uploadDocuments: false } });
+  // December 2026: several client groups on one grant (NOW/COMP + ICWP).
+  batch.set(adminDb.doc('users/va-groups'), { role: 'va', active: true, clientAccess: { scope: 'programs', programs: ['now-comp', 'icwp'], editInfo: false, uploadDocuments: false } });
   batch.set(adminDb.doc('users/va-view'), { role: 'va', active: true, clientAccess: { scope: 'gapp', editInfo: false, uploadDocuments: false } });
   // The in-office Assistant role follows the same rules as the virtual
   // assistant: nothing without a grant, staff-like upkeep with one.
@@ -164,6 +166,16 @@ try {
   await denied(() => updateDoc(doc(vaAll, 'patients', 'gapp-client'), { name: 'Forbidden' }));
   await denied(() => setDoc(doc(vaAll, 'patientDocuments', 'view-only-upload'), documentMetadata('va-all', 'gapp-client', 'view-only-upload')));
   await denied(() => setDoc(doc(vaAll, 'hoursAuthorizations', 'view-only-line'), authorizationLine('gapp-client')));
+
+  // Several client groups: each listed program, one filtered query apiece,
+  // and nothing outside them (GAPP here), nor the unfiltered roster.
+  const vaGroups = client('va-groups');
+  assert.equal((await getDocFromServer(doc(vaGroups, 'patients', 'other-client'))).exists(), true); assertions++;
+  await denied(() => getDocFromServer(doc(vaGroups, 'patients', 'gapp-client')));
+  assert.equal((await getDocsFromServer(query(collection(vaGroups, 'patients'), where('program', '==', 'now-comp')))).size, 1); assertions++;
+  assert.equal((await getDocsFromServer(query(collection(vaGroups, 'patients'), where('program', '==', 'icwp')))).size, 0); assertions++;
+  await denied(() => getDocsFromServer(query(collection(vaGroups, 'patients'), where('program', '==', 'gapp'))));
+  await denied(() => getDocsFromServer(query(collection(vaGroups, 'patients'), orderBy('name'))));
 
   // GAPP scope, view only.
   const vaView = client('va-view');

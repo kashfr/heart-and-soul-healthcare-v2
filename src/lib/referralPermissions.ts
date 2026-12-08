@@ -20,13 +20,22 @@ export function canViewReferrals(
   return Array.isArray(settings?.userUids) && settings.userUids.includes(uid);
 }
 
-/** Grant only referral conversion; this does not grant general clinical access. */
+/**
+ * Who may create a client record from a referral (Settings > Create Client
+ * Records from Referrals). Opt-in since December 2026: admins always may;
+ * anyone else must hold Referrals Access (they cannot reach a referral
+ * without it) AND be individually checked. Nobody has it by role, so a
+ * supervisor, who has no Referrals page, never does. This grants referral
+ * conversion only, not general clinical access.
+ */
 export function canCreateClientFromReferral(
   settings: ReferralConversionSettings | undefined,
+  referralAccess: ReferralAccessSettings | undefined,
   uid: string | null | undefined,
   role: Role | null | undefined,
 ): boolean {
-  if (!uid || settings?.excludedUserUids?.includes(uid)) return false;
-  if (role === 'admin' || role === 'supervisor') return true;
-  return isAssistantRole(role) && (settings?.userUids.includes(uid) ?? false);
+  if (!uid || !role) return false;
+  if (role === 'admin') return true;
+  if (!canViewReferrals(referralAccess, uid, role)) return false;
+  return Array.isArray(settings?.userUids) && settings.userUids.includes(uid);
 }

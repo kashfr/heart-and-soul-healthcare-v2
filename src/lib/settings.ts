@@ -405,10 +405,12 @@ export interface ReferralEmailsSettings {
 }
 
 export interface ReferralConversionSettings {
-  /** Individual VAs permitted to create client records from referrals. */
+  /**
+   * People individually permitted to create client records from referrals.
+   * Opt-in: nobody but an admin has this without being listed, and a listed
+   * person also needs Referrals Access (canCreateClientFromReferral).
+   */
   userUids: string[];
-  /** Explicit revocations override role-based access and VA grants. */
-  excludedUserUids?: string[];
 }
 
 export interface AppSettings {
@@ -448,7 +450,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   referralAccess: { userUids: [] },
   referralEmails: { emails: [DEFAULT_REFERRAL_EMAIL], userUids: [] },
   referralFollowUp: { ...DEFAULT_REFERRAL_FOLLOW_UP },
-  referralConversion: { userUids: [], excludedUserUids: [] },
+  referralConversion: { userUids: [] },
   supportCoordination: { agencies: [] },
   verbalOrders: { overdueDays: 14, escalateDays: 30, returnFax: '' },
   fax: { enabled: false, userUids: [], recertLeadDays: 45, ppotPrefillIdentity: false, ppotOverdueDays: 14, ppotEscalateDays: 30 },
@@ -587,7 +589,6 @@ export function mergeWithDefaults(partial: unknown): AppSettings {
     referralFollowUp: mergeReferralFollowUp(p.referralFollowUp),
     referralConversion: {
       userUids: mergeEdwp(p.referralConversion).userUids ?? [],
-      excludedUserUids: mergeEdwp({ userUids: (p.referralConversion as Partial<ReferralConversionSettings> | undefined)?.excludedUserUids }).userUids ?? [],
     },
     esign: mergeEsign(p.esign),
     supportCoordination: mergeSupportCoordination(p.supportCoordination),
@@ -868,15 +869,11 @@ export function validateSettings(payload: unknown): AppSettings {
     const grants = (p.assistantClients as Partial<AssistantClientsSettings> | null)?.grants;
     if (!Array.isArray(grants) || !grants.every(isAssistantClientGrant)
         || new Set(grants.map((g) => g.uid.trim())).size !== grants.length) {
-      throw new SettingsValidationError('assistantClients.grants', 'Choose a valid, unique assistant and client scope for each grant.');
+      throw new SettingsValidationError('assistantClients.grants', 'Choose All Clients or at least one client group for each assistant with client access.');
     }
   }
 
   const referralConversion = (p.referralConversion ?? {}) as Partial<ReferralConversionSettings>;
-  if (referralConversion.excludedUserUids !== undefined &&
-      (!Array.isArray(referralConversion.excludedUserUids) || referralConversion.excludedUserUids.some((u) => typeof u !== 'string'))) {
-    throw new SettingsValidationError('referralConversion.excludedUserUids', 'Choose staff members for referral client creation.');
-  }
   if (referralConversion.userUids !== undefined &&
       (!Array.isArray(referralConversion.userUids) || referralConversion.userUids.some((u) => typeof u !== 'string'))) {
     throw new SettingsValidationError('referralConversion.userUids', 'Choose staff members for referral client creation.');

@@ -39,7 +39,7 @@ service cloud.firestore {
     // Assistant Client Access (October 2026: she maintains client records
     // like the owner, minus deletes, dollars, and clinical charting). The
     // grant is mirrored by the settings route onto users/{uid}.clientAccess
-    // ({scope, editInfo, uploadDocuments}), so these rules read it from the
+    // ({scope, programs, editInfo, uploadDocuments}), so these rules read it from the
     // profile doc they already load for the role (one cached get).
     // The two office roles: the virtual assistant ('va', remote) and the
     // assistant ('assistant', in the US). Same permission model in these
@@ -59,10 +59,17 @@ service cloud.firestore {
     function assistantCanUpload() {
       return isGrantedAssistant() && assistantAccess().get('uploadDocuments', false) == true;
     }
-    // Her roster is scoped by program ('gapp' or 'all') on the client record;
-    // sub-records and per-client collections inherit the app's scoping only.
+    // Her roster is scoped by the client record's program: scope 'all' is
+    // every client, otherwise only the program ids listed in `programs`
+    // (December 2026: any number of client groups). A profile mirrored before
+    // then has scope 'gapp' and no list, which reads as GAPP alone.
+    // Sub-records and per-client collections inherit the app's scoping only.
+    function assistantPrograms() {
+      let access = assistantAccess();
+      return access.get('programs', access.get('scope', '') == 'gapp' ? ['gapp'] : []);
+    }
     function assistantSeesProgram(program) {
-      return assistantAccess().get('scope', '') == 'all' || program == 'gapp';
+      return assistantAccess().get('scope', '') == 'all' || program in assistantPrograms();
     }
 
     // Staff-level READS: core staff plus any granted assistant.

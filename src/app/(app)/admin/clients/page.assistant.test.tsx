@@ -59,6 +59,15 @@ it('lists only her program with Add and Edit, and no Remove, for a GAPP-scoped g
   await waitFor(() => expect(hours.getAllHoursAuthorizations).toHaveBeenCalled());
 });
 
+it('lists each of her client groups with one filtered query apiece', async () => {
+  state.grants = [{ uid: 'rose', scope: 'programs', programs: ['now-comp', 'icwp'], editInfo: false, uploadDocuments: false } as never];
+  render(<ClientsRosterPage />);
+  await waitFor(() => expect(mockPatients.getPatientsForProgram).toHaveBeenCalledTimes(2));
+  expect(mockPatients.getPatientsForProgram).toHaveBeenCalledWith('now-comp');
+  expect(mockPatients.getPatientsForProgram).toHaveBeenCalledWith('icwp');
+  expect(mockPatients.getPatients).not.toHaveBeenCalled();
+});
+
 it('loads every client without edit controls for an all-clients, view-only grant', async () => {
   state.grants = [{ uid: 'rose', scope: 'all', editInfo: false, uploadDocuments: false }];
   render(<ClientsRosterPage />);
