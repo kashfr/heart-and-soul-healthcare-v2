@@ -1,4 +1,5 @@
 'use client';
+import styles from './FaxCenter.module.css';
 import { PortalLoadingPanel } from '@/components/PortalLoadingPanel';
 import { backdropDismiss } from '@/lib/backdropDismiss';
 import FaxAttachmentsPicker, { encodeFaxAttachments } from '@/components/FaxAttachmentsPicker';
@@ -80,6 +81,7 @@ export default function RoiSection({
   faxConfigured,
   onFaxSent,
   referralId,
+  onAwaitingSignature,
 }: {
   /** Reloads the list after the parent updates a request. */
   refreshKey: number;
@@ -87,8 +89,10 @@ export default function RoiSection({
   openRequest: number;
   faxConfigured: boolean;
   referralId?: string;
+  onAwaitingSignature?: (count: number | null) => void;
   onFaxSent: (fax: OutboundFax) => void;
 }) {
+  const [loaded, setLoaded] = useState(false);
   const [subject, setSubject] = useState<RoiClient | null>(null);
   const [referralFaxConfigured, setReferralFaxConfigured] = useState(false);
   const [rois, setRois] = useState<RoiRecord[]>([]);
@@ -108,15 +112,19 @@ export default function RoiSection({
       const res = await authedFetch(referralId ? `/api/fax/roi?referralId=${encodeURIComponent(referralId)}` : '/api/fax/roi');
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || `Request failed (${res.status}).`);
-      setRois(data.rois ?? []);
+      const records: RoiRecord[] = data.rois ?? [];
+      setRois(records);
+      onAwaitingSignature?.(records.filter(r => !r.hidden && r.status === 'awaiting-signature').length);
+      setLoaded(true);
       setClients(data.clients ?? []);
       setSubject(data.subject || null);
       setReferralFaxConfigured(data.faxConfigured === true);
       setError(null);
     } catch (err) {
+      onAwaitingSignature?.(null);
       setError(err instanceof Error ? err.message : 'Could not load releases of information.');
     }
-  }, [referralId]);
+  }, [referralId, onAwaitingSignature]);
 
   useEffect(() => {
     void load();
@@ -158,10 +166,10 @@ export default function RoiSection({
   const shown = rois.filter((r) => showHidden || !r.hidden);
 
   return (
-    <section style={{ marginBottom: 22 }}>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
-        <h2 style={sectionTitleStyle}>
-          <ShieldCheck size={16} style={{ verticalAlign: -2, marginRight: 6 }} />
+    <section style={referralId ? { marginBottom: 22 } : undefined}>
+      <div className={styles.sectionHead}>
+        <h2 style={referralId ? sectionTitleStyle : undefined}>
+          {referralId && <ShieldCheck size={16} style={{ verticalAlign: -2, marginRight: 6 }} />}
           Releases of Information{shown.length > 0 ? ` (${shown.length})` : ''}
         </h2>
         {hiddenCount > 0 && (
@@ -171,10 +179,8 @@ export default function RoiSection({
           </label>
         )}
       </div>
-      <p style={noteStyle}>
-        Prepare a DBHDD or CHOA authorization here, then download it and send it through PandaDoc for signature
-        and upload the signed copy. It is filed under the {referralId ? 'referral’s Documents' : 'client’s Documents'}, and you can fax it to the facility with an
-        introduction letter.
+      <p className={styles.note}>
+        Download a prepared form for signature in PandaDoc. Upload the signed release to file it in the {referralId ? 'referral' : 'client'}’s Documents and fax it to the facility.
       </p>
       {referralId && <button type="button" className={btnPrimary} onClick={() => setPreparing(true)} disabled={!subject || !!error} style={{ marginBottom: 12 }}><FileSignature size={14} /> Prepare a Release</button>}
       {referralId && subject && !canSend && <p style={noteStyle}>Fax sending is unavailable on this server. You can still prepare releases and upload signed copies.</p>}
@@ -186,99 +192,95 @@ export default function RoiSection({
         </div>
       )}
 
-      {shown.length === 0 ? (
-        <div style={{ ...tableWrapStyle, padding: '14px 16px', fontSize: 13.5, color: '#7f8c8d' }}>
-          No releases yet. {referralId ? 'Use Prepare a Release above.' : 'Use Release of Information at the top of the page to prepare one.'}
+      {error ? <button className={btn} onClick={load}>Try Again</button> : !loaded ? <PortalLoadingPanel label="Loading releases…" /> : shown.length === 0 ? (
+        <div className={styles.empty}>
+          No releases yet. Use Prepare a Release to create one.
         </div>
       ) : (
-        <div style={tableWrapStyle}>
-          <table style={tableStyle}>
-            <tbody>
-              {shown.map((r) => {
-                const lastFax = r.faxes[r.faxes.length - 1];
-                const left = r.signed?.expiresOn ? daysUntil(r.signed.expiresOn, today) : null;
-                return (
-                  <tr key={r.id} style={r.hidden ? { opacity: 0.6 } : undefined}>
-                    <td style={tdStyle}>
-                      <div style={{ fontWeight: 600 }}>{r.memberName}</div>
-                      <div style={metaStyle}>{r.facility.name} · {r.formType === 'choa' ? 'CHOA medical records request' : isOutsideRoi(r.formType) ? `${ROI_FORM_SHORT[r.formType ?? 'dbhdd']}, ${ROI_DIRECTION_LABEL[r.direction].toLowerCase()}` : ROI_DIRECTION_LABEL[r.direction].toLowerCase()}</div>
-                    </td>
-                    <td style={tdStyle}>
-                      {r.status === 'awaiting-signature' && (
-                        <>
-                          <span style={pill('#fef7e0', '#8a5a00')}>Waiting on Signature</span>
-                          <div style={metaStyle}>Prepared {r.createdAt ? formatDateUS(r.createdAt.slice(0, 10)) : ''}{r.createdByName ? ` by ${r.createdByName}` : ''}</div>
-                        </>
-                      )}
-                      {r.status === 'signed' && r.signed && (
-                        <>
-                          <span style={pill('#e6f4ea', '#1e7e34')}>Signed {formatDateUS(r.signed.signedDate)}</span>
-                          <div style={{ ...metaStyle, color: left !== null && left <= 30 ? '#b3261e' : '#7f8c8d', fontWeight: left !== null && left <= 30 ? 700 : 400 }}>
-                            {r.signed.expiresOn
-                              ? left !== null && left < 0
-                                ? `Expired ${formatDateUS(r.signed.expiresOn)}`
-                                : `Good through ${formatDateUS(r.signed.expiresOn)}`
-                              : 'Good until services end'}
-                          </div>
-                        </>
-                      )}
-                      {r.status === 'cancelled' && <span style={pill('#f1f5f9', '#5c6b7a')}>Cancelled</span>}
-                      {lastFax && (
-                        <div style={metaStyle}>
-                          Faxed to {lastFax.recipientName || r.facility.name} {formatDateUS(lastFax.at.slice(0, 10))}
-                          {r.faxes.length > 1 ? ` (${r.faxes.length} times)` : ''}
+          <ul className={styles.records}>
+            {shown.map((r) => {
+              const lastFax = r.faxes[r.faxes.length - 1];
+              const left = r.signed?.expiresOn ? daysUntil(r.signed.expiresOn, today) : null;
+              return (
+                <li key={r.id} style={r.hidden ? { opacity: 0.6 } : undefined} className={styles.record}>
+                  <div>
+                    <div className={styles.identity}>{r.memberName}</div>
+                    <div className={styles.meta}>{r.facility.name} · {r.formType === 'choa' ? 'CHOA medical records request' : isOutsideRoi(r.formType) ? `${ROI_FORM_SHORT[r.formType ?? 'dbhdd']}, ${ROI_DIRECTION_LABEL[r.direction].toLowerCase()}` : ROI_DIRECTION_LABEL[r.direction].toLowerCase()}</div>
+                  </div>
+                  <div>
+                    {r.status === 'awaiting-signature' && (
+                      <>
+                        <span style={pill('#fef7e0', '#8a5a00')}>Waiting on Signature</span>
+                        <div className={styles.meta}>Prepared {r.createdAt ? formatDateUS(r.createdAt.slice(0, 10)) : ''}{r.createdByName ? ` by ${r.createdByName}` : ''}</div>
+                      </>
+                    )}
+                    {r.status === 'signed' && r.signed && (
+                      <>
+                        <span style={pill('#e6f4ea', '#1e7e34')}>Signed {formatDateUS(r.signed.signedDate)}</span>
+                        <div style={{ ...metaStyle, color: left !== null && left <= 30 ? '#b3261e' : '#7f8c8d', fontWeight: left !== null && left <= 30 ? 700 : 400 }}>
+                          {r.signed.expiresOn
+                            ? left !== null && left < 0
+                              ? `Expired ${formatDateUS(r.signed.expiresOn)}`
+                              : `Good through ${formatDateUS(r.signed.expiresOn)}`
+                            : 'Good until services end'}
                         </div>
-                      )}
-                    </td>
-                    <td style={{ ...tdStyle, textAlign: 'right', whiteSpace: 'nowrap' }}>
-                      {r.status === 'awaiting-signature' && (
-                        <>
-                          <button onClick={() => setPreview({ title: `Release to Sign: ${r.memberName}, ${r.facility.name}`, url: `/api/fax/roi/${r.id}/form` })} className={`${btn} ${btnSm}`} title="See the prepared form, and download it to send for signature">
-                            <Eye size={14} /> Form
-                          </button>
-                          <button onClick={() => setUploading(r)} className={`${btn} ${btnSm}`} style={{ marginLeft: 6 }}>
-                            <FileUp size={14} /> Upload Signed
-                          </button>
-                          <button onClick={() => act(r, 'cancel', `Cancel the release for ${r.memberName} with ${r.facility.name}? Use this if it won't be signed.`)} className={`${btnDanger} ${btnSm}`} style={{ marginLeft: 6 }} disabled={busy === r.id}>
-                            <Ban size={14} /> Cancel
-                          </button>
-                        </>
-                      )}
-                      {r.status === 'signed' && (
-                        <>
-                          <button onClick={() => setPreview({ title: `Signed Release: ${r.memberName}, ${r.facility.name}`, url: `/api/fax/roi/${r.id}/signed` })} className={`${btn} ${btnSm}`}>
-                            <Eye size={14} /> View
-                          </button>
-                          <button onClick={() => setFaxing(r)} className={`${btnPrimary} ${btnSm}`} style={{ marginLeft: 6 }} disabled={!canSend}>
-                            <Send size={14} /> Fax to Facility
-                          </button>
-                          <button onClick={() => setUploading(r)} className={`${btn} ${btnSm}`} style={{ marginLeft: 6 }} title="Upload a corrected signed copy">
-                            <FileUp size={14} /> Replace
-                          </button>
-                        </>
-                      )}
-                      {roiEditableFields(r).length > 0 && (
-                        <button onClick={() => setEditing(r)} className={`${btn} ${btnSm}`} style={{ marginLeft: 6 }} title="Correct the facility's details">
-                          <Pencil size={14} /> Edit
+                      </>
+                    )}
+                    {r.status === 'cancelled' && <span style={pill('#f1f5f9', '#5c6b7a')}>Cancelled</span>}
+                    {lastFax && (
+                      <div className={styles.meta}>
+                        Faxed to {lastFax.recipientName || r.facility.name} {formatDateUS(lastFax.at.slice(0, 10))}
+                        {r.faxes.length > 1 ? ` (${r.faxes.length} times)` : ''}
+                      </div>
+                    )}
+                  </div>
+                  <div className={styles.actions}>
+                    {r.status === 'awaiting-signature' && (
+                      <>
+                        <button onClick={() => setPreview({ title: `Release to Sign: ${r.memberName}, ${r.facility.name}`, url: `/api/fax/roi/${r.id}/form` })} className={`${btn} ${btnSm}`} title="See the prepared form, and download it to send for signature">
+                          <Eye size={14} /> Form
                         </button>
-                      )}
-                      {r.status !== 'awaiting-signature' &&
-                        (r.hidden ? (
-                          <button onClick={() => act(r, 'unhide')} className={`${btn} ${btnSm}`} style={{ marginLeft: 6 }} disabled={busy === r.id}>
-                            <Undo2 size={14} /> Restore
-                          </button>
-                        ) : (
-                          <button onClick={() => act(r, 'hide')} className={`${btn} ${btnSm}`} style={{ marginLeft: 6 }} disabled={busy === r.id} title="Take it off this list. The signed copy stays in the client's Documents.">
-                            <EyeOff size={14} /> Remove
-                          </button>
-                        ))}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+                        <button onClick={() => setUploading(r)} className={`${btn} ${btnSm}`}>
+                          <FileUp size={14} /> Upload Signed
+                        </button>
+                        <button onClick={() => act(r, 'cancel', `Cancel the release for ${r.memberName} with ${r.facility.name}? Use this if it won't be signed.`)} className={`${btnDanger} ${btnSm}`} disabled={busy === r.id}>
+                          <Ban size={14} /> Cancel
+                        </button>
+                      </>
+                    )}
+                    {r.status === 'signed' && (
+                      <>
+                        <button onClick={() => setPreview({ title: `Signed Release: ${r.memberName}, ${r.facility.name}`, url: `/api/fax/roi/${r.id}/signed` })} className={`${btn} ${btnSm}`}>
+                          <Eye size={14} /> View
+                        </button>
+                        <button onClick={() => setFaxing(r)} className={`${btnPrimary} ${btnSm}`} disabled={!canSend}>
+                          <Send size={14} /> Fax to Facility
+                        </button>
+                        <button onClick={() => setUploading(r)} className={`${btn} ${btnSm}`} title="Upload a corrected signed copy">
+                          <FileUp size={14} /> Replace
+                        </button>
+                      </>
+                    )}
+                    {roiEditableFields(r).length > 0 && (
+                      <button onClick={() => setEditing(r)} className={`${btn} ${btnSm}`} title="Correct the facility's details">
+                        <Pencil size={14} /> Edit
+                      </button>
+                    )}
+                    {r.status !== 'awaiting-signature' &&
+                      (r.hidden ? (
+                        <button onClick={() => act(r, 'unhide')} className={`${btn} ${btnSm}`} disabled={busy === r.id}>
+                          <Undo2 size={14} /> Restore
+                        </button>
+                      ) : (
+                        <button onClick={() => act(r, 'hide')} className={`${btn} ${btnSm}`} disabled={busy === r.id} title="Take it off this list. The signed copy stays in the client's Documents.">
+                          <EyeOff size={14} /> Remove
+                        </button>
+                      ))}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
       )}
 
       {preparing && (
@@ -339,7 +341,7 @@ export default function RoiSection({
             await load();
             if (ok) {
               setFaxing(null);
-              setNotice(`Faxing the release for ${faxing.memberName} to ${faxing.facility.name}. Watch Sent Faxes below for delivery.`);
+              setNotice(`Faxing the release for ${faxing.memberName} to ${faxing.facility.name}. Check Sent Faxes in the Fax Center outbox for delivery.`);
             }
           }}
         />
@@ -1016,9 +1018,6 @@ const pill = (bg: string, fg: string): React.CSSProperties => ({ display: 'inlin
 const sectionTitleStyle: React.CSSProperties = { fontSize: 15, fontWeight: 700, color: '#2c3e50', margin: '0 0 4px' };
 const noteStyle: React.CSSProperties = { fontSize: 12.5, color: '#7f8c8d', margin: '0 0 10px' };
 const noticeStyle: React.CSSProperties = { display: 'flex', alignItems: 'flex-start', gap: 8, fontSize: 13, color: '#1e7e34', background: '#e6f4ea', border: '1px solid #b7dfc1', borderRadius: 8, padding: '10px 12px', marginBottom: 10 };
-const tableWrapStyle: React.CSSProperties = { background: 'white', border: '1px solid #e5e7eb', borderRadius: 10, overflow: 'auto' };
-const tableStyle: React.CSSProperties = { width: '100%', borderCollapse: 'collapse', fontSize: 14 };
-const tdStyle: React.CSSProperties = { padding: '12px 16px', borderBottom: '1px solid #f1f5f9', color: '#374151', verticalAlign: 'top' };
 const metaStyle: React.CSSProperties = { fontSize: 12.5, color: '#7f8c8d', marginTop: 3 };
 const linkBtnStyle: React.CSSProperties = { background: 'transparent', border: 'none', color: '#1a3a5c', fontWeight: 600, fontSize: 13, cursor: 'pointer', fontFamily: 'inherit' };
 const closeBtnStyle: React.CSSProperties = { background: 'transparent', border: 'none', color: '#94a3b8', cursor: 'pointer', display: 'inline-flex' };
@@ -1027,7 +1026,7 @@ const modalStyle: React.CSSProperties = { background: 'white', borderRadius: 12,
 const modalHeaderStyle: React.CSSProperties = { display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '16px 20px', borderBottom: '1px solid #e5e7eb' };
 const formStyle: React.CSSProperties = { display: 'flex', flexDirection: 'column', minHeight: 0 };
 const bodyStyle: React.CSSProperties = { padding: 20, display: 'grid', gap: 14, overflowY: 'auto' };
-const footerStyle: React.CSSProperties = { display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 10, padding: '14px 20px', borderTop: '1px solid #e5e7eb' };
+const footerStyle: React.CSSProperties = { display: 'flex', alignItems: 'center', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 10, padding: '14px 20px', borderTop: '1px solid #e5e7eb' };
 const leadStyle: React.CSSProperties = { margin: 0, fontSize: 13, color: '#5c6b7a', lineHeight: 1.5 };
 const fieldStyle: React.CSSProperties = { display: 'grid', gap: 5 };
 const labelStyle: React.CSSProperties = { fontSize: 12, color: '#5c6b7a', fontWeight: 600 };

@@ -78,7 +78,7 @@ export default function UploadFaxModal({ today, onClose, onAdded }: { today: str
             </p>
             <label style={field}>
               <span style={label}>Fax PDF</span>
-              <input type="file" accept="application/pdf,.pdf" onChange={(e) => { setFile(e.target.files?.[0] || null); setFieldErrors((f) => ({ ...f, file: undefined })); }} />
+              <input style={{ minWidth: 0, maxWidth: '100%' }} type="file" accept="application/pdf,.pdf" onChange={(e) => { setFile(e.target.files?.[0] || null); setFieldErrors((f) => ({ ...f, file: undefined })); }} />
               <FieldError message={fieldErrors.file} />
             </label>
             <div style={twoCol}>
@@ -115,7 +115,7 @@ export default function UploadFaxModal({ today, onClose, onAdded }: { today: str
 const backdrop: React.CSSProperties = { position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.45)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 };
 const modal: React.CSSProperties = { background: 'white', borderRadius: 12, width: '100%', maxWidth: 560, maxHeight: '90vh', display: 'flex', flexDirection: 'column', boxShadow: '0 20px 60px rgba(0,0,0,0.25)' };
 const header: React.CSSProperties = { display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '16px 20px', borderBottom: '1px solid #e5e7eb' };
-const footer: React.CSSProperties = { display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 10, padding: '14px 20px', borderTop: '1px solid #e5e7eb' };
+const footer: React.CSSProperties = { display: 'flex', alignItems: 'center', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 10, padding: '14px 20px', borderTop: '1px solid #e5e7eb' };
 const closeBtn: React.CSSProperties = { background: 'transparent', border: 'none', color: '#94a3b8', cursor: 'pointer', display: 'inline-flex' };
 const field: React.CSSProperties = { display: 'grid', gap: 5 };
 const label: React.CSSProperties = { fontSize: 12, color: '#5c6b7a', fontWeight: 600 };

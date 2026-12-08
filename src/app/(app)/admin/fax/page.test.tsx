@@ -32,9 +32,14 @@ beforeEach(() => {
   });
 });
 
+async function selectDrafts() {
+  fireEvent.click(await screen.findByRole('button', { name: /^Outbox/ }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Drafts (1)' }));
+}
+
 it('lists drafts and reopens one with the number saved but the confirmation blank', async () => {
   render(<FaxCenterPage />);
-  expect(await screen.findByText('Drafts (1)')).toBeInTheDocument();
+  await selectDrafts();
   fireEvent.click(screen.getByRole('button', { name: /Open to Send/ }));
   const dialog = screen.getByRole('dialog');
   expect(within(dialog).getByDisplayValue('Medical Records')).toBeInTheDocument();
@@ -45,6 +50,7 @@ it('lists drafts and reopens one with the number saved but the confirmation blan
 
 it('will not send a draft until the number is typed again', async () => {
   render(<FaxCenterPage />);
+  await selectDrafts();
   fireEvent.click(await screen.findByRole('button', { name: /Open to Send/ }));
   fireEvent.click(screen.getByRole('button', { name: /Send Fax/ }));
   expect(await screen.findByText('Type the fax number again to confirm it.')).toBeInTheDocument();
@@ -53,6 +59,7 @@ it('will not send a draft until the number is typed again', async () => {
 
 it('saves edits (keeping the saved PDF) before sending, then drops the draft from the list', async () => {
   render(<FaxCenterPage />);
+  await selectDrafts();
   fireEvent.click(await screen.findByRole('button', { name: /Open to Send/ }));
   fireEvent.change(screen.getByPlaceholderText("Retype, don't paste"), { target: { value: '4045550100' } });
   fireEvent.click(screen.getByRole('button', { name: /Send Fax/ }));
@@ -86,6 +93,7 @@ it('previews the whole fax from the window without sending or saving anything', 
     return base(url, options);
   });
   render(<FaxCenterPage />);
+  await selectDrafts();
   fireEvent.click(await screen.findByRole('button', { name: /Open to Send/ }));
   fireEvent.click(screen.getByRole('button', { name: /Preview Fax/ }));
   expect(await screen.findByText('Preview of Preview: Fax to Medical Records, Test Clinic')).toBeInTheDocument();
@@ -101,4 +109,33 @@ it('asks for a PDF before previewing an empty fax', async () => {
   fireEvent.click(screen.getByRole('button', { name: /Preview Fax/ }));
   expect(await screen.findByText('Add at least one PDF to preview the fax.')).toBeInTheDocument();
   expect(fetchMock.mock.calls.some(([u]) => u === '/api/fax/preview')).toBe(false);
+});
+
+it('filters the entire sent history across pages and reveals actions for the selected fax', async () => {
+  const faxes = Array.from({ length: 13 }, (_, i) => ({
+    id: String(i), recipientName: `Office ${i}`, toNumber: '4045550100', fileName: `record-${i}.pdf`,
+    regarding: 'Records request', pages: 1, sentStatus: i === 11 ? 'Failed' : 'Sent',
+    archived: i === 12, error: i === 11 ? 'Busy' : '', attempts: 1,
+  }));
+  const base = fetchMock.getMockImplementation()!;
+  fetchMock.mockImplementation(async (url: string, options?: RequestInit) => url === '/api/fax'
+    ? { ok: true, json: async () => ({ faxes, configured: true }) } : base(url, options));
+  render(<FaxCenterPage />);
+  expect(screen.queryByRole('searchbox')).not.toBeInTheDocument();
+  fireEvent.click(await screen.findByRole('button', { name: /Outbox.*1 failed/ }));
+  expect(screen.getByText('1–10 of 12')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+  expect(screen.getByText('11–12 of 12')).toBeInTheDocument();
+  fireEvent.change(screen.getByRole('combobox', { name: 'Delivery status' }), { target: { value: 'failed' } });
+  expect(screen.getByText('1–1 of 1')).toBeInTheDocument();
+  fireEvent.click(screen.getByText('Office 11'));
+  fireEvent.click(screen.getByRole('button', { name: 'View fax' }));
+  expect(screen.getByText('Preview of Fax to Office 11')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Resend' })).toBeEnabled();
+  fireEvent.change(screen.getByRole('combobox'), { target: { value: '' } });
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'record-12.pdf' } });
+  expect(screen.getByText('No faxes match these filters.')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('checkbox', { name: /Show archived/ }));
+  fireEvent.click(screen.getByText('Office 12'));
+  expect(screen.getByRole('button', { name: 'Restore' })).toBeEnabled();
 });
