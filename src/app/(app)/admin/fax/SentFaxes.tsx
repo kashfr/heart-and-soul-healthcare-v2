@@ -3,10 +3,12 @@ import { AlertTriangle, Archive, ArchiveRestore, CheckCircle2, ChevronDown, Cloc
 import { btn, btnSm } from '@/components/buttons';
 import { faxDeliveryState, type FaxDeliveryState, type OutboundFax } from '@/lib/faxShared';
 import { formatUSFaxNumber } from '@/lib/verbalOrderShared';
+import { withSelectChevron } from '@/lib/selectChevron';
 import { PPOT_REQUEST_LABEL } from '@/lib/ppotShared';
 import styles from './FaxCenter.module.css';
 
 const PAGE_SIZE = 10;
+const selectStyle = withSelectChevron({});
 const delivery = {
   sending: { bg: '#fef7e0', fg: '#805100', icon: Clock, label: 'Sending' },
   sent: { bg: '#e6f4ea', fg: '#216641', icon: CheckCircle2, label: 'Delivered' },
@@ -49,7 +51,7 @@ export default function SentFaxes({ faxes, busyId, configured, onView, onRetry, 
           <input type="search" aria-label="Search sent faxes" placeholder="Search recipient, number, subject or sender" value={query} onChange={e => { setQuery(e.target.value); setPage(1); }} />
         </div>
         <label>Delivery
-          <select aria-label="Delivery status" value={status} onChange={e => { setStatus(e.target.value as typeof status); setPage(1); }}>
+          <select style={selectStyle} aria-label="Delivery status" value={status} onChange={e => { setStatus(e.target.value as typeof status); setPage(1); }}>
             <option value="">All statuses</option>
             {Object.entries(delivery).map(([key, item]) => <option key={key} value={key}>{item.label}</option>)}
           </select>
