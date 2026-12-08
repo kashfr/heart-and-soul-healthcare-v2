@@ -3,30 +3,37 @@ import { canCreateClientFromReferral, canViewReferrals } from './referralPermiss
 import { mergeWithDefaults } from './settings';
 
 describe('referral client creation permission', () => {
-  it('preserves staff access but denies VAs by default', () => {
-    const settings = mergeWithDefaults(null).referralConversion;
-    expect(canCreateClientFromReferral(settings, 'a', 'admin')).toBe(true);
-    expect(canCreateClientFromReferral(settings, 's', 'supervisor')).toBe(true);
-    expect(canCreateClientFromReferral(settings, 'v', 'va')).toBe(false);
+  const access = { userUids: ['v', 'kate'] };
+  it('is off for everyone but admins by default', () => {
+    const settings = mergeWithDefaults(null);
+    expect(settings.referralConversion).toEqual({ userUids: [] });
+    expect(canCreateClientFromReferral(settings.referralConversion, settings.referralAccess, 'a', 'admin')).toBe(true);
+    expect(canCreateClientFromReferral(settings.referralConversion, access, 's', 'supervisor')).toBe(false);
+    expect(canCreateClientFromReferral(settings.referralConversion, access, 'v', 'va')).toBe(false);
+    expect(canCreateClientFromReferral(settings.referralConversion, access, 'kate', 'assistant')).toBe(false);
   });
-  it('grants only the selected VA and supports revocation', () => {
-    expect(canCreateClientFromReferral({ userUids: ['v'] }, 'v', 'va')).toBe(true);
-    expect(canCreateClientFromReferral({ userUids: ['v'] }, 'other', 'va')).toBe(false);
-    expect(canCreateClientFromReferral({ userUids: [] }, 'v', 'va')).toBe(false);
-    expect(canCreateClientFromReferral({ userUids: ['v'] }, 'v', 'nurse')).toBe(false);
-    expect(canCreateClientFromReferral({ userUids: ['v'] }, null, 'admin')).toBe(false);
+  it('grants only the checked assistant and supports revocation', () => {
+    expect(canCreateClientFromReferral({ userUids: ['v'] }, access, 'v', 'va')).toBe(true);
+    expect(canCreateClientFromReferral({ userUids: ['kate'] }, access, 'kate', 'assistant')).toBe(true);
+    expect(canCreateClientFromReferral({ userUids: ['v'] }, access, 'kate', 'assistant')).toBe(false);
+    expect(canCreateClientFromReferral({ userUids: [] }, access, 'v', 'va')).toBe(false);
+    expect(canCreateClientFromReferral({ userUids: ['v'] }, access, null, 'admin')).toBe(false);
   });
-  it('allows individual revocation and restoration for admins and supervisors', () => {
-    for (const role of ['admin', 'supervisor'] as const) {
-      expect(canCreateClientFromReferral({ userUids: ['staff'], excludedUserUids: ['staff'] }, 'staff', role)).toBe(false);
-      expect(canCreateClientFromReferral({ userUids: [], excludedUserUids: [] }, 'staff', role)).toBe(true);
-    }
-    expect(canCreateClientFromReferral({ userUids: ['v'], excludedUserUids: ['v'] }, 'v', 'va')).toBe(false);
+  it('needs Referrals Access as well as the check', () => {
+    expect(canCreateClientFromReferral({ userUids: ['v'] }, { userUids: [] }, 'v', 'va')).toBe(false);
+    expect(canCreateClientFromReferral({ userUids: ['v'] }, undefined, 'v', 'va')).toBe(false);
+    expect(canCreateClientFromReferral({ userUids: ['v'] }, { userUids: ['kate'] }, 'v', 'va')).toBe(false);
   });
-  it('fails closed for old or malformed persisted settings', () => {
+  it('never opens to supervisors or nurses, who have no Referrals page', () => {
+    expect(canCreateClientFromReferral({ userUids: ['s'] }, { userUids: ['s'] }, 's', 'supervisor')).toBe(false);
+    expect(canCreateClientFromReferral({ userUids: ['n'] }, { userUids: ['n'] }, 'n', 'nurse')).toBe(false);
+  });
+  it('ignores the retired exclusion list and fails closed for malformed settings', () => {
+    const merged = mergeWithDefaults({ referralConversion: { userUids: [' v ', 'v', 123], excludedUserUids: ['a'] } });
+    expect(merged.referralConversion).toEqual({ userUids: ['v'] });
+    expect(canCreateClientFromReferral(merged.referralConversion, access, 'a', 'admin')).toBe(true);
     expect(mergeWithDefaults({ referralConversion: { userUids: null } }).referralConversion.userUids).toEqual([]);
-    expect(mergeWithDefaults({ referralConversion: { userUids: [' v ', 'v', 123] } }).referralConversion.userUids).toEqual(['v']);
-    expect(canCreateClientFromReferral(undefined, 'v', 'va')).toBe(false);
+    expect(canCreateClientFromReferral(undefined, access, 'v', 'va')).toBe(false);
   });
 });
 
@@ -58,9 +65,5 @@ describe('referrals access', () => {
   it('cleans a malformed saved list and treats a non-list as empty', () => {
     expect(mergeWithDefaults({ referralAccess: { userUids: [' kate ', 'kate', 5] } }).referralAccess.userUids).toEqual(['kate']);
     expect(mergeWithDefaults({ referralAccess: { userUids: 'kate' } }).referralAccess.userUids).toEqual([]);
-  });
-  it('lets a granted assistant create client records only when individually checked', () => {
-    expect(canCreateClientFromReferral({ userUids: ['kate'] }, 'kate', 'assistant')).toBe(true);
-    expect(canCreateClientFromReferral({ userUids: [] }, 'kate', 'assistant')).toBe(false);
   });
 });

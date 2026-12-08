@@ -13,7 +13,7 @@ import { AssistantAccessGate, useAssistantGrant } from './AssistantAccessGate';
 
 function Probe() {
   const { isAssistant, grant } = useAssistantGrant();
-  return <div>probe:{String(isAssistant)}:{grant ? grant.scope : 'none'}</div>;
+  return <div>probe:{String(isAssistant)}:{grant ? grant.programs.join('+') || grant.scope : 'none'}</div>;
 }
 
 beforeEach(() => {

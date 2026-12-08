@@ -145,7 +145,7 @@ describe('grouped sidebar navigation', () => {
     openAll();
     expect(leafPaths()).toEqual(['/admin', '/admin/referrals', '/admin/agencies', '/admin/edwp-consents']);
     state.settings.fax.userUids = ['assistant-one'];
-    state.settings.assistantClients.grants = [{ uid: 'assistant-one', scope: 'gapp', editInfo: true, uploadDocuments: true }];
+    state.settings.assistantClients.grants = [{ uid: 'assistant-one', scope: 'programs', programs: ['gapp'], editInfo: true, uploadDocuments: true }];
     rerender(shell());
     openAll();
     expect(leafPaths()).toEqual(['/admin', '/admin/clients', '/admin/referrals', '/admin/agencies', '/admin/edwp-consents', '/admin/fax', '/admin/esign']);

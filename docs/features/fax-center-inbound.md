@@ -41,7 +41,7 @@ open PPOT requests (`ppotCandidateKeys`) and open verbal orders
 
 ## Creating the client record from a referral
 
-"Create Client Record" on the referral card (permitted admins, supervisors, and individually authorized VAs) calls
+"Create Client Record" on the referral card (admins, and assistants with Referrals Access who are individually checked) calls
 `convertReferralToClient()` in `src/lib/referralConvertServer.ts`. It does what
 the Clients page does by hand: the directory doc with the next record number
 from `counters/patients`, the clinical profile (physician, Medicaid ID), then
@@ -183,19 +183,23 @@ The opaque revision token includes both the file path and the latest revision
 id. Detail edits and PDF replacements advance that id; replace, edit, and undo
 all reject stale versions. Existing records without a revision id remain valid.
 
-Admins grant individual VAs access under Settings > Create Client Records from Referrals.
-`referralConversion.userUids` defaults to an empty list; both preview and conversion
-endpoints check the current server settings on every request. Revocation takes
-effect server-side immediately. This grant does not expand Firestore clinical
+Settings > Create Client Records from Referrals is opt-in (December 2026).
+Admins can always create a client record. Nobody else can by default: an
+assistant of either role needs Referrals Access AND her own check in this
+section (`referralConversion.userUids`, empty by default). Supervisors and
+nurses have no Referrals page and cannot be granted it. One rule,
+`canCreateClientFromReferral(referralConversion, referralAccess, uid, role)`,
+decides it for the button on the referral card, the Settings checkboxes, and
+both the preview and conversion endpoints, which read the current server
+settings on every request, so a revocation (of either setting) takes effect
+at once. The Settings list shows assistants only; one without Referrals
+Access is disabled with "Needs Referrals Access", and her saved check comes
+back when that access does. This grant does not expand Firestore clinical
 read permissions or general client-edit permissions.
 
-The referral creation picker lists active admins, supervisors, and VAs together.
-Admins and supervisors start checked with a default-access note. Unchecking any
-individual stores their UID in `referralConversion.excludedUserUids`, which overrides
-role-based access and VA grants on both preview and conversion. Checking them again
-removes that exclusion (and grants VA access where needed). Missing exclusions
-preserve existing permissions. Only admins can edit these settings; an admin whose
-conversion access is removed can still manage settings and restore that access.
+Until December 2026 admins and supervisors had this by role and could be
+individually excluded through `referralConversion.excludedUserUids`. That
+list is no longer read; a value left in `settings/global` is ignored.
 
 ## Uploading to a referral (no fax involved)
 

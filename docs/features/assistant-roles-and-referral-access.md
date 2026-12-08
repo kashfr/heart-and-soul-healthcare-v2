@@ -44,10 +44,11 @@ by:
   and the provider-list test email, through `requireReferralAccess`
   (`src/lib/referralAccessServer.ts`), which reads the setting live on each
   call. Pass `{ supervisor: true }` only on the routes supervisors already
-  used (referral documents, signed-PPOT undo, convert).
+  used (referral documents, signed-PPOT undo).
 
 Creating a client record from a referral needs both Referrals Access and the
-separate Create Client Records from Referrals check.
+separate Create Client Records from Referrals check, which is opt-in for
+everyone but admins (see fax-center-inbound.md).
 
 Not covered by this toggle: the Fax Center can file an incoming fax to a
 referral and send PPOT/ROI faxes for one. That stays behind the Fax Center

@@ -35,7 +35,7 @@ export interface UserProfile {
   /** Assistants and virtual assistants only: the Settings > Assistant Client Access grant,
       mirrored here by the settings route so the Firestore and Storage rules
       can read it from the profile. Absent when she has no client access. */
-  clientAccess?: { scope: 'gapp' | 'all'; editInfo: boolean; uploadDocuments: boolean };
+  clientAccess?: { scope: 'all' | 'programs' | 'gapp'; programs?: string[]; editInfo: boolean; uploadDocuments: boolean };
 }
 
 export async function getUserProfile(uid: string): Promise<UserProfile | null> {

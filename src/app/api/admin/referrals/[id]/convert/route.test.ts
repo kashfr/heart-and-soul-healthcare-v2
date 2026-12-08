@@ -26,13 +26,13 @@ it('blocks both preview and create for an unselected VA before reading referral 
   expect(convertReferralToClient).not.toHaveBeenCalled();
 });
 it('permits the selected VA and checks revocation again at submission', async () => {
-  vi.mocked(getServerSettings).mockResolvedValueOnce({ ...DEFAULT_SETTINGS, referralConversion: { userUids: ['va1'] } });
+  vi.mocked(getServerSettings).mockResolvedValueOnce({ ...DEFAULT_SETTINGS, referralAccess: { userUids: ['va1'] }, referralConversion: { userUids: ['va1'] } });
   expect((await GET(request(), { params })).status).toBe(200);
   expect((await POST(request(), { params })).status).toBe(403);
   expect(convertReferralToClient).not.toHaveBeenCalled();
 });
 it('passes the authorized VA identity to the conversion audit', async () => {
-  vi.mocked(getServerSettings).mockResolvedValue({ ...DEFAULT_SETTINGS, referralConversion: { userUids: ['va1'] } });
+  vi.mocked(getServerSettings).mockResolvedValue({ ...DEFAULT_SETTINGS, referralAccess: { userUids: ['va1'] }, referralConversion: { userUids: ['va1'] } });
   expect((await POST(request(), { params })).status).toBe(200);
   expect(convertReferralToClient).toHaveBeenCalledWith('referral1', {}, expect.objectContaining({ uid: 'va1', role: 'va' }));
 });
@@ -43,12 +43,18 @@ it('still rejects inactive or unauthenticated users through the shared guard', a
   expect(convertReferralToClient).not.toHaveBeenCalled();
 });
 
-it.each(['admin', 'supervisor'] as const)('enforces %s revocation on preview and submission', async (role) => {
-  vi.mocked(requireReferralAccess).mockResolvedValue({ uid: 'staff', role, profile: { displayName: 'Staff' } } as AuthedCaller);
-  vi.mocked(getServerSettings).mockResolvedValueOnce({ ...DEFAULT_SETTINGS, referralConversion: { userUids: [] } });
+it('always permits an admin and refuses a supervisor even when listed', async () => {
+  vi.mocked(requireReferralAccess).mockResolvedValue({ uid: 'staff', role: 'admin', profile: { displayName: 'Staff' } } as AuthedCaller);
   expect((await GET(request(), { params })).status).toBe(200);
-  vi.mocked(getServerSettings).mockResolvedValue({ ...DEFAULT_SETTINGS, referralConversion: { userUids: [], excludedUserUids: ['staff'] } });
+  vi.mocked(requireReferralAccess).mockResolvedValue({ uid: 'staff', role: 'supervisor', profile: { displayName: 'Staff' } } as AuthedCaller);
+  vi.mocked(getServerSettings).mockResolvedValue({ ...DEFAULT_SETTINGS, referralAccess: { userUids: ['staff'] }, referralConversion: { userUids: ['staff'] } });
   expect((await GET(request(), { params })).status).toBe(403);
+  expect((await POST(request(), { params })).status).toBe(403);
+  expect(convertReferralToClient).not.toHaveBeenCalled();
+});
+
+it('refuses a checked assistant who has lost Referrals Access', async () => {
+  vi.mocked(getServerSettings).mockResolvedValue({ ...DEFAULT_SETTINGS, referralAccess: { userUids: [] }, referralConversion: { userUids: ['va1'] } });
   expect((await POST(request(), { params })).status).toBe(403);
   expect(convertReferralToClient).not.toHaveBeenCalled();
 });

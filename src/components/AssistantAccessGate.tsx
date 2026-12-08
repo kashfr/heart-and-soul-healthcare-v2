@@ -45,7 +45,7 @@ export function AssistantAccessGate({ children }: { children: ReactNode }) {
       ? 'Client access has not been enabled for this assistant. Exit View As and enable it under Settings > Assistant Client Access.'
       : 'Client access has not been enabled for your account. Ask your administrator to enable Assistant Client Access in Settings.'}</div></div>;
   }
-  return <Fragment key={`${uid}:${grant.scope}:${grant.editInfo}:${grant.uploadDocuments}`}>{children}</Fragment>;
+  return <Fragment key={`${uid}:${grant.scope}:${grant.programs.join(',')}:${grant.editInfo}:${grant.uploadDocuments}`}>{children}</Fragment>;
 }
 
 const page: CSSProperties = { paddingBlock: '24px 48px' };
