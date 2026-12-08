@@ -50,3 +50,6 @@ GROOMING-DEFECT-INCIDENT-*.md
 /functions/node_modules/
 firebase-debug.log
 firestore-debug.log
+
+# Locally served PDF.js worker, decoders and fonts, copied before dev/build
+/public/pdfjs/
