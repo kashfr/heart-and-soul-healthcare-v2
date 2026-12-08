@@ -618,6 +618,9 @@ export function AppShell({ children }: { children: ReactNode }) {
           top: 0;
           align-self: flex-start;
           height: 100vh;
+          /* Fit the visible viewport so the sticky rail can stay at the top
+             at the end of the page, even with tablet browser controls open. */
+          height: 100dvh;
           z-index: 70;
           transition: width 0.18s ease;
         }
@@ -872,7 +875,6 @@ export function AppShell({ children }: { children: ReactNode }) {
             top: 0;
             left: 0;
             bottom: 0;
-            height: 100vh;
             transform: translateX(-100%);
             transition: transform 0.22s ease;
           }
