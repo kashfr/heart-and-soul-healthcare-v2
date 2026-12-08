@@ -15,7 +15,7 @@ beforeEach(() => {
 });
 afterEach(() => vi.restoreAllMocks());
 it('confirms the physician and number, then submits the follow-up action', async () => {
-  render(<PpotInbox refreshKey={0} />);
+  render(<PpotInbox refreshKey={0} view="waiting" onCounts={vi.fn()} onFollowupSent={vi.fn()} />);
   fireEvent.click(await screen.findByRole('button', { name: 'Send Follow-up Fax' }));
   expect(screen.getByRole('dialog')).toHaveTextContent('Test Physician');
   expect(screen.getByRole('dialog')).toHaveTextContent('(770) 555-0100');
@@ -26,7 +26,7 @@ it('confirms the physician and number, then submits the follow-up action', async
 });
 it('does not submit when staff cancel confirmation', async () => {
   vi.mocked(window.confirm).mockReturnValue(false);
-  render(<PpotInbox refreshKey={0} />);
+  render(<PpotInbox refreshKey={0} view="waiting" onCounts={vi.fn()} onFollowupSent={vi.fn()} />);
   fireEvent.click(await screen.findByRole('button', { name: 'Send Follow-up Fax' }));
   fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
@@ -34,6 +34,6 @@ it('does not submit when staff cancel confirmation', async () => {
 });
 it('disables follow-up sending when the server has no fax credentials', async () => {
   fetchMock.mockResolvedValue({ ok: true, json: async () => ({ faxConfigured: false, openRequests: [row] }) });
-  render(<PpotInbox refreshKey={0} />);
+  render(<PpotInbox refreshKey={0} view="waiting" onCounts={vi.fn()} onFollowupSent={vi.fn()} />);
   expect(await screen.findByRole('button', { name: 'Send Follow-up Fax' })).toBeDisabled();
 });
