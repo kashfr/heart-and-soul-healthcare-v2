@@ -74,6 +74,9 @@ export const PROGRAMS: ProgramDef[] = [
 
 export interface ServiceLevelDef {
   id: string;
+  /** The programs that offer this level; the client form lists only these
+   *  once a program is chosen. */
+  programs: string[];
   label: string;
   full: string;
   /**
@@ -90,6 +93,7 @@ export interface ServiceLevelDef {
 export const SERVICE_LEVELS: ServiceLevelDef[] = [
   {
     id: 'rn-oversight',
+    programs: ['now-comp'],
     label: 'RN oversight only',
     full: 'RN oversight only, no daily direct-care nursing',
     badge: null,
@@ -99,6 +103,7 @@ export const SERVICE_LEVELS: ServiceLevelDef[] = [
   },
   {
     id: 'rn-lpn-daily',
+    programs: ['now-comp'],
     label: 'RN oversight + daily LPN',
     full: 'RN oversight plus daily LPN services',
     badge: 'DAILY LPN',
@@ -108,6 +113,7 @@ export const SERVICE_LEVELS: ServiceLevelDef[] = [
   },
   {
     id: 'skilled-nursing-shifts',
+    programs: ['gapp'],
     label: 'Daily skilled nursing shifts',
     full: 'Daily skilled nursing shifts (RN/LPN shift coverage), the GAPP staffing model',
     badge: 'SHIFT NURSING',
@@ -119,6 +125,7 @@ export const SERVICE_LEVELS: ServiceLevelDef[] = [
     // EDWP skilled nursing and ICWP skilled nursing are billed by the visit,
     // not as shifts; NOW/COMP nursing can be too.
     id: 'skilled-nursing-visits',
+    programs: ['now-comp', 'edwp', 'icwp'],
     label: 'Skilled nursing visits',
     full: 'Intermittent skilled nursing visits (RN/LPN, by the visit rather than by the shift)',
     badge: 'NURSE VISITS',
@@ -131,6 +138,7 @@ export const SERVICE_LEVELS: ServiceLevelDef[] = [
     // personal support and extended personal support, ICWP personal support,
     // and NOW/COMP community living support.
     id: 'personal-support',
+    programs: ['now-comp', 'gapp', 'edwp', 'icwp'],
     label: 'Personal support (aide or family caregiver)',
     full: 'Personal support services by an aide or family caregiver, supervised by a nurse; no direct-care nursing',
     badge: 'PERSONAL SUPPORT',
@@ -146,6 +154,25 @@ export function getProgram(id: string | undefined): ProgramDef | undefined {
 
 export function getServiceLevel(id: string | undefined): ServiceLevelDef | undefined {
   return id ? SERVICE_LEVELS.find((s) => s.id === id) : undefined;
+}
+
+/**
+ * The service levels to offer on the client form for a program: the ones that
+ * program covers, or all of them while no program is chosen. A level already
+ * on the record that the program does not cover is kept at the end, so an
+ * existing client's value is never silently dropped from the list.
+ */
+export function serviceLevelsFor(program: string | undefined, current?: string): ServiceLevelDef[] {
+  if (!getProgram(program)) return SERVICE_LEVELS;
+  const offered = SERVICE_LEVELS.filter((s) => s.programs.includes(program as string));
+  const kept = current ? getServiceLevel(current) : undefined;
+  return kept && !offered.includes(kept) ? [...offered, kept] : offered;
+}
+
+/** Whether a program covers a service level (true while either is unset or unknown). */
+export function programOffersLevel(program: string | undefined, serviceLevel: string | undefined): boolean {
+  const level = getServiceLevel(serviceLevel);
+  return !getProgram(program) || !level || level.programs.includes(program as string);
 }
 
 /** Label for a program id, falling back to the raw value so unknown ids stay visible. */

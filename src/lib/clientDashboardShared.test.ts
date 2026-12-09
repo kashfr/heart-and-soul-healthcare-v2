@@ -8,6 +8,7 @@ import {
   dateCurrency,
   daysBetweenISO,
   documentCurrency,
+  planOfTreatmentCurrency,
   largestGapDays,
   latestCompletedVisitISO,
   lastDocumentedVisit,
@@ -691,5 +692,30 @@ describe('outOfWindowDoseCount', () => {
     expect(outOfWindowDoseCount([adm({ actualTime: '22:00' })], [evening, dayNote], '2026-08-01', '2026-08-31')).toBe(0);
     expect(outOfWindowDoseCount([adm({ actualTime: '10:00' })], [evening, dayNote], '2026-08-01', '2026-08-31')).toBe(0);
     expect(outOfWindowDoseCount([adm({ actualTime: '17:00' })], [evening, dayNote], '2026-08-01', '2026-08-31')).toBe(1);
+  });
+});
+
+describe('planOfTreatmentCurrency', () => {
+  const run = (docs: Parameters<typeof planOfTreatmentCurrency>[0], today = '2026-12-09') => planOfTreatmentCurrency(docs, 183, 30, today);
+
+  it('reads the newest signed plan of treatment and ignores other documents', () => {
+    const r = run([
+      { category: 'ISP / Plan of Treatment', docDate: '2026-09-01' },
+      { category: 'Physician Orders', docDate: '2026-12-01' },
+      { category: 'Miscellaneous', docDate: '2026-10-15', title: 'Signed PPOT Appendix T' },
+    ]);
+    expect(r).toMatchObject({ status: 'good', newestDateISO: '2026-10-15' });
+  });
+
+  it('turns amber in the last 30 days and red past 6 months', () => {
+    expect(run([{ category: 'ISP / Plan of Treatment', docDate: '2026-07-01' }]).status).toBe('warn');
+    expect(run([{ category: 'ISP / Plan of Treatment', docDate: '2026-05-01' }]).status).toBe('bad');
+  });
+
+  it('skips archived documents and ones marked as not a plan of treatment', () => {
+    expect(run([
+      { category: 'ISP / Plan of Treatment', docDate: '2026-11-01', archived: true },
+      { category: 'ISP / Plan of Treatment', docDate: '2026-11-02', ppotCheck: 'no' },
+    ]).status).toBe('none');
   });
 });

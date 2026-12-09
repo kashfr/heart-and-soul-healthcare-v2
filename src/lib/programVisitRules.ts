@@ -52,6 +52,19 @@ export function supervisoryRule(program: string | undefined | null, serviceLevel
 export const supervisoryIntervalDays = (program: string | undefined | null, serviceLevel?: string | null): number =>
   supervisoryRule(program, serviceLevel).days;
 
+/**
+ * The physician-order document Survey Readiness checks, by program. Only GAPP
+ * has one the portal can date: the Physician Plan of Treatment (Appendix T),
+ * signed at the start and at every recertification (GAPP manual 913), with no
+ * authorization longer than 6 months (manual 805). The CMS-485 plan of care is
+ * a Medicare home health form none of the agency's programs uses, so no other
+ * program gets this check.
+ */
+export const PLAN_OF_TREATMENT_MAX_DAYS = 183;
+/** The card turns amber this many days before the plan is 6 months old. */
+export const PLAN_OF_TREATMENT_SOON_DAYS = 30;
+export const planOfTreatmentExpected = (program: string | undefined | null): boolean => program === 'gapp';
+
 /** Days between RN oversight visits where they apply (DBHDD policy 02-808). */
 export const RN_OVERSIGHT_DAYS = 30;
 

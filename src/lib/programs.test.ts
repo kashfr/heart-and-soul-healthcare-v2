@@ -2,6 +2,8 @@ import { describe, it, expect } from 'vitest';
 import {
   PROGRAMS,
   SERVICE_LEVELS,
+  programOffersLevel,
+  serviceLevelsFor,
   getProgram,
   getServiceLevel,
   programLabel,
@@ -82,5 +84,32 @@ describe('matchesClassification', () => {
   it('never hides an unclassified client inside a specific group', () => {
     expect(matchesClassification(unset, { program: 'now-comp' })).toBe(false);
     expect(matchesClassification({ program: 'gapp' }, { serviceLevel: 'rn-oversight' })).toBe(false);
+  });
+});
+
+describe('service levels by program', () => {
+  const ids = (program: string, current?: string) => serviceLevelsFor(program, current).map((s) => s.id);
+
+  it('offers only the levels a program covers', () => {
+    expect(ids('gapp')).toEqual(['skilled-nursing-shifts', 'personal-support']);
+    expect(ids('now-comp')).toEqual(['rn-oversight', 'rn-lpn-daily', 'skilled-nursing-visits', 'personal-support']);
+    expect(ids('edwp')).toEqual(['skilled-nursing-visits', 'personal-support']);
+    expect(ids('icwp')).toEqual(['skilled-nursing-visits', 'personal-support']);
+  });
+
+  it('offers everything while no program is chosen, and every level belongs to a real program', () => {
+    expect(serviceLevelsFor('')).toEqual(SERVICE_LEVELS);
+    for (const s of SERVICE_LEVELS) {
+      expect(s.programs.length).toBeGreaterThan(0);
+      for (const p of s.programs) expect(PROGRAMS.some((x) => x.id === p)).toBe(true);
+    }
+  });
+
+  it('keeps a level already on the record even when the program does not cover it', () => {
+    expect(ids('gapp', 'rn-lpn-daily')).toEqual(['skilled-nursing-shifts', 'personal-support', 'rn-lpn-daily']);
+    expect(programOffersLevel('gapp', 'rn-lpn-daily')).toBe(false);
+    expect(programOffersLevel('gapp', 'skilled-nursing-shifts')).toBe(true);
+    expect(programOffersLevel('', 'rn-lpn-daily')).toBe(true);
+    expect(programOffersLevel('gapp', '')).toBe(true);
   });
 });

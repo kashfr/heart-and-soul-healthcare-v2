@@ -210,6 +210,7 @@ export function careTeamFromNotes(
 // MAR compliance. Structural types mirror MarOrder / MarAdministration without
 // importing the Firebase-backed module.
 import { classifyDoseAgainstShiftSet } from './marShared';
+import { looksLikePpot } from './ppotShared';
 // ---------------------------------------------------------------------------
 
 export interface DashOrder {
@@ -409,6 +410,32 @@ export function documentCurrency(
     .sort();
   if (dates.length === 0) return { status: 'none', daysSince: null, newestDateISO: '' };
   return dateCurrency(dates[dates.length - 1], maxAgeDays, todayISO);
+}
+
+/**
+ * Currency of a GAPP client's signed Physician Plan of Treatment (Appendix T):
+ * the newest document that reads as one (looksLikePpot: the plan-of-treatment
+ * category, or a title or file name that says so) and that nobody has marked
+ * "not a plan of treatment". Good until 30 days before `maxAgeDays`, amber
+ * through `maxAgeDays` (a renewal is coming), red after.
+ */
+export function planOfTreatmentCurrency(
+  docs: Array<DashDocument & { title?: string; fileName?: string; ppotCheck?: string; ppotRequestKey?: string }>,
+  maxAgeDays: number,
+  soonDays: number,
+  todayISO: string,
+): DocumentCurrency {
+  const dates = docs
+    .filter((d) => !d.archived && d.ppotCheck !== 'no' && /^\d{4}-\d{2}-\d{2}$/.test(d.docDate || ''))
+    .filter((d) => !!d.ppotRequestKey || d.ppotCheck === 'yes' || looksLikePpot(d))
+    .map((d) => d.docDate)
+    .filter((iso) => iso <= todayISO)
+    .sort();
+  if (dates.length === 0) return { status: 'none', daysSince: null, newestDateISO: '' };
+  const newestDateISO = dates[dates.length - 1];
+  const daysSince = Math.round((Date.parse(`${todayISO}T00:00:00Z`) - Date.parse(`${newestDateISO}T00:00:00Z`)) / 86_400_000);
+  const status = daysSince > maxAgeDays ? 'bad' : daysSince > maxAgeDays - soonDays ? 'warn' : 'good';
+  return { status, daysSince, newestDateISO };
 }
 
 // ---------------------------------------------------------------------------

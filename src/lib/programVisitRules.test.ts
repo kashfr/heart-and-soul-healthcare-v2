@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { rnOversightExpected, supervisoryIntervalDays, supervisoryRule } from './programVisitRules';
+import { planOfTreatmentExpected, rnOversightExpected, supervisoryIntervalDays, supervisoryRule } from './programVisitRules';
 
 describe('program visit rules', () => {
   it('uses each program\'s own supervisory interval', () => {
@@ -30,5 +30,10 @@ describe('program visit rules', () => {
     expect(rnOversightExpected({ program: 'icwp', serviceLevel: 'rn-oversight' })).toBe(true);
     expect(rnOversightExpected({ program: 'gapp', serviceLevel: 'skilled-nursing-shifts', hasOversightAuthorization: true })).toBe(true);
     expect(rnOversightExpected({})).toBe(false);
+  });
+
+  it('checks the physician plan of treatment for GAPP only', () => {
+    expect(planOfTreatmentExpected('gapp')).toBe(true);
+    for (const p of ['now-comp', 'edwp', 'icwp', '', undefined]) expect(planOfTreatmentExpected(p)).toBe(false);
   });
 });

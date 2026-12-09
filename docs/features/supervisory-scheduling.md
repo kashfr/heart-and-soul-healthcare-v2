@@ -16,7 +16,11 @@
 > oversight service level on a program other than GAPP, or an oversight hours
 > authorization; never GAPP otherwise). The supervisor's monthly oversight
 > reminder uses the same test. For other clients
-> the readiness card says "Not required" and nothing is flagged. Visits
+> the RN Oversight card is left off Survey Readiness and nothing is flagged.
+> (Survey Readiness also leaves off medication cards with nothing to check
+> and names every hidden card in one line under the grid. The old "Plan of
+> Care (485)" card is now "Physician Plan of Treatment": GAPP only, reading
+> the newest signed Appendix T on file, amber at 5 months and red past 6.) Visits
 > already on the calendar are not moved; the new interval applies from the
 > next filing or sweep.
 Every client gets a supervisory visit every 30 days (the owner's rule,
