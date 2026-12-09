@@ -263,9 +263,10 @@ export async function scheduleNextSupervisoryVisit(
   todayISO: string,
   /** The client's program, which sets the interval (programVisitRules.ts). */
   program: string = '',
+  serviceLevel: string = '',
 ): Promise<string> {
   if (!patientId || !filedISO) return '';
-  const intervalDays = supervisoryIntervalDays(program);
+  const intervalDays = supervisoryIntervalDays(program, serviceLevel);
   const next = nextVisitAfterFiling(await getVisitsForPatient(patientId), filedISO, todayISO, intervalDays);
   if (!next) return '';
   const visitId = await addVisit(

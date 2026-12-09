@@ -6,7 +6,9 @@
 > (monthly RN supervisory assessment of each LPN, manual 901.9), NOW/COMP 92
 > (the waiver manual defers to Private Home Care Rule 111-8-65-.10), ICWP 90
 > (manual 902.2.7), EDWP 62 (Personal Support Services 1407.1.1, the tighter
-> of its two intervals), and 30 when the client has no program set. Wherever
+> of its two intervals), and 30 when the client has no program set. One
+> service level refines this: a GAPP client at "Personal support (aide or
+> family caregiver)" is due every 14 days (manual 919). Wherever
 > this note says "30 days", read "the client's program interval". The numbers
 > live in `src/lib/programVisitRules.ts`; the sweep, the next visit after
 > filing, and the Survey Readiness card all read them from there. The same

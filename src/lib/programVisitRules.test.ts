@@ -7,6 +7,12 @@ describe('program visit rules', () => {
     expect(supervisoryIntervalDays('now-comp')).toBe(92);
     expect(supervisoryIntervalDays('icwp')).toBe(90);
     expect(supervisoryIntervalDays('edwp')).toBe(62);
+    // GAPP personal support is supervised every two weeks; other programs keep their own interval.
+    expect(supervisoryIntervalDays('gapp', 'personal-support')).toBe(14);
+    expect(supervisoryIntervalDays('gapp', 'skilled-nursing-shifts')).toBe(30);
+    expect(supervisoryIntervalDays('icwp', 'personal-support')).toBe(90);
+    expect(rnOversightExpected({ program: 'edwp', serviceLevel: 'personal-support' })).toBe(false);
+    expect(rnOversightExpected({ program: 'icwp', serviceLevel: 'skilled-nursing-visits' })).toBe(false);
   });
 
   it('keeps the 30-day baseline for a client with no program', () => {

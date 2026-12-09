@@ -61,7 +61,7 @@ export interface Patient {
    */
   program?: string;
   /**
-   * Staffing model ('rn-oversight' | 'rn-lpn-daily'). Orthogonal to program:
+   * Staffing model (an id from SERVICE_LEVELS in programs.ts). Orthogonal to program:
    * it sets the expected visit cadence and whether daily notes and an active
    * MAR should exist.
    */

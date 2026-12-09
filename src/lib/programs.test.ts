@@ -19,11 +19,13 @@ describe('program catalog', () => {
     expect(new Set(SERVICE_LEVELS.map((s) => s.id)).size).toBe(SERVICE_LEVELS.length);
   });
 
-  it('carries all three staffing models', () => {
+  it('carries every staffing model the programs cover', () => {
     expect(SERVICE_LEVELS.map((s) => s.id)).toEqual([
       'rn-oversight',
       'rn-lpn-daily',
       'skilled-nursing-shifts',
+      'skilled-nursing-visits',
+      'personal-support',
     ]);
   });
 
@@ -31,6 +33,8 @@ describe('program catalog', () => {
     expect(SERVICE_LEVELS.filter((s) => s.badge).map((s) => s.badge)).toEqual([
       'DAILY LPN',
       'SHIFT NURSING',
+      'NURSE VISITS',
+      'PERSONAL SUPPORT',
     ]);
     expect(getServiceLevel('rn-oversight')?.badge).toBeNull();
   });

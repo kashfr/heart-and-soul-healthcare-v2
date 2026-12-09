@@ -21,10 +21,9 @@
  *  - No program on the record: 30 days, the agency's earlier rule, until the
  *    client is classified.
  *
- * GAPP personal support (aide or family caregiver) is supervised every two
- * weeks (manual 919). The record does not say which GAPP service a client
- * has; the agency's GAPP clients are skilled nursing, so 30 is used. Revisit
- * if a GAPP personal support client is admitted.
+ * The service level refines one case: GAPP personal support (aide or family
+ * caregiver) is supervised every two weeks (manual 919), so a GAPP client at
+ * the 'personal-support' level is due every 14 days.
  */
 
 export interface SupervisoryRule {
@@ -43,11 +42,15 @@ const SUPERVISORY_RULES: Record<string, SupervisoryRule> = {
   edwp: { days: 62, basis: 'EDWP Personal Support Services 1407.1.1' },
 };
 
-export function supervisoryRule(program: string | undefined | null): SupervisoryRule {
+const GAPP_PERSONAL_SUPPORT: SupervisoryRule = { days: 14, basis: 'GAPP personal support supervision every 2 weeks, manual 919' };
+
+export function supervisoryRule(program: string | undefined | null, serviceLevel?: string | null): SupervisoryRule {
+  if (program === 'gapp' && serviceLevel === 'personal-support') return GAPP_PERSONAL_SUPPORT;
   return SUPERVISORY_RULES[String(program || '')] ?? DEFAULT_RULE;
 }
 
-export const supervisoryIntervalDays = (program: string | undefined | null): number => supervisoryRule(program).days;
+export const supervisoryIntervalDays = (program: string | undefined | null, serviceLevel?: string | null): number =>
+  supervisoryRule(program, serviceLevel).days;
 
 /** Days between RN oversight visits where they apply (DBHDD policy 02-808). */
 export const RN_OVERSIGHT_DAYS = 30;

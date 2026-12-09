@@ -368,7 +368,7 @@ export async function sweepSupervisoryVisits(todayISO: string): Promise<{ create
     // Not started yet: nothing is due.
     if (typeof x.serviceStartedOn === 'string' && x.serviceStartedOn > todayISO) continue;
     try {
-      const action = dailySupervisoryAction({ visits: visitsByPatient.get(p.id) ?? [], lastVisitISO: lastByPatient.get(p.id) || '', todayISO, intervalDays: supervisoryIntervalDays(String(x.program || '')) });
+      const action = dailySupervisoryAction({ visits: visitsByPatient.get(p.id) ?? [], lastVisitISO: lastByPatient.get(p.id) || '', todayISO, intervalDays: supervisoryIntervalDays(String(x.program || ''), String(x.serviceLevel || '')) });
       if (action.kind === 'none') continue;
       if (action.kind === 'reoffer') {
         const r = await offerVisitToSupervisors(action.visit.id, by, { todayISO });

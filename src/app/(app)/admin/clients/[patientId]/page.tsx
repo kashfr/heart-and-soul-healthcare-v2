@@ -345,7 +345,7 @@ function ClientDashboardInner() {
   // Supervisory currency counts BOTH evidence sources: uploaded visit forms
   // (docDate) and visits marked completed on the schedule — whichever is
   // fresher wins.
-  const supRule = supervisoryRule(patient?.program);
+  const supRule = supervisoryRule(patient?.program, patient?.serviceLevel);
   const SUPERVISORY_MAX_DAYS = supRule.days;
   const supCurrency = useMemo(
     () =>

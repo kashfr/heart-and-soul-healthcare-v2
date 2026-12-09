@@ -722,6 +722,7 @@ function SupervisoryVisitPageInner() {
           `${profile?.displayName || user?.email || ''}${credential ? `, ${credential}` : ''}`,
           todayLocal,
           String(values.q2_program || ''),
+          String(values.q2_serviceLevel || ''),
         );
       } catch (err) {
         console.warn('Scheduling the next supervisory visit failed (non-fatal):', err);

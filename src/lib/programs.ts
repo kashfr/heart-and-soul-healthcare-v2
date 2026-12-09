@@ -9,7 +9,9 @@
 //   serviceLevel — what staffing and documentation cadence to expect. Oversight
 //                  only means roughly monthly RN visits; daily LPN means daily
 //                  notes and an active MAR; shift nursing means continuous
-//                  RN/LPN shift coverage, which is how GAPP is staffed.
+//                  RN/LPN shift coverage, which is how GAPP is staffed; nursing
+//                  visits means a nurse comes by the visit; personal support
+//                  means an aide or family caregiver with nurse supervision.
 //
 // Collapsing them into one four-value field would force every consumer that
 // cares about only one axis to re-parse it, and would break the moment a
@@ -112,6 +114,29 @@ export const SERVICE_LEVELS: ServiceLevelDef[] = [
     bg: '#e6f0fa',
     fg: '#123a63',
     border: '#bcd8f0',
+  },
+  {
+    // EDWP skilled nursing and ICWP skilled nursing are billed by the visit,
+    // not as shifts; NOW/COMP nursing can be too.
+    id: 'skilled-nursing-visits',
+    label: 'Skilled nursing visits',
+    full: 'Intermittent skilled nursing visits (RN/LPN, by the visit rather than by the shift)',
+    badge: 'NURSE VISITS',
+    bg: '#e8f5ee',
+    fg: '#1c5237',
+    border: '#bfe0cd',
+  },
+  {
+    // GAPP personal support (including the family caregiver option), EDWP
+    // personal support and extended personal support, ICWP personal support,
+    // and NOW/COMP community living support.
+    id: 'personal-support',
+    label: 'Personal support (aide or family caregiver)',
+    full: 'Personal support services by an aide or family caregiver, supervised by a nurse; no direct-care nursing',
+    badge: 'PERSONAL SUPPORT',
+    bg: '#fdf3e3',
+    fg: '#6b4410',
+    border: '#f0d9ae',
   },
 ];
 
