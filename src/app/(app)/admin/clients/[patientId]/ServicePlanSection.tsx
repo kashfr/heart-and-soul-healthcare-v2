@@ -4,11 +4,12 @@ import { PortalLoadingPanel } from '@/components/PortalLoadingPanel';
 import { useEffect, useState, type CSSProperties } from 'react';
 import { btn, btnPrimary, btnSm } from '@/components/buttons';
 import Link from 'next/link';
-import { CheckCircle2, FileText, PenLine } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, FileText, PenLine } from 'lucide-react';
 import PdfPreviewModal from '@/components/PdfPreviewModal';
 import { formatDateUS } from '@/lib/dateFormat';
 import { getServicePlans, servicePlanPdfUrl, servicePlanReviewPdfUrl, type ServicePlanRecord } from '@/lib/servicePlans';
-import { addDaysISO, lastReviewedISO, SERVICE_PLAN_MAX_DAYS } from '@/lib/servicePlanShared';
+import { addDaysISO, lastReviewedISO, SERVICE_PLAN_MAX_DAYS, taskListChanges } from '@/lib/servicePlanShared';
+import { getCareTasks } from '@/lib/careTasks';
 import ServicePlanDetails from './ServicePlanDetails';
 
 const NAVY = '#1a3a5c';
@@ -33,6 +34,25 @@ export default function ServicePlanSection({ patientId, canAuthor }: Props) {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [preview, setPreview] = useState<{ title: string; url: string } | null>(null);
   const [showing, setShowing] = useState<string>('');
+  // Names of today's approved tasks, to say when the list has moved on from
+  // the one the current plan was signed with. Authors only: they can fix it.
+  const [liveTaskNames, setLiveTaskNames] = useState<string[] | null>(null);
+
+  useEffect(() => {
+    if (!canAuthor) return;
+    let cancelled = false;
+    const load = () =>
+      getCareTasks(patientId)
+        .then((tasks) => { if (!cancelled) setLiveTaskNames(tasks.filter((t) => t.status === 'active' && !!t.approvedAt).map((t) => t.name)); })
+        .catch(() => { /* the notice is a convenience; the review page checks again */ });
+    void load();
+    // The task editor sits under the plan on this tab; pick up its changes
+    // when the supervisor comes back to the window or looks up from it.
+    const onFocus = () => void load();
+    window.addEventListener('focus', onFocus);
+    const timer = window.setInterval(load, 20000);
+    return () => { cancelled = true; window.removeEventListener('focus', onFocus); window.clearInterval(timer); };
+  }, [patientId, canAuthor]);
 
   // Keyed by patient on the dashboard, so a mount is always a fresh client.
   useEffect(() => {
@@ -49,6 +69,8 @@ export default function ServicePlanSection({ patientId, canAuthor }: Props) {
   const lastISO = current ? lastReviewedISO(current) : '';
   const dueISO = lastISO ? addDaysISO(lastISO, SERVICE_PLAN_MAX_DAYS) : '';
   const overdue = !!dueISO && dueISO < todayAgencyISO();
+  const drift = current && liveTaskNames ? taskListChanges(current, liveTaskNames) : { added: [], removed: [] };
+  const drifted = drift.added.length + drift.removed.length > 0;
 
   return (
     <div>
@@ -86,6 +108,18 @@ export default function ServicePlanSection({ patientId, canAuthor }: Props) {
       {!loadError && plans === undefined && <PortalLoadingPanel label="Loading service plans…" compact />}
       {!loadError && plans !== undefined && !current && (
         <div style={muted}>No service plan on file.{canAuthor ? ' Write one so the care team and a surveyor can see what services this client receives and why.' : ''}</div>
+      )}
+
+      {drifted && (
+        <div style={driftBox} role="status">
+          <AlertTriangle size={15} style={{ flexShrink: 0, marginTop: 2 }} />
+          <div>
+            <strong>The task list has changed since this plan was signed.</strong>
+            {drift.added.length > 0 && <div>Added: {drift.added.join('; ')}</div>}
+            {drift.removed.length > 0 && <div>No longer on the list: {drift.removed.join('; ')}</div>}
+            <div>Revise the Service Plan so the signed plan matches the tasks staff are charting.</div>
+          </div>
+        </div>
       )}
 
       {shown && (
@@ -150,6 +184,7 @@ const headRow: CSSProperties = { display: 'flex', justifyContent: 'space-between
 const sub: CSSProperties = { fontSize: 12.5, color: '#7f8c8d', margin: 0, lineHeight: 1.5 };
 const linkBtn: CSSProperties = { background: 'transparent', border: 'none', color: NAVY, fontSize: 12.5, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', textDecoration: 'underline', padding: 0, flexShrink: 0 };
 const errBox: CSSProperties = { background: '#fdeaea', color: '#b3261e', borderRadius: 6, padding: '8px 11px', fontSize: 13 };
+const driftBox: CSSProperties = { display: 'flex', gap: 8, alignItems: 'flex-start', background: '#fff8e6', color: '#7a5200', border: '1px solid #f0dca8', borderRadius: 8, padding: '10px 12px', fontSize: 13, lineHeight: 1.5, marginBottom: 12 };
 const muted: CSSProperties = { fontSize: 13, color: '#5c6b7a' };
 const historyRow: CSSProperties = { display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginBottom: 10 };
 const historyLabel: CSSProperties = { fontSize: 12, fontWeight: 700, color: '#8a949e', textTransform: 'uppercase', letterSpacing: 0.4, marginRight: 4 };

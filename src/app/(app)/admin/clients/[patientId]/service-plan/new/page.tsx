@@ -8,7 +8,7 @@ import { btn, btnPrimary } from '@/components/buttons';
 import { Suspense, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useParams, useSearchParams } from 'next/navigation';
-import { AlertTriangle, CheckCircle2, ClipboardList, Lock, Plus, RefreshCw, Trash2 } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, ClipboardList, ExternalLink, Lock, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { AuthGuard } from '@/components/AuthGuard';
 import { useAuth, useEffectiveUser } from '@/components/AuthProvider';
 import SignatureCanvas, { type SignatureCanvasHandle } from '@/components/SignatureCanvas';
@@ -20,17 +20,26 @@ import { getServicePlans, postServicePlan } from '@/lib/servicePlans';
 import { formatDateUS } from '@/lib/dateFormat';
 import { escortToField, firstErrorKey, FieldError, FIELD_ERROR_STYLE, FIELD_ERROR_WRAP_STYLE } from '@/lib/formEscort';
 import {
+  dayHours,
   DEVELOPED_WITH,
   draftFromPlan,
   EMPTY_SERVICE_PLAN_INPUT,
+  hoursLabel,
   medicationsText,
+  PLAN_DAYS,
+  PLAN_METHODS,
+  planTaskLine,
+  planTypeLabel,
+  suggestedVisitLength,
+  weeklyHours,
   SERVICE_PLAN_ERROR_ORDER,
   SERVICE_PLAN_FIELD_LABEL,
   SERVICE_PLAN_MAX_GOALS,
   SERVICE_TYPES,
-  servicesTextFromTasks,
   SPECIAL_DIETS,
   validateServicePlan,
+  type PlanDayKey,
+  type PlanTask,
   type ServicePlanErrorKey,
   type ServicePlanFieldErrors,
   type ServicePlanInput,
@@ -46,8 +55,10 @@ function todayAgencyISO(): string {
 /**
  * Write and sign a Service Plan for one client. Supervisors and admins. A new
  * plan starts from the client's newest plan when there is one (a revision),
- * otherwise from the client record, the MAR and the approved care-plan tasks.
- * Signing files the PDF under the client's Documents.
+ * otherwise from the client record and the MAR. Either way the plan is signed
+ * with the client's approved task list as it stands today: the tasks stay one
+ * list (the one staff chart on every progress note), and the plan keeps a
+ * dated copy. Signing files the PDF under the client's Documents.
  */
 export default function NewServicePlanPage() {
   return (
@@ -68,7 +79,8 @@ function Inner() {
 
   const [patient, setPatient] = useState<Patient | null | undefined>(undefined);
   const [marText, setMarText] = useState('');
-  const [tasksText, setTasksText] = useState('');
+  const [liveTasks, setLiveTasks] = useState<PlanTask[]>([]);
+  const [refreshingTasks, setRefreshingTasks] = useState(false);
   const [startedFrom, setStartedFrom] = useState<{ id: string; signedDate: string; by: string } | null>(null);
   const [form, setForm] = useState<ServicePlanInput | null>(null);
   const [errors, setErrors] = useState<ServicePlanFieldErrors>({});
@@ -102,18 +114,23 @@ function Inner() {
           .filter((o) => o.status === 'active')
           .map((o) => ({ medName: o.medName, dose: o.dose, units: o.units, route: o.route, frequency: describeFrequency(o) })),
       );
-      const services = servicesTextFromTasks(
-        tasks
-          .filter((t) => t.status === 'active' && !!t.approvedAt)
-          .sort(compareCareTasks)
-          .map((t) => ({ name: t.name, frequency: t.frequency, instructions: t.instructions })),
-      );
+      const approved = approvedTasks(tasks);
       setMarText(meds);
-      setTasksText(services);
+      setLiveTasks(approved);
       const base = fromPlanId ? plans.find((x) => x.id === fromPlanId) || null : plans[0] || null;
       if (base) {
         setStartedFrom({ id: base.id, signedDate: base.signedDate, by: base.createdByName });
-        setForm(draftFromPlan(base, signer));
+        // A revision is signed with today's approved task list, not the list
+        // the earlier plan was signed with.
+        const draft = draftFromPlan(base, signer);
+        setForm({
+          ...draft,
+          tasks: approved,
+          // The earlier form listed the tasks inside the description. They
+          // now print from the task list, so drop those lines and keep the rest.
+          descriptionOfServices: base.formRev >= 2 ? draft.descriptionOfServices : withoutTaskLines(draft.descriptionOfServices, approved),
+          physicianName: draft.physicianName || c?.physicianName || '',
+        });
       } else {
         setForm({
           ...EMPTY_SERVICE_PLAN_INPUT,
@@ -123,7 +140,8 @@ function Inner() {
           allergies: c?.allergies || '',
           nutritionalNeeds: c?.diet || '',
           medications: meds,
-          descriptionOfServices: services,
+          tasks: approved,
+          physicianName: c?.physicianName || '',
           supervisorName: signer.name,
           supervisorCredentials: signer.credentials,
         });
@@ -145,7 +163,32 @@ function Inner() {
     const cur = form[k] as string[];
     set(k, (cur.includes(v) ? cur.filter((x) => x !== v) : [...cur, v]) as never);
   };
-  const setGoal = (i: number, k: 'goal' | 'objective', v: string) => {
+  const setDay = (day: PlanDayKey, k: 'in' | 'out', v: string) => {
+    if (!form) return;
+    set('schedule', { ...form.schedule, [day]: { ...form.schedule[day], [k]: v } });
+    if (errors.schedule) setErrors((e) => ({ ...e, schedule: undefined }));
+  };
+  const copyDayToWeekdays = () => {
+    if (!form) return;
+    const src = PLAN_DAYS.map((d) => form.schedule[d.key]).find((d) => d.in && d.out);
+    if (!src) return;
+    const next = { ...form.schedule };
+    for (const k of ['mon', 'tue', 'wed', 'thu', 'fri'] as const) next[k] = { ...src };
+    set('schedule', next);
+  };
+  const refreshTasks = async () => {
+    setRefreshingTasks(true);
+    try {
+      const approved = approvedTasks(await getCareTasks(patientId));
+      setLiveTasks(approved);
+      set('tasks', approved);
+    } catch (err) {
+      console.error('Task list refresh failed:', err);
+    } finally {
+      setRefreshingTasks(false);
+    }
+  };
+  const setGoal = (i: number, k: 'goal' | 'objective' | 'targetDate', v: string) => {
     if (!form) return;
     const goals = form.goals.map((g, j) => (j === i ? { ...g, [k]: v } : g));
     set('goals', goals);
@@ -217,6 +260,10 @@ function Inner() {
   const hi = (k: ServicePlanErrorKey): CSSProperties => (fe(k) ? FIELD_ERROR_STYLE : {});
   const errorList = showErrors ? SERVICE_PLAN_ERROR_ORDER.filter((k) => errors[k]) : [];
   const usedGoalRows = form.goals.length;
+  const nursing = form.serviceTypes.includes('nursing');
+  const totalHours = weeklyHours(form.schedule);
+  const visitSuggestion = suggestedVisitLength(form.schedule);
+  const tasksStale = JSON.stringify(liveTasks) !== JSON.stringify(form.tasks);
 
   return (
     <div style={containerStyle}>
@@ -227,8 +274,9 @@ function Inner() {
           <p style={subtitleStyle}>
             {startedFrom
               ? `Started from the plan signed ${formatDateUS(startedFrom.signedDate)}${startedFrom.by ? ` by ${startedFrom.by}` : ''}. Change what has changed; signing files a new plan and keeps the earlier one on record.`
-              : 'The plan is prefilled from the client record, the MAR and the approved care-plan tasks. Complete every line; signing files the PDF under Documents.'}
+              : 'The plan is prefilled from the client record, the MAR and the approved task list. Complete every line; signing files the PDF under Documents.'}
           </p>
+          <p style={{ ...subtitleStyle, marginTop: 2 }}>Plan type: <strong>{planTypeLabel({ revisesPlanId: startedFrom?.id || '' })}</strong>. Plan date: <strong>{formatDateUS(todayAgencyISO())}</strong> (the day it is signed).</p>
         </header>
 
         <FromVisitBanner what="write or revise the service plan with the family" />
@@ -256,11 +304,25 @@ function Inner() {
           <Field id={fieldId('address')} label="Address *" error={fe('address')}>
             <input style={{ ...inputStyle, ...hi('address') }} value={form.address} onChange={(e) => set('address', e.target.value)} placeholder="Street, city, state ZIP" />
           </Field>
+          <div style={rowStyle}>
+            <Field label="Responsible party or legal guardian" hint="Leave blank when the client is their own responsible party.">
+              <input style={inputStyle} value={form.responsiblePartyName} onChange={(e) => set('responsiblePartyName', e.target.value)} />
+            </Field>
+            <Field label="Relationship to client">
+              <input style={inputStyle} value={form.responsiblePartyRelationship} onChange={(e) => set('responsiblePartyRelationship', e.target.value)} placeholder="e.g. Mother, legal guardian" />
+            </Field>
+          </div>
           <Field id={fieldId('diagnosis')} label="Diagnosis *" error={fe('diagnosis')}>
             <input style={{ ...inputStyle, ...hi('diagnosis') }} value={form.diagnosis} onChange={(e) => set('diagnosis', e.target.value)} />
           </Field>
           <Field id={fieldId('functionalLimitations')} label="Client functional limitations *" error={fe('functionalLimitations')} hint="What the client cannot do alone: mobility, transfers, feeding, toileting, communication, and so on.">
             <textarea style={{ ...textareaStyle, ...hi('functionalLimitations') }} value={form.functionalLimitations} onChange={(e) => set('functionalLimitations', e.target.value)} />
+          </Field>
+          <Field id={fieldId('cognitiveStatus')} label="Cognitive and emotional status *" error={fe('cognitiveStatus')} hint="Orientation, memory, ability to make needs known, mood, anxiety, and so on.">
+            <textarea style={{ ...textareaStyle, minHeight: 70, ...hi('cognitiveStatus') }} value={form.cognitiveStatus} onChange={(e) => set('cognitiveStatus', e.target.value)} />
+          </Field>
+          <Field label="Behaviors that may interfere with delivering services">
+            <textarea style={{ ...textareaStyle, minHeight: 70 }} value={form.behaviors} onChange={(e) => set('behaviors', e.target.value)} />
           </Field>
         </section>
 
@@ -286,20 +348,88 @@ function Inner() {
             </Field>
           </div>
           <div style={rowStyle}>
-            <Field id={fieldId('expectedTimesFrequency')} label="Expected times and frequency of service delivery *" error={fe('expectedTimesFrequency')}>
-              <input style={{ ...inputStyle, ...hi('expectedTimesFrequency') }} value={form.expectedTimesFrequency} onChange={(e) => set('expectedTimesFrequency', e.target.value)} placeholder="e.g. Monday through Friday, 8 AM to 4 PM" />
+            <Field id={fieldId('startOfServiceDate')} label="Start of service date *" error={fe('startOfServiceDate')}>
+              <input type="date" style={{ ...inputStyle, ...hi('startOfServiceDate') }} value={form.startOfServiceDate} onChange={(e) => set('startOfServiceDate', e.target.value)} />
             </Field>
             <Field id={fieldId('expectedDuration')} label="Expected duration of services *" error={fe('expectedDuration')}>
-              <input style={{ ...inputStyle, ...hi('expectedDuration') }} value={form.expectedDuration} onChange={(e) => set('expectedDuration', e.target.value)} placeholder="e.g. Ongoing, reviewed every 12 months" />
+              <input style={{ ...inputStyle, ...hi('expectedDuration') }} value={form.expectedDuration} onChange={(e) => set('expectedDuration', e.target.value)} placeholder="e.g. Ongoing, reviewed every 62 days" />
             </Field>
+          </div>
+
+          <div id={fieldId('schedule')} style={fieldStyle}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8, flexWrap: 'wrap' }}>
+              <span style={labelStyle}>Expected times and frequency of service delivery *</span>
+              <button type="button" style={linkBtnStyle} onClick={copyDayToWeekdays}>Copy the First Day to Monday Through Friday</button>
+            </div>
+            <div style={{ ...schedGridStyle, ...(fe('schedule') ? FIELD_ERROR_WRAP_STYLE : null) }}>
+              <span style={schedHeadStyle}>Day</span>
+              <span style={schedHeadStyle}>Time in</span>
+              <span style={schedHeadStyle}>Time out</span>
+              <span style={schedHeadStyle}>Hours</span>
+              {PLAN_DAYS.map((d) => {
+                const hrs = dayHours(form.schedule[d.key]);
+                return (
+                  <div key={d.key} style={{ display: 'contents' }}>
+                    <span style={schedDayStyle} title={d.name}>{d.label}</span>
+                    <input type="time" aria-label={`${d.name} time in`} style={timeInputStyle} value={form.schedule[d.key].in} onChange={(e) => setDay(d.key, 'in', e.target.value)} />
+                    <input type="time" aria-label={`${d.name} time out`} style={timeInputStyle} value={form.schedule[d.key].out} onChange={(e) => setDay(d.key, 'out', e.target.value)} />
+                    <span style={schedHoursStyle}>{hrs ? hoursLabel(hrs) : ''}</span>
+                  </div>
+                );
+              })}
+              <span style={{ ...schedDayStyle, fontWeight: 700, gridColumn: '1 / 4' }}>Total hours per week</span>
+              <span style={{ ...schedHoursStyle, fontWeight: 700 }}>{hoursLabel(totalHours)}</span>
+            </div>
+            {!fe('schedule') && <span style={hintStyle}>Leave a day blank when no service is scheduled. A time out earlier than the time in means the shift ends the next day.</span>}
+            <FieldError message={fe('schedule')} />
+          </div>
+          <div style={rowStyle}>
+            <Field
+              id={fieldId('visitLength')}
+              label="Time staff remain in the home per visit *"
+              error={fe('visitLength')}
+            >
+              <input style={{ ...inputStyle, ...hi('visitLength') }} value={form.visitLength} onChange={(e) => set('visitLength', e.target.value)} placeholder="e.g. 8 hours per visit" />
+              {visitSuggestion && visitSuggestion !== form.visitLength ? <button type="button" style={{ ...linkBtnStyle, alignSelf: 'flex-start' }} onClick={() => set('visitLength', visitSuggestion)}>Use &quot;{visitSuggestion}&quot; from the schedule</button> : null}
+            </Field>
+            <Field label="Schedule notes (optional)">
+              <input style={inputStyle} value={form.scheduleNotes} onChange={(e) => set('scheduleNotes', e.target.value)} placeholder="e.g. School days only; split shift on Wednesdays" />
+            </Field>
+          </div>
+
+          <div style={fieldStyle}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8, flexWrap: 'wrap' }}>
+              <span style={labelStyle}>Specific tasks staff perform ({form.tasks.length})</span>
+              <span style={{ display: 'inline-flex', gap: 14, flexWrap: 'wrap' }}>
+                <button type="button" style={linkBtnStyle} disabled={refreshingTasks} onClick={() => void refreshTasks()}><RefreshCw size={12} /> {refreshingTasks ? 'Refreshing...' : 'Refresh from the Task List'}</button>
+                <a style={linkBtnStyle} href={`/admin/clients/${patientId}?tab=serviceplan#tasks`} target="_blank" rel="noreferrer"><ExternalLink size={12} /> Edit the Task List</a>
+              </span>
+            </div>
+            <div style={taskBoxStyle}>
+              {form.tasks.length === 0 ? (
+                <span style={hintStyle}>No approved tasks on the task list yet. Add and approve tasks, then refresh, or describe the services below.</span>
+              ) : (
+                <ol style={{ margin: 0, paddingLeft: 20 }}>
+                  {form.tasks.map((t, i) => (
+                    <li key={i} style={{ fontSize: 13.5, lineHeight: 1.5 }}>
+                      <strong>{t.name}</strong>{t.frequency ? ` (${t.frequency})` : ''}{t.instructions ? `: ${t.instructions}` : ''}
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </div>
+            <span style={hintStyle}>
+              {tasksStale
+                ? 'The task list has changed since this page loaded. Refresh so the plan is signed with the current list.'
+                : 'These are the approved tasks staff chart on every progress note. The plan is signed with this list; change a task on the task list, not here.'}
+            </span>
           </div>
           <Field
             id={fieldId('descriptionOfServices')}
-            label="Description of services to be provided *"
+            label={form.tasks.length > 0 ? 'Description of services (anything the task list does not say)' : 'Description of services to be provided *'}
             error={fe('descriptionOfServices')}
-            action={tasksText ? <button type="button" style={linkBtnStyle} onClick={() => set('descriptionOfServices', tasksText)}><RefreshCw size={12} /> Use the Approved Care-Plan Tasks</button> : null}
           >
-            <textarea style={{ ...textareaStyle, minHeight: 150, ...hi('descriptionOfServices') }} value={form.descriptionOfServices} onChange={(e) => set('descriptionOfServices', e.target.value)} />
+            <textarea style={{ ...textareaStyle, minHeight: 90, ...hi('descriptionOfServices') }} value={form.descriptionOfServices} onChange={(e) => set('descriptionOfServices', e.target.value)} />
           </Field>
         </section>
 
@@ -325,11 +455,9 @@ function Inner() {
               <input style={inputStyle} value={form.specialEquipment} onChange={(e) => set('specialEquipment', e.target.value)} placeholder="e.g. Hoyer lift, wheelchair, oxygen" />
             </Field>
           </div>
-          <Field label="Behaviors that may interfere with delivering services">
-            <textarea style={{ ...textareaStyle, minHeight: 70 }} value={form.behaviors} onChange={(e) => set('behaviors', e.target.value)} />
-          </Field>
           <div style={rowStyle}>
             <YesNoField id={fieldId('tubBath')} label="Tub bath *" value={form.tubBath} error={fe('tubBath')} onChange={(v) => set('tubBath', v)} />
+            <YesNoField id={fieldId('shower')} label="Shower *" value={form.shower} error={fe('shower')} onChange={(v) => set('shower', v)} />
             <YesNoField id={fieldId('bedBath')} label="Bed bath *" value={form.bedBath} error={fe('bedBath')} onChange={(v) => set('bedBath', v)} />
             <YesNoField id={fieldId('lotionToBack')} label="Applying lotion to back *" value={form.lotionToBack} error={fe('lotionToBack')} onChange={(v) => set('lotionToBack', v)} />
           </div>
@@ -338,18 +466,23 @@ function Inner() {
         <section style={cardStyle}>
           <h2 style={sectionTitleStyle}>Goals and Objectives *</h2>
           <div id={fieldId('goals')} style={fe('goals') ? FIELD_ERROR_WRAP_STYLE : undefined}>
-            <div style={goalHeadStyle}>
-              <span>Goal</span>
-              <span>Objective</span>
-              <span />
-            </div>
             {form.goals.map((g, i) => (
               <div key={i} style={goalRowStyle}>
-                <textarea style={{ ...textareaStyle, minHeight: 56 }} value={g.goal} onChange={(e) => setGoal(i, 'goal', e.target.value)} aria-label={`Goal ${i + 1}`} placeholder="e.g. Client will remain free of skin breakdown" />
-                <textarea style={{ ...textareaStyle, minHeight: 56 }} value={g.objective} onChange={(e) => setGoal(i, 'objective', e.target.value)} aria-label={`Objective ${i + 1}`} placeholder="e.g. Reposition every 2 hours; inspect skin each visit" />
+                <label style={goalCellStyle}>
+                  <span style={labelStyle}>Goal {i + 1}</span>
+                  <textarea style={{ ...textareaStyle, minHeight: 56 }} value={g.goal} onChange={(e) => setGoal(i, 'goal', e.target.value)} aria-label={`Goal ${i + 1}`} placeholder="e.g. Client will remain free of skin breakdown" />
+                </label>
+                <label style={goalCellStyle}>
+                  <span style={labelStyle}>Measurable objective</span>
+                  <textarea style={{ ...textareaStyle, minHeight: 56 }} value={g.objective} onChange={(e) => setGoal(i, 'objective', e.target.value)} aria-label={`Objective ${i + 1}`} placeholder="e.g. Reposition every 2 hours; inspect skin each visit" />
+                </label>
+                <label style={{ ...goalCellStyle, flex: '0 1 160px' }}>
+                  <span style={labelStyle}>Target date{nursing ? ' *' : ''}</span>
+                  <input type="date" style={inputStyle} value={g.targetDate || ''} onChange={(e) => setGoal(i, 'targetDate', e.target.value)} aria-label={`Target date ${i + 1}`} />
+                </label>
                 <button
                   type="button"
-                  style={{ ...linkBtnStyle, alignSelf: 'center', visibility: usedGoalRows > 1 ? 'visible' : 'hidden' }}
+                  style={{ ...linkBtnStyle, alignSelf: 'center', padding: 8, visibility: usedGoalRows > 1 ? 'visible' : 'hidden' }}
                   aria-label={`Remove goal ${i + 1}`}
                   onClick={() => set('goals', form.goals.filter((_, j) => j !== i))}
                 >
@@ -358,10 +491,11 @@ function Inner() {
               </div>
             ))}
             {form.goals.length < SERVICE_PLAN_MAX_GOALS && (
-              <button type="button" style={linkBtnStyle} onClick={() => set('goals', [...form.goals, { goal: '', objective: '' }])}><Plus size={14} /> Add a Goal</button>
+              <button type="button" style={linkBtnStyle} onClick={() => set('goals', [...form.goals, { goal: '', objective: '', targetDate: '' }])}><Plus size={14} /> Add a Goal</button>
             )}
           </div>
           <FieldError message={fe('goals')} />
+          {nursing && !fe('goals') && <span style={hintStyle}>Goals for nursing services must be specific, measurable and time referenced.</span>}
         </section>
 
         <section style={cardStyle}>
@@ -375,27 +509,77 @@ function Inner() {
           >
             <textarea style={{ ...textareaStyle, minHeight: 110, ...hi('medications') }} value={form.medications} onChange={(e) => set('medications', e.target.value)} />
           </Field>
+          {nursing && (
+            <div style={rowStyle}>
+              <Field id={fieldId('physicianName')} label="Physician whose orders are on file *" error={fe('physicianName')}>
+                <input style={{ ...inputStyle, ...hi('physicianName') }} value={form.physicianName} onChange={(e) => set('physicianName', e.target.value)} />
+              </Field>
+              <Field id={fieldId('physicianOrdersDate')} label="Physician orders dated *" error={fe('physicianOrdersDate')}>
+                <input type="date" style={{ ...inputStyle, ...hi('physicianOrdersDate') }} value={form.physicianOrdersDate} onChange={(e) => set('physicianOrdersDate', e.target.value)} />
+              </Field>
+            </div>
+          )}
           <Field id={fieldId('dischargePlans')} label="Discharge plans *" error={fe('dischargePlans')} hint="What ends services and what happens then: goals met, move to a facility, family assumes care, and so on.">
             <textarea style={{ ...textareaStyle, minHeight: 80, ...hi('dischargePlans') }} value={form.dischargePlans} onChange={(e) => set('dischargePlans', e.target.value)} />
           </Field>
         </section>
 
         <section style={cardStyle}>
-          <h2 style={sectionTitleStyle}>Plan Developed With</h2>
+          <h2 style={sectionTitleStyle}>Plan Development</h2>
           <p style={{ ...hintStyle, margin: '-6px 0 10px' }}>
-            State rules call for the plan to be written with the client, the responsible party, and for nursing services the client&apos;s personal physician. Check who took part.
+            State rules call for the plan to be written with the client and the responsible party, and for nursing services the client&apos;s personal physician. The client or guardian does not sign the Service Plan; this section is the record that they took part.
           </p>
-          <div style={fieldStyle}>
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              {DEVELOPED_WITH.map((t) => (
-                <button key={t.key} type="button" aria-pressed={form.developedWith.includes(t.key)} style={form.developedWith.includes(t.key) ? chipActiveStyle : chipStyle} onClick={() => toggle('developedWith', t.key)}>
-                  {t.label}
-                </button>
-              ))}
-            </div>
-          </div>
-          <Field label="Names and how (optional)">
-            <input style={inputStyle} value={form.developedWithNotes} onChange={(e) => set('developedWithNotes', e.target.value)} placeholder="e.g. Mother, Jane Doe, in person; Dr. Patel by phone on 09/25/2026" />
+          <label style={checkRowStyle}>
+            <input type="checkbox" checked={form.participationDeclined} onChange={(e) => set('participationDeclined', e.target.checked)} />
+            <span>The client or responsible party declined to take part in planning</span>
+          </label>
+          {form.participationDeclined ? (
+            <Field id={fieldId('declinedReason')} label="Who declined, and why *" error={fe('declinedReason')}>
+              <textarea style={{ ...textareaStyle, minHeight: 70, ...hi('declinedReason') }} value={form.declinedReason} onChange={(e) => set('declinedReason', e.target.value)} />
+            </Field>
+          ) : (
+            <>
+              <div id={fieldId('developedWith')} style={fieldStyle}>
+                <span style={labelStyle}>Who took part *</span>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', ...(fe('developedWith') ? FIELD_ERROR_WRAP_STYLE : null) }}>
+                  {DEVELOPED_WITH.map((t) => (
+                    <button key={t.key} type="button" aria-pressed={form.developedWith.includes(t.key)} style={form.developedWith.includes(t.key) ? chipActiveStyle : chipStyle} onClick={() => toggle('developedWith', t.key)}>
+                      {t.label}
+                    </button>
+                  ))}
+                </div>
+                <FieldError message={fe('developedWith')} />
+              </div>
+              <Field id={fieldId('developedWithNotes')} label="Name and relationship of each participant *" error={fe('developedWithNotes')}>
+                <input style={{ ...inputStyle, ...hi('developedWithNotes') }} value={form.developedWithNotes} onChange={(e) => set('developedWithNotes', e.target.value)} placeholder="e.g. Jane Doe, mother; Dr. Patel, physician" />
+              </Field>
+              <div style={rowStyle}>
+                <Field id={fieldId('developedDate')} label="Date developed with them *" error={fe('developedDate')}>
+                  <input type="date" style={{ ...inputStyle, ...hi('developedDate') }} value={form.developedDate} onChange={(e) => set('developedDate', e.target.value)} />
+                </Field>
+                <div id={fieldId('developedMethod')} style={fieldStyle}>
+                  <span style={labelStyle}>How *</span>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', ...(fe('developedMethod') ? FIELD_ERROR_WRAP_STYLE : null) }}>
+                    {PLAN_METHODS.map((m) => (
+                      <button key={m.key} type="button" aria-pressed={form.developedMethod === m.key} style={form.developedMethod === m.key ? chipActiveStyle : chipStyle} onClick={() => set('developedMethod', m.key)}>
+                        {m.label}
+                      </button>
+                    ))}
+                  </div>
+                  <FieldError message={fe('developedMethod')} />
+                </div>
+              </div>
+              <div id={fieldId('rightsExplained')} style={fieldStyle}>
+                <label style={{ ...checkRowStyle, ...(fe('rightsExplained') ? FIELD_ERROR_WRAP_STYLE : null) }}>
+                  <input type="checkbox" checked={form.rightsExplained} onChange={(e) => set('rightsExplained', e.target.checked)} />
+                  <span>They were told of their right to take part in planning their care and to accept or refuse services *</span>
+                </label>
+                <FieldError message={fe('rightsExplained')} />
+              </div>
+            </>
+          )}
+          <Field label="Client or responsible party preferences (optional)">
+            <textarea style={{ ...textareaStyle, minHeight: 60 }} value={form.clientPreferences} onChange={(e) => set('clientPreferences', e.target.value)} />
           </Field>
         </section>
 
@@ -509,7 +693,34 @@ const errorLinkStyle: CSSProperties = { background: 'transparent', border: 'none
 const lockedBoxStyle: CSSProperties = { display: 'flex', gap: 8, alignItems: 'flex-start', background: '#f6f9fc', border: '1px solid #dbe3ec', borderRadius: 8, padding: '10px 12px', fontSize: 13.5, marginBottom: 12 };
 const chipStyle: CSSProperties = { background: '#f1f5f9', color: '#475569', borderWidth: 1, borderStyle: 'solid', borderColor: '#e2e8f0', padding: '8px 14px', borderRadius: 999, fontSize: 13, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', textAlign: 'left' };
 const chipActiveStyle: CSSProperties = { ...chipStyle, background: '#e8eef4', color: NAVY, borderColor: NAVY };
-const goalHeadStyle: CSSProperties = { display: 'grid', gridTemplateColumns: '1fr 1fr 28px', gap: 8, fontSize: 12.5, fontWeight: 600, color: '#5c6b7a', marginBottom: 4 };
-const goalRowStyle: CSSProperties = { display: 'grid', gridTemplateColumns: '1fr 1fr 28px', gap: 8, marginBottom: 8 };
+const goalRowStyle: CSSProperties = { display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 10, paddingBottom: 10, borderBottom: '1px solid #f1f3f5', alignItems: 'flex-start' };
+const goalCellStyle: CSSProperties = { display: 'flex', flexDirection: 'column', gap: 4, flex: '1 1 220px', minWidth: 0 };
+const schedGridStyle: CSSProperties = { display: 'grid', gridTemplateColumns: '44px minmax(0, 150px) minmax(0, 150px) 44px', gap: 6, alignItems: 'center', maxWidth: 440 };
+const timeInputStyle: CSSProperties = { ...inputStyle, padding: '9px 6px', minWidth: 0 };
+const schedHeadStyle: CSSProperties = { fontSize: 12, fontWeight: 600, color: '#8a949e' };
+const schedDayStyle: CSSProperties = { fontSize: 13.5, color: '#2c3e50' };
+const schedHoursStyle: CSSProperties = { fontSize: 13.5, color: '#2c3e50', textAlign: 'right' };
+const taskBoxStyle: CSSProperties = { background: '#f6f9fc', border: '1px solid #dbe3ec', borderRadius: 8, padding: '10px 12px' };
+const checkRowStyle: CSSProperties = { display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 13.5, color: '#2c3e50', marginBottom: 12, lineHeight: 1.45 };
 const sigWrapStyle: CSSProperties = { border: '1px solid #d0d7de', borderRadius: 8, overflow: 'hidden', background: 'white' };
 const linkBtnStyle: CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 4, background: 'transparent', border: 'none', color: NAVY, fontSize: 12.5, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', padding: 0 };
+
+/** The approved, active tasks in display order, as the plan records them. */
+function approvedTasks(tasks: Awaited<ReturnType<typeof getCareTasks>>): PlanTask[] {
+  return tasks
+    .filter((t) => t.status === 'active' && !!t.approvedAt)
+    .sort(compareCareTasks)
+    .map((t) => ({ name: t.name, frequency: t.frequency || '', instructions: t.instructions || '' }));
+}
+
+/** A description with any line that is just one of the tasks removed. */
+function withoutTaskLines(text: string, tasks: PlanTask[]): string {
+  const key = (v: string) => v.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const names = tasks.map((t) => key(t.name)).filter(Boolean);
+  const lines = new Set(tasks.map((t) => key(planTaskLine(t))));
+  return text
+    .split(/\r?\n/)
+    .filter((l) => !lines.has(key(l)) && !names.some((n) => key(l) === n || key(l).startsWith(n + ' ')))
+    .join('\n')
+    .trim();
+}
