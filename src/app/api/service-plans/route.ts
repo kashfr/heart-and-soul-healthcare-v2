@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { requireRole, AdminAuthError } from '@/lib/adminAuthGuard';
-import { canReadServicePlans, createServicePlan, listServicePlans } from '@/lib/servicePlanServer';
+import { canReadServicePlans, createServicePlan, listServicePlans, patientProgram } from '@/lib/servicePlanServer';
 import { sanitizeServicePlanInput, validateServicePlan } from '@/lib/servicePlanShared';
 
 export const runtime = 'nodejs';
@@ -46,6 +46,9 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Invalid JSON body.' }, { status: 400 });
   }
   const input = sanitizeServicePlanInput(body);
+  // The program comes from the client record, never from the browser: it
+  // decides whether the GAPP caregiver signature is required.
+  input.program = await patientProgram(input.patientId);
   const errors = validateServicePlan(input);
   if (input.signature && (input.signature.length > SIG_MAX || !SIG_RE.test(input.signature))) errors.signature = 'The signature could not be read. Clear it and sign again.';
   if (input.caregiverSignature && (input.caregiverSignature.length > SIG_MAX || !SIG_RE.test(input.caregiverSignature))) errors.caregiverSignature = 'The caregiver signature could not be read. Clear it and sign again.';

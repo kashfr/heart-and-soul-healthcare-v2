@@ -28,6 +28,8 @@ import {
   medicationsText,
   PLAN_DAYS,
   PLAN_METHODS,
+  CAREGIVER_SIGNERS,
+  isGappPlan,
   planTaskLine,
   planTypeLabel,
   suggestedVisitLength,
@@ -130,6 +132,7 @@ function Inner() {
           // now print from the task list, so drop those lines and keep the rest.
           descriptionOfServices: base.formRev >= 2 ? draft.descriptionOfServices : withoutTaskLines(draft.descriptionOfServices, approved),
           physicianName: draft.physicianName || c?.physicianName || '',
+          program: p?.program || '',
         });
       } else {
         setForm({
@@ -142,6 +145,7 @@ function Inner() {
           medications: meds,
           tasks: approved,
           physicianName: c?.physicianName || '',
+          program: p?.program || '',
           supervisorName: signer.name,
           supervisorCredentials: signer.credentials,
         });
@@ -258,6 +262,8 @@ function Inner() {
 
   const fe = (k: ServicePlanErrorKey) => (showErrors ? errors[k] : undefined);
   const hi = (k: ServicePlanErrorKey): CSSProperties => (fe(k) ? FIELD_ERROR_STYLE : {});
+  const gapp = isGappPlan(form);
+  const signerWord = form.caregiverSignerType === 'dfcs' ? 'DFCS representative' : 'Caregiver';
   const errorList = showErrors ? SERVICE_PLAN_ERROR_ORDER.filter((k) => errors[k]) : [];
   const usedGoalRows = form.goals.length;
   const nursing = form.serviceTypes.includes('nursing');
@@ -583,6 +589,29 @@ function Inner() {
           </Field>
         </section>
 
+        {gapp && (
+          <section style={cardStyle}>
+            <h2 style={sectionTitleStyle}>GAPP Nursing Care Plan</h2>
+            <p style={{ ...hintStyle, margin: '-6px 0 10px' }}>
+              This client is in GAPP. Signing files a Nursing Care Plan alongside the Service Plan (GAPP manual section 916): it names the teaching plan, reports progress on the goals, and is signed by the RN and the caregiver.
+            </p>
+            <div style={rowStyle}>
+              <Field label="GAPP approval period starts (leave blank until approved)">
+                <input type="date" style={inputStyle} value={form.gappPeriodStart} onChange={(e) => set('gappPeriodStart', e.target.value)} />
+              </Field>
+              <Field id={fieldId('gappPeriodEnd')} label="Approval period ends" error={fe('gappPeriodEnd')}>
+                <input type="date" style={{ ...inputStyle, ...hi('gappPeriodEnd') }} value={form.gappPeriodEnd} onChange={(e) => set('gappPeriodEnd', e.target.value)} />
+              </Field>
+            </div>
+            <Field id={fieldId('teachingPlan')} label="Teaching plan (Caregiver Skills Checklist in use, and what is being taught) *" error={fe('teachingPlan')}>
+              <textarea style={{ ...textareaStyle, minHeight: 70, ...hi('teachingPlan') }} value={form.teachingPlan} onChange={(e) => set('teachingPlan', e.target.value)} placeholder="e.g. Caregiver Skills Checklist dated 12/01/2026, kept in the home. Teaching mother G-tube feeding and site care; return demonstration due by 01/15/2027." />
+            </Field>
+            <Field id={fieldId('goalProgress')} label={form.revisesPlanId ? 'Progress on the goals since the last plan *' : 'Progress on the goals (optional on a first plan)'} error={fe('goalProgress')}>
+              <textarea style={{ ...textareaStyle, minHeight: 70, ...hi('goalProgress') }} value={form.goalProgress} onChange={(e) => set('goalProgress', e.target.value)} placeholder="For each goal: met, partly met, or not met, and what changes." />
+            </Field>
+          </section>
+        )}
+
         <section style={cardStyle}>
           <h2 style={sectionTitleStyle}>Supervisor Signature</h2>
           <div style={rowStyle}>
@@ -611,25 +640,40 @@ function Inner() {
         </section>
 
         <section style={cardStyle}>
-          <h2 style={sectionTitleStyle}>Caregiver Signature (Optional)</h2>
+          <h2 style={sectionTitleStyle}>{gapp ? 'Caregiver or DFCS Signature *' : 'Caregiver Signature (Optional)'}</h2>
           <p style={{ ...hintStyle, margin: '-6px 0 10px' }}>
-            GAPP requires the caregiver to sign the nursing care plan (GAPP manual section 916). For other programs, leave this blank.
+            {gapp
+              ? 'GAPP requires the caregiver to sign the nursing care plan with the RN (GAPP manual section 916). For a child in foster care, the DFCS county supervisor or designee signs.'
+              : 'Only GAPP requires a caregiver signature. For other programs, leave this blank.'}
           </p>
+          {gapp && (
+            <div id={fieldId('caregiverSignerType')} style={fieldStyle}>
+              <span style={labelStyle}>Who is signing *</span>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', ...(fe('caregiverSignerType') ? FIELD_ERROR_WRAP_STYLE : null) }}>
+                {CAREGIVER_SIGNERS.map((c) => (
+                  <button key={c.key} type="button" aria-pressed={form.caregiverSignerType === c.key} style={form.caregiverSignerType === c.key ? chipActiveStyle : chipStyle} onClick={() => set('caregiverSignerType', c.key)}>
+                    {c.label}
+                  </button>
+                ))}
+              </div>
+              <FieldError message={fe('caregiverSignerType')} />
+            </div>
+          )}
           <div style={rowStyle}>
-            <Field id={fieldId('caregiverName')} label="Caregiver printed name" error={fe('caregiverName')}>
+            <Field id={fieldId('caregiverName')} label={`${signerWord} printed name${gapp ? ' *' : ''}`} error={fe('caregiverName')}>
               <input style={{ ...inputStyle, ...hi('caregiverName') }} value={form.caregiverName} onChange={(e) => set('caregiverName', e.target.value)} />
             </Field>
-            <Field label="Relationship to client">
-              <input style={inputStyle} value={form.caregiverRelationship} onChange={(e) => set('caregiverRelationship', e.target.value)} placeholder="e.g. Mother" />
+            <Field id={fieldId('caregiverRelationship')} label={`${form.caregiverSignerType === 'dfcs' ? 'Title and county office' : 'Relationship to client'}${gapp ? ' *' : ''}`} error={fe('caregiverRelationship')}>
+              <input style={{ ...inputStyle, ...hi('caregiverRelationship') }} value={form.caregiverRelationship} onChange={(e) => set('caregiverRelationship', e.target.value)} placeholder={form.caregiverSignerType === 'dfcs' ? 'e.g. Case Manager, Fulton County DFCS' : 'e.g. Mother'} />
             </Field>
           </div>
           <div id={fieldId('caregiverSignature')} style={fieldStyle}>
-            <span style={labelStyle}>Caregiver signature</span>
+            <span style={labelStyle}>{signerWord} signature{gapp ? ' *' : ''}</span>
             <div style={{ ...sigWrapStyle, ...(fe('caregiverSignature') ? FIELD_ERROR_STYLE : null) }}>
               <SignatureCanvas ref={cgSigRef} className="service-plan-sig" onChange={(dataUrl) => set('caregiverSignature', dataUrl)} />
             </div>
             <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-              <button type="button" style={linkBtnStyle} onClick={() => { cgSigRef.current?.clear(); set('caregiverSignature', ''); }}>Clear Caregiver Signature</button>
+              <button type="button" style={linkBtnStyle} onClick={() => { cgSigRef.current?.clear(); set('caregiverSignature', ''); }}>Clear {signerWord} Signature</button>
             </div>
             <FieldError message={fe('caregiverSignature')} />
           </div>

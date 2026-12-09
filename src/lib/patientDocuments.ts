@@ -97,6 +97,8 @@ export interface PatientDocument {
   servicePlanId?: string;
   /** Present on the one-page PDF filed for a "reviewed, no changes" review. */
   servicePlanReviewId?: string;
+  /** Present, with servicePlanId, on the GAPP Nursing Care Plan filed at signing. */
+  nursingCarePlan?: boolean;
   /** Set when an admin moved the document here from another client's chart. */
   movedFrom?: { patientId: string; documentId: string };
   movedAt?: unknown;

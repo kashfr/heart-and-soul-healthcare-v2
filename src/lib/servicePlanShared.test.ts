@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  caregiverSignerLine,
+  isGappPlan,
   addDaysISO,
   developedWithLabel,
   EMPTY_REVIEW_INPUT,
@@ -65,7 +67,8 @@ describe('validateServicePlan', () => {
     // The caregiver block is optional (covered below). On the current form
     // the schedule grid replaces the free-text times line, physician orders
     // apply to nursing only, and the declined reason only when they declined.
-    const notAsked = ['caregiverName', 'caregiverSignature', 'expectedTimesFrequency', 'physicianName', 'physicianOrdersDate', 'declinedReason'];
+    // The GAPP lines apply to GAPP clients only (covered at the bottom).
+    const notAsked = ['caregiverName', 'caregiverSignature', 'caregiverSignerType', 'caregiverRelationship', 'teachingPlan', 'goalProgress', 'gappPeriodEnd', 'expectedTimesFrequency', 'physicianName', 'physicianOrdersDate', 'declinedReason'];
     const required = SERVICE_PLAN_ERROR_ORDER.filter((k) => !notAsked.includes(k));
     for (const k of required) expect(e[k], k).toBeTruthy();
     expect(Object.keys(e).length).toBe(required.length);
@@ -343,5 +346,49 @@ describe('rev 2: the form in the policy manual', () => {
     const cur = { diagnosis: '', allergies: '', diet: '', activeMeds: [], inactiveMeds: [], tasks: ['Trach care'] };
     expect(planDifferences({ ...rev2, medications: 'None' }, cur)).toEqual([]);
     expect(planDifferences({ ...rev2, medications: 'None' }, { ...cur, tasks: [] })).toEqual(['Task in the plan but no longer on the approved task list: Trach care.']);
+  });
+
+  describe('GAPP nursing care plan (manual section 916)', () => {
+    const SIG = 'data:image/png;base64,AAAA';
+    const gapp: ServicePlanInput = { ...rev2, program: 'gapp', teachingPlan: 'Caregiver Skills Checklist dated 12/01/2026; teaching trach care.', caregiverSignerType: 'caregiver', caregiverName: 'Jane Doe', caregiverRelationship: 'Mother', caregiverSignature: SIG };
+
+    it('applies only to GAPP clients on the current form', () => {
+      expect(isGappPlan(gapp)).toBe(true);
+      expect(isGappPlan({ ...gapp, program: 'now-comp' })).toBe(false);
+      expect(isGappPlan({ ...gapp, formRev: 1 })).toBe(false);
+      expect(isGappPlan({ program: '', formRev: 2 })).toBe(false);
+      // Other programs sign without a caregiver, as before.
+      expect(validateServicePlan({ ...rev2, program: 'now-comp' })).toEqual({});
+    });
+
+    it('requires the teaching plan and a labeled caregiver or DFCS signature', () => {
+      expect(validateServicePlan(gapp)).toEqual({});
+      const e = validateServicePlan({ ...rev2, program: 'gapp' });
+      expect(Object.keys(e).sort()).toEqual(['caregiverName', 'caregiverRelationship', 'caregiverSignature', 'caregiverSignerType', 'teachingPlan']);
+      expect(validateServicePlan({ ...gapp, caregiverSignature: '' }).caregiverSignature).toMatch(/GAPP requires the caregiver/);
+      const dfcs = validateServicePlan({ ...gapp, caregiverSignerType: 'dfcs', caregiverSignature: '', caregiverRelationship: '' });
+      expect(dfcs.caregiverSignature).toMatch(/DFCS representative/);
+      expect(dfcs.caregiverRelationship).toMatch(/title and county/);
+      expect(caregiverSignerLine({ caregiverSignerType: 'dfcs' })).toBe('DFCS Representative');
+      expect(caregiverSignerLine({ caregiverSignerType: '' })).toBe('Caregiver');
+    });
+
+    it('asks for progress on the goals at a revision, and a whole approval period', () => {
+      expect(validateServicePlan({ ...gapp, revisesPlanId: 'old' }).goalProgress).toBeTruthy();
+      expect(validateServicePlan({ ...gapp, revisesPlanId: 'old', goalProgress: 'Goal 1 met.' })).toEqual({});
+      expect(validateServicePlan({ ...gapp, gappPeriodStart: '2026-12-01' }).gappPeriodEnd).toBeTruthy();
+      expect(validateServicePlan({ ...gapp, gappPeriodStart: '2026-12-01', gappPeriodEnd: '2026-11-01' }).gappPeriodEnd).toMatch(/ends before/);
+      expect(validateServicePlan({ ...gapp, gappPeriodStart: '2026-12-01', gappPeriodEnd: '2027-05-31' })).toEqual({});
+    });
+
+    it('keeps the signer type through the sanitizer and starts a revision unsigned', () => {
+      expect(sanitizeServicePlanInput({ ...gapp, caregiverSignerType: 'neighbor' }).caregiverSignerType).toBe('');
+      expect(sanitizeServicePlanInput(gapp).program).toBe('gapp');
+      const record = { ...gapp, goalProgress: 'Met.', id: 'p1', clientName: 'A', dob: '2015-01-01', signedDate: '2026-12-08', createdAt: null, createdBy: 'u', createdByName: 'S', documentId: '', reviews: [] };
+      const draft = draftFromPlan(record, { name: 'S', credentials: 'RN' });
+      expect(draft.caregiverSignature).toBe('');
+      expect(draft.goalProgress).toBe('');
+      expect(draft.teachingPlan).toBe(gapp.teachingPlan);
+    });
   });
 });
