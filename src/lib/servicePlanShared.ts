@@ -199,6 +199,8 @@ export interface ServicePlanRecord extends ServicePlanInput {
   createdAt: string | null;
   createdBy: string;
   createdByName: string;
+  /** Who drafted the plan when it was not the signing supervisor; '' otherwise. */
+  draftedByName?: string;
   /** The PDF filed under the client's Documents, when filing succeeded. */
   documentId: string;
   /** "Reviewed, no changes" attestations on this plan, oldest first. */
@@ -952,3 +954,39 @@ export const SV_PLAN_REVIEW = 'Review the plan now (no changes)';
 export const SV_PLAN_REVISE = 'Revise the plan now';
 export const SV_PLAN_WRITE = 'Write the plan now';
 export const SV_PLAN_NOT_TODAY = 'Not today';
+
+// ---- Drafts: a nurse (or a supervisor) prepares the plan, the supervisor signs ----
+
+/**
+ * The working draft of a client's next Service Plan. One per client. It holds
+ * the form as typed, never a signature: the supervisor and the caregiver sign
+ * on the day the plan is signed, on the device, and signing is what makes it
+ * the plan. A draft is not a Service Plan and is never filed or printed.
+ */
+export interface ServicePlanDraft {
+  patientId: string;
+  input: ServicePlanInput;
+  /** 'ready': the drafter has asked the supervisor to review and sign. */
+  status: 'draft' | 'ready';
+  startedByUid: string;
+  startedByName: string;
+  updatedByName: string;
+  /** ISO time of the last save. */
+  updatedAt: string;
+}
+
+/** The form as a draft stores it: no signatures. */
+export function draftInput(input: ServicePlanInput): ServicePlanInput {
+  return { ...sanitizeServicePlanInput(input), signature: '', caregiverSignature: '' };
+}
+
+/** The lines only the signing supervisor completes, at signing. */
+export const SIGNING_ONLY_KEYS: readonly ServicePlanErrorKey[] = ['supervisorName', 'supervisorCredentials', 'signature', 'caregiverSignerType', 'caregiverName', 'caregiverRelationship', 'caregiverSignature'];
+
+/** What a drafter must finish before sending the draft to the supervisor:
+ *  everything the plan needs except the signing lines. */
+export function validateDraftForSigning(p: ServicePlanInput): ServicePlanFieldErrors {
+  const e = validateServicePlan(p);
+  for (const k of SIGNING_ONLY_KEYS) delete e[k];
+  return e;
+}

@@ -92,6 +92,7 @@ export default function ServicePlanDetails({ plan }: { plan: ServicePlanRecord }
           {plan.goalProgress && <Row label="Progress on goals"><Pre>{plan.goalProgress}</Pre></Row>}
         </>
       )}
+      {plan.draftedByName && <Row label="Drafted by">{plan.draftedByName}; reviewed and signed by {plan.supervisorName}</Row>}
       {plan.caregiverSignature && (
         <Row label={`${caregiverSignerLine(plan)} signature`}>{plan.caregiverName}{plan.caregiverRelationship ? ` (${plan.caregiverRelationship})` : ''}, signed {formatDateUS(plan.signedDate)}</Row>
       )}
