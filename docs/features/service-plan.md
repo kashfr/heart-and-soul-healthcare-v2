@@ -213,7 +213,7 @@ One task list, two places it shows:
   the review page lists the same differences, so "Review, No Changes" cannot
   quietly paper over a changed task list. The fix is always to revise the plan.
 
-Not built yet: the separate GAPP Nursing Care Plan document.
+The GAPP Nursing Care Plan is described below.
 
 ## Staff Review Log (read receipts)
 
@@ -263,3 +263,47 @@ Decisions to keep:
 | Note panel | `src/app/(marketing)/progress-note/components/ServicePlanReviewPanel.tsx` |
 | Submit gate | `handleSubmit` in `src/app/(marketing)/progress-note/page.tsx` |
 | Tab log and confirmation | `src/app/(app)/admin/clients/[patientId]/ServicePlanStaffReview.tsx` |
+
+## GAPP Nursing Care Plan
+
+GAPP manual section 916 asks for a provider nursing care plan that carries out
+the physician's plan of treatment, names the individualized teaching plan
+(Caregiver Skills Checklist), reports progress on the goals, and is **signed
+and dated by the provider RN and the member's caregiver**. PHCP asks for no
+client or caregiver signature on the Service Plan. So the two stay separate
+documents printed from one signed plan: the Service Plan a state surveyor
+reads is unchanged, and GAPP gets its own page with the labeled signature.
+
+- **Who it applies to.** A plan on the current form whose client record says
+  `program: 'gapp'` (`isGappPlan`). The server copies the program from the
+  client record onto the plan before validating; the browser's value is never
+  trusted, because it decides whether the caregiver signature is required.
+- **On the form.** A **GAPP Nursing Care Plan** card (approval period, teaching
+  plan, progress on the goals) and the signature card, which becomes
+  **Caregiver or DFCS Signature** and is required: who is signing, printed
+  name, relationship (or title and county office), signature. For a child in
+  foster care the signer is the DFCS county supervisor or designee (manual
+  603.3.3), and the lines print as "DFCS Representative".
+- **Required for GAPP:** teaching plan, signer type, name, relationship,
+  signature. Progress on the goals is required on a revision. The approval
+  period is optional (the first plan is written before approval) but must be
+  both dates or neither.
+- **What is filed.** Signing files two PDFs: the Service Plan under "Service
+  Plan" and the Nursing Care Plan under **"Nursing Care Plan (GAPP)"**, its own
+  category so it never counts toward the Service Plan's 62-day clock. The
+  document entry carries `servicePlanId` and `nursingCarePlan: true`; Refresh
+  PDF re-renders the right one.
+- **On the tab.** GAPP plans show a **Nursing Care Plan** button beside View
+  PDF (`/api/service-plans/[id]/nursing-care-plan/pdf`, same care-team check).
+- **A revision is signed afresh.** The caregiver signs every revision; the
+  teaching plan and approval period carry over to be updated, progress on the
+  goals starts blank.
+- Plans signed before this (no `program` on the plan) have no Nursing Care
+  Plan. Revise the plan to produce one.
+
+| Piece | File |
+| --- | --- |
+| `isGappPlan`, signer types, GAPP validation | `src/lib/servicePlanShared.ts` |
+| The printed document | `src/lib/pdf/NursingCarePlanPDF.tsx` |
+| Render, file at signing, refresh | `src/lib/servicePlanServer.ts` |
+| Route | `src/app/api/service-plans/[id]/nursing-care-plan/pdf` |

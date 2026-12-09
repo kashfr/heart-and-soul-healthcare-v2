@@ -5,6 +5,7 @@ import { renderToBuffer } from '@react-pdf/renderer';
 import { PDFDocument } from 'pdf-lib';
 import ServicePlanPDF from './ServicePlanPDF';
 import ServicePlanReviewPDF from './ServicePlanReviewPDF';
+import NursingCarePlanPDF from './NursingCarePlanPDF';
 import { emptySchedule, type ServicePlanRecord } from '../servicePlanShared';
 
 // A 1x1 transparent PNG, as the signature pad would produce.
@@ -14,6 +15,12 @@ const long = (n: number) => Array.from({ length: n }, (_, i) => `Sentence number
 
 const plan: ServicePlanRecord = {
   id: 'plan1',
+  program: '',
+  caregiverSignerType: '',
+  teachingPlan: '',
+  goalProgress: '',
+  gappPeriodStart: '',
+  gappPeriodEnd: '',
   formRev: 1,
   responsiblePartyName: '',
   responsiblePartyRelationship: '',
@@ -176,5 +183,14 @@ describe('ServicePlanPDF rev 2 (the paper form in the policy manual)', () => {
     expect(
       await render({ ...rev2, serviceTypes: ['companion-sitter'], tasks: [], participationDeclined: true, declinedReason: 'Guardian asked the agency to proceed without her.', developedWith: [], goals: [{ goal: 'Safe at home', objective: 'No falls' }] }),
     ).toBeGreaterThanOrEqual(1);
+  });
+
+  it('renders the GAPP Nursing Care Plan, for a caregiver and for a DFCS representative', async () => {
+    const SIG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+    const gapp: ServicePlanRecord = { ...rev2, program: 'gapp', teachingPlan: long(2), goalProgress: long(2), caregiverSignerType: 'caregiver', caregiverName: 'Jane Doe', caregiverRelationship: 'Mother', caregiverSignature: SIG, signature: SIG, gappPeriodStart: '2026-12-01', gappPeriodEnd: '2027-05-31' };
+    for (const p of [gapp, { ...gapp, caregiverSignerType: 'dfcs' as const, caregiverRelationship: 'Case Manager, Fulton County DFCS', gappPeriodStart: '', gappPeriodEnd: '', tasks: [] }]) {
+      const buf = await renderToBuffer(React.createElement(NursingCarePlanPDF, { plan: p, dob: '01/01/2015', signedDate: '12/08/2026', medicaidId: '' }) as never);
+      expect((await PDFDocument.load(buf)).getPageCount()).toBeGreaterThanOrEqual(1);
+    }
   });
 });

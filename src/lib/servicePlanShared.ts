@@ -125,6 +125,20 @@ export interface ServicePlanInput {
   caregiverName: string;
   caregiverRelationship: string;
   caregiverSignature: string;
+  /** The client's payer program ('gapp', 'now-comp'...), copied from the
+   *  client record by the server at signing. '' on plans signed before 12/2026. */
+  program: string;
+  /** GAPP: who signed with the RN. A foster child's legal representative is a
+   *  DFCS county supervisor or designee (GAPP manual 603.3.3). */
+  caregiverSignerType: CaregiverSignerKey | '';
+  /** GAPP: the individualized teaching plan (Caregiver Skills Checklist) in use. */
+  teachingPlan: string;
+  /** GAPP: progress on the goals since the last plan. Required on a revision. */
+  goalProgress: string;
+  /** GAPP approval period this plan belongs to, YYYY-MM-DD. Optional: the first
+   *  plan is written before the period is approved. */
+  gappPeriodStart: string;
+  gappPeriodEnd: string;
   /** Optional: who took part in writing the plan, and their names. */
   developedWith: DevelopedWithKey[];
   /** Rev 2: the participants' names and relationship to the client. */
@@ -160,6 +174,21 @@ export interface ServicePlanInput {
 }
 
 /** A filed plan, as the API returns it (timestamps as ISO strings). */
+export const CAREGIVER_SIGNERS = [
+  { key: 'caregiver', label: 'Parent, guardian, or family caregiver', line: 'Caregiver' },
+  { key: 'dfcs', label: 'DFCS representative (child in foster care)', line: 'DFCS Representative' },
+] as const;
+export type CaregiverSignerKey = (typeof CAREGIVER_SIGNERS)[number]['key'];
+
+/** "Caregiver" or "DFCS Representative": the label on the second signature line. */
+export const caregiverSignerLine = (p: Pick<ServicePlanInput, 'caregiverSignerType'>): string =>
+  CAREGIVER_SIGNERS.find((c) => c.key === p.caregiverSignerType)?.line || 'Caregiver';
+
+/** GAPP plans on the current form carry the Nursing Care Plan (GAPP manual 916). */
+export const isGappPlan = (p: Pick<ServicePlanInput, 'program' | 'formRev'>): boolean => p.program === 'gapp' && (p.formRev ?? 1) >= 2;
+
+export const NURSING_CARE_PLAN_DOC_CATEGORY = 'Nursing Care Plan (GAPP)';
+
 export interface ServicePlanRecord extends ServicePlanInput {
   id: string;
   clientName: string;
@@ -281,6 +310,12 @@ export const EMPTY_SERVICE_PLAN_INPUT: ServicePlanInput = {
   caregiverName: '',
   caregiverRelationship: '',
   caregiverSignature: '',
+  program: '',
+  caregiverSignerType: '',
+  teachingPlan: '',
+  goalProgress: '',
+  gappPeriodStart: '',
+  gappPeriodEnd: '',
   developedWith: [],
   developedWithNotes: '',
   revisesPlanId: '',
@@ -341,8 +376,13 @@ export type ServicePlanErrorKey =
   | 'supervisorName'
   | 'supervisorCredentials'
   | 'signature'
+  | 'caregiverSignerType'
   | 'caregiverName'
-  | 'caregiverSignature';
+  | 'caregiverRelationship'
+  | 'caregiverSignature'
+  | 'teachingPlan'
+  | 'goalProgress'
+  | 'gappPeriodEnd';
 
 export type ServicePlanFieldErrors = Partial<Record<ServicePlanErrorKey, string>>;
 
@@ -381,7 +421,12 @@ export const SERVICE_PLAN_ERROR_ORDER: readonly ServicePlanErrorKey[] = [
   'supervisorName',
   'supervisorCredentials',
   'signature',
+  'gappPeriodEnd',
+  'teachingPlan',
+  'goalProgress',
+  'caregiverSignerType',
   'caregiverName',
+  'caregiverRelationship',
   'caregiverSignature',
 ];
 
@@ -419,8 +464,13 @@ export const SERVICE_PLAN_FIELD_LABEL: Record<ServicePlanErrorKey, string> = {
   supervisorName: 'Supervisor printed name',
   supervisorCredentials: 'Supervisor credentials',
   signature: 'Supervisor signature',
+  caregiverSignerType: 'Who is signing with the nurse',
   caregiverName: 'Caregiver printed name',
+  caregiverRelationship: 'Caregiver relationship or title',
   caregiverSignature: 'Caregiver signature',
+  teachingPlan: 'Teaching plan',
+  goalProgress: 'Progress on goals',
+  gappPeriodEnd: 'GAPP approval period',
 };
 
 const isYesNo = (v: unknown): v is YesNo => v === 'yes' || v === 'no';
@@ -550,9 +600,22 @@ export function validateServicePlan(p: ServicePlanInput): ServicePlanFieldErrors
   if (!filled(p.supervisorName)) e.supervisorName = "Enter the supervisor's printed name.";
   if (!filled(p.supervisorCredentials)) e.supervisorCredentials = "Enter the supervisor's credentials (for example RN).";
   if (!p.signature) e.signature = 'Sign the plan.';
-  // The caregiver block is optional, but half of it is not a signature.
-  if (p.caregiverSignature && !filled(p.caregiverName)) e.caregiverName = "Enter the caregiver's printed name, or clear their signature.";
-  if (filled(p.caregiverName) && !p.caregiverSignature) e.caregiverSignature = 'Have the caregiver sign, or clear their name.';
+  // GAPP manual 916: the nursing care plan names the teaching plan, reports
+  // progress on the goals, and is signed by the RN and the caregiver.
+  if (isGappPlan(p)) {
+    const who = p.caregiverSignerType === 'dfcs' ? 'DFCS representative' : 'caregiver';
+    if (!filled(p.teachingPlan)) e.teachingPlan = 'Name the teaching plan (Caregiver Skills Checklist) in use, and what is being taught.';
+    if (p.revisesPlanId && !filled(p.goalProgress)) e.goalProgress = 'Report the progress on each goal since the last plan.';
+    if (!p.caregiverSignerType) e.caregiverSignerType = 'Choose who is signing the nursing care plan with the nurse.';
+    if (!filled(p.caregiverName)) e.caregiverName = `Enter the ${who}'s printed name.`;
+    if (!filled(p.caregiverRelationship)) e.caregiverRelationship = p.caregiverSignerType === 'dfcs' ? 'Enter their title and county office.' : 'Enter their relationship to the client.';
+    if (!p.caregiverSignature) e.caregiverSignature = `GAPP requires the ${who} to sign the nursing care plan.`;
+    if (!!p.gappPeriodStart !== !!p.gappPeriodEnd) e.gappPeriodEnd = 'Enter both dates of the approval period, or leave both blank.';
+    else if (p.gappPeriodStart && p.gappPeriodEnd < p.gappPeriodStart) e.gappPeriodEnd = 'The approval period ends before it starts.';
+  }
+  // Outside GAPP the caregiver block is optional, but half of it is not a signature.
+  if (!e.caregiverName && p.caregiverSignature && !filled(p.caregiverName)) e.caregiverName = "Enter the caregiver's printed name, or clear their signature.";
+  if (!e.caregiverSignature && filled(p.caregiverName) && !p.caregiverSignature) e.caregiverSignature = 'Have the caregiver sign, or clear their name.';
   return e;
 }
 
@@ -628,6 +691,12 @@ export function sanitizeServicePlanInput(raw: unknown): ServicePlanInput {
     caregiverName: text('caregiverName', 200),
     caregiverRelationship: text('caregiverRelationship', 100),
     caregiverSignature: String(r.caregiverSignature ?? ''),
+    program: text('program', 40).trim(),
+    caregiverSignerType: CAREGIVER_SIGNERS.find((c) => c.key === r.caregiverSignerType)?.key || '',
+    teachingPlan: text('teachingPlan', 1500),
+    goalProgress: text('goalProgress', 2000),
+    gappPeriodStart: date('gappPeriodStart'),
+    gappPeriodEnd: date('gappPeriodEnd'),
     developedWith,
     developedWithNotes: text('developedWithNotes', 1000),
     revisesPlanId: text('revisesPlanId', 128).trim(),
@@ -670,6 +739,9 @@ export function draftFromPlan(plan: ServicePlanRecord, signer: { name: string; c
     caregiverName: '',
     caregiverRelationship: '',
     caregiverSignature: '',
+    // Progress is reported fresh each time; the teaching plan and the approval
+    // period carry over for the supervisor to update.
+    goalProgress: '',
     developedWith: [],
     developedWithNotes: '',
     developedDate: '',

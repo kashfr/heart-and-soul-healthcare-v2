@@ -2,7 +2,7 @@
 
 import type { CSSProperties, ReactNode } from 'react';
 import { formatDateUS } from '@/lib/dateFormat';
-import { developedWithLabel, hoursLabel, planMethodLabel, planTaskLine, planTypeLabel, scheduleLines, serviceTypesLabel, specialDietLabel, usedGoals, weeklyHours, yesNoLabel, type ServicePlanRecord } from '@/lib/servicePlanShared';
+import { caregiverSignerLine, isGappPlan, developedWithLabel, hoursLabel, planMethodLabel, planTaskLine, planTypeLabel, scheduleLines, serviceTypesLabel, specialDietLabel, usedGoals, weeklyHours, yesNoLabel, type ServicePlanRecord } from '@/lib/servicePlanShared';
 
 /** The plan's content, read-only: shared by the Service plan tab and the review page. */
 export default function ServicePlanDetails({ plan }: { plan: ServicePlanRecord }) {
@@ -85,8 +85,15 @@ export default function ServicePlanDetails({ plan }: { plan: ServicePlanRecord }
       ) : (
         developed && <Row label="Developed with">{developed}</Row>
       )}
+      {isGappPlan(plan) && (
+        <>
+          <Row label="GAPP approval period">{plan.gappPeriodStart && plan.gappPeriodEnd ? `${formatDateUS(plan.gappPeriodStart)} to ${formatDateUS(plan.gappPeriodEnd)}` : 'Pending approval'}</Row>
+          <Row label="Teaching plan"><Pre>{plan.teachingPlan}</Pre></Row>
+          {plan.goalProgress && <Row label="Progress on goals"><Pre>{plan.goalProgress}</Pre></Row>}
+        </>
+      )}
       {plan.caregiverSignature && (
-        <Row label="Caregiver signature">{plan.caregiverName}{plan.caregiverRelationship ? ` (${plan.caregiverRelationship})` : ''}, signed {formatDateUS(plan.signedDate)}</Row>
+        <Row label={`${caregiverSignerLine(plan)} signature`}>{plan.caregiverName}{plan.caregiverRelationship ? ` (${plan.caregiverRelationship})` : ''}, signed {formatDateUS(plan.signedDate)}</Row>
       )}
     </dl>
   );

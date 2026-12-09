@@ -23,6 +23,12 @@ import ServicePlanSection from './ServicePlanSection';
 
 const base: ServicePlanRecord = {
   id: 'new',
+  program: '',
+  caregiverSignerType: '',
+  teachingPlan: '',
+  goalProgress: '',
+  gappPeriodStart: '',
+  gappPeriodEnd: '',
   formRev: 1,
   responsiblePartyName: '',
   responsiblePartyRelationship: '',

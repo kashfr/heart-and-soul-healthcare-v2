@@ -7,8 +7,8 @@ import Link from 'next/link';
 import { AlertTriangle, CheckCircle2, FileText, PenLine } from 'lucide-react';
 import PdfPreviewModal from '@/components/PdfPreviewModal';
 import { formatDateUS } from '@/lib/dateFormat';
-import { getServicePlans, servicePlanPdfUrl, servicePlanReviewPdfUrl, type ServicePlanRecord } from '@/lib/servicePlans';
-import { addDaysISO, lastReviewedISO, SERVICE_PLAN_MAX_DAYS, taskListChanges } from '@/lib/servicePlanShared';
+import { getServicePlans, nursingCarePlanPdfUrl, servicePlanPdfUrl, servicePlanReviewPdfUrl, type ServicePlanRecord } from '@/lib/servicePlans';
+import { addDaysISO, isGappPlan, lastReviewedISO, SERVICE_PLAN_MAX_DAYS, taskListChanges } from '@/lib/servicePlanShared';
 import { getCareTasks } from '@/lib/careTasks';
 import ServicePlanDetails from './ServicePlanDetails';
 import ServicePlanStaffReview from './ServicePlanStaffReview';
@@ -148,6 +148,11 @@ export default function ServicePlanSection({ patientId, canAuthor }: Props) {
                 <button type="button" onClick={() => setPreview({ title: `Service Plan, signed ${formatDateUS(shown.signedDate)}`, url: servicePlanPdfUrl(shown.id) })} className={`${btn} ${btnSm}`}>
                   <FileText size={13} /> View PDF
                 </button>
+                {isGappPlan(shown) && (
+                  <button type="button" onClick={() => setPreview({ title: `Nursing Care Plan (GAPP), signed ${formatDateUS(shown.signedDate)}`, url: nursingCarePlanPdfUrl(shown.id) })} className={`${btn} ${btnSm}`} title="The GAPP nursing care plan, signed by the RN and the caregiver">
+                    <FileText size={13} /> Nursing Care Plan
+                  </button>
+                )}
                 {canAuthor && shown.id !== current?.id && (
                   <Link href={`${base}/new?from=${encodeURIComponent(shown.id)}`} className={`${btn} ${btnSm}`}><PenLine size={13} /> Revise from This Plan</Link>
                 )}

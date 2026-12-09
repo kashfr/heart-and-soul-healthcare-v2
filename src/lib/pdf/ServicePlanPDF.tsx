@@ -3,6 +3,7 @@ import type { Style } from '@react-pdf/types';
 import { BRAND_LOGO_DATA_URL, BRAND_LOGO_ASPECT } from './brandLogo';
 import {
   addDaysISO,
+  caregiverSignerLine,
   dayHours,
   developedWithLabel,
   hoursLabel,
@@ -376,12 +377,12 @@ export default function ServicePlanPDF({ plan, dob, signedDate, staffLog = [] }:
           <View style={s.sigBlock} wrap={false}>
             <View style={s.sigCol}>
               <Text style={{ marginBottom: 3 }}>{plan.caregiverName}{plan.caregiverRelationship ? ` (${plan.caregiverRelationship})` : ''}</Text>
-              <Text style={s.sigLine}>{rev2 ? 'Caregiver Printed Name/Relationship (GAPP nursing care plan)' : 'Caregiver Printed Name/Relationship'}</Text>
+              <Text style={s.sigLine}>{rev2 ? `${caregiverSignerLine(plan)} Printed Name/${plan.caregiverSignerType === 'dfcs' ? 'Title and Office' : 'Relationship'} (GAPP nursing care plan)` : 'Caregiver Printed Name/Relationship'}</Text>
             </View>
             <View style={s.sigCol}>
               {/* eslint-disable-next-line jsx-a11y/alt-text -- react-pdf Image has no alt prop */}
               <Image src={plan.caregiverSignature} style={s.sigImage} />
-              <Text style={s.sigLine}>Caregiver Signature/Date: {signedDate}</Text>
+              <Text style={s.sigLine}>{caregiverSignerLine(plan)} Signature/Date: {signedDate}</Text>
             </View>
           </View>
         ) : null}

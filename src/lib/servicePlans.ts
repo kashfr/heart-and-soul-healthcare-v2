@@ -16,6 +16,10 @@ export async function getServicePlans(patientId: string): Promise<ServicePlanRec
   return (data.plans || []) as ServicePlanRecord[];
 }
 
+export function nursingCarePlanPdfUrl(id: string): string {
+  return `/api/service-plans/${encodeURIComponent(id)}/nursing-care-plan/pdf`;
+}
+
 export function servicePlanPdfUrl(id: string): string {
   return `/api/service-plans/${encodeURIComponent(id)}/pdf`;
 }
