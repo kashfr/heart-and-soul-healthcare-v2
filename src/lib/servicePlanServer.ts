@@ -121,6 +121,21 @@ export async function patientProgram(patientId: string): Promise<string> {
 }
 
 /**
+ * Names of the client's active tasks still waiting for approval (a nurse
+ * proposed them while drafting the plan). The plan is signed with approved
+ * tasks only, so signing waits until these are approved or removed.
+ */
+export async function pendingTaskNames(patientId: string): Promise<string[]> {
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(patientId)) return [];
+  const snap = await adminDb().collection('careTasks').where('patientId', '==', patientId).get();
+  return snap.docs
+    .map((d) => d.data())
+    .filter((t) => t.status === 'active' && !t.approvedAt)
+    .map((t) => String(t.name || 'Unnamed task'))
+    .sort((a, b) => a.localeCompare(b));
+}
+
+/**
  * The GAPP Provider Nursing Care Plan (manual section 916), printed from a
  * signed plan. The Medicaid number is read from the client record at render
  * time; everything else is the plan as signed.

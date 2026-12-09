@@ -5,17 +5,18 @@ import AdminLoading from '@/app/(app)/admin/loading';
 import { PortalLoadingPanel } from '@/components/PortalLoadingPanel';
 import FromVisitBanner from '@/components/FromVisitBanner';
 import { btn, btnPrimary } from '@/components/buttons';
-import { Suspense, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useParams, useSearchParams } from 'next/navigation';
-import { AlertTriangle, CheckCircle2, ClipboardList, ExternalLink, Lock, Plus, RefreshCw, Trash2 } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, ClipboardList, Lock, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { AuthGuard } from '@/components/AuthGuard';
 import { useAuth, useEffectiveUser } from '@/components/AuthProvider';
 import SignatureCanvas, { type SignatureCanvasHandle } from '@/components/SignatureCanvas';
 import { getPatient, getPatientClinical, type Patient } from '@/lib/patients';
 import { getMarOrders } from '@/lib/mar';
 import { describeFrequency } from '@/lib/marShared';
-import { getCareTasks, compareCareTasks } from '@/lib/careTasks';
+import { getCareTasks, compareCareTasks, type CareTask } from '@/lib/careTasks';
+import CarePlanSection from '../../CarePlanSection';
 import { discardServicePlanDraft, fetchServicePlanDraft, getServicePlans, postServicePlan, saveServicePlanDraft } from '@/lib/servicePlans';
 import { formatDateUS } from '@/lib/dateFormat';
 import { escortToField, firstErrorKey, FieldError, FIELD_ERROR_STYLE, FIELD_ERROR_WRAP_STYLE } from '@/lib/formEscort';
@@ -41,6 +42,7 @@ import {
   SPECIAL_DIETS,
   validateServicePlan,
   validateDraftForSigning,
+  pendingTasksMessage,
   type ServicePlanDraft,
   type PlanDayKey,
   type PlanTask,
@@ -83,8 +85,10 @@ function Inner() {
 
   const [patient, setPatient] = useState<Patient | null | undefined>(undefined);
   const [marText, setMarText] = useState('');
-  const [liveTasks, setLiveTasks] = useState<PlanTask[]>([]);
-  const [refreshingTasks, setRefreshingTasks] = useState(false);
+  // Active tasks still waiting for approval. They are not on the plan until
+  // approved, so signing waits for them (the server checks the same).
+  const [pendingTasks, setPendingTasks] = useState(0);
+  const [hadTasksAtStart, setHadTasksAtStart] = useState(true);
   const [startedFrom, setStartedFrom] = useState<{ id: string; signedDate: string; by: string } | null>(null);
   const [form, setForm] = useState<ServicePlanInput | null>(null);
   const [errors, setErrors] = useState<ServicePlanFieldErrors>({});
@@ -128,7 +132,8 @@ function Inner() {
       );
       const approved = approvedTasks(tasks);
       setMarText(meds);
-      setLiveTasks(approved);
+      setPendingTasks(pendingCount(tasks));
+      setHadTasksAtStart(tasks.some((t) => t.status === 'active'));
       if (saved) {
         const revised = saved.input.revisesPlanId ? plans.find((x) => x.id === saved.input.revisesPlanId) || null : null;
         if (revised) setStartedFrom({ id: revised.id, signedDate: revised.signedDate, by: revised.createdByName });
@@ -204,18 +209,14 @@ function Inner() {
     for (const k of ['mon', 'tue', 'wed', 'thu', 'fri'] as const) next[k] = { ...src };
     set('schedule', next);
   };
-  const refreshTasks = async () => {
-    setRefreshingTasks(true);
-    try {
-      const approved = approvedTasks(await getCareTasks(patientId));
-      setLiveTasks(approved);
-      set('tasks', approved);
-    } catch (err) {
-      console.error('Task list refresh failed:', err);
-    } finally {
-      setRefreshingTasks(false);
-    }
-  };
+  // The Tasks step edits the client's one task list in place. Every change
+  // flows straight into the plan: it is signed with the approved tasks.
+  const onTasksChange = useCallback((all: CareTask[]) => {
+    const approved = approvedTasks(all);
+    setForm((f) => (f ? { ...f, tasks: approved } : f));
+    setPendingTasks(pendingCount(all));
+    setErrors((e) => (e.descriptionOfServices ? { ...e, descriptionOfServices: undefined } : e));
+  }, []);
   const setGoal = (i: number, k: 'goal' | 'objective' | 'targetDate', v: string) => {
     if (!form) return;
     const goals = form.goals.map((g, j) => (j === i ? { ...g, [k]: v } : g));
@@ -224,6 +225,11 @@ function Inner() {
 
   const submit = async () => {
     if (!form) return;
+    if (pendingTasks > 0) {
+      setSubmitError(pendingTasksMessage(pendingTasks));
+      escortToField('plan-tasks');
+      return;
+    }
     const e = validateServicePlan(form);
     setErrors(e);
     setShowErrors(true);
@@ -251,7 +257,7 @@ function Inner() {
   const saveDraft = async (ready: boolean) => {
     if (!form) return;
     if (ready) {
-      const e = validateDraftForSigning(form);
+      const e = validateDraftForSigning(form, { pendingTasks });
       setErrors(e);
       setShowErrors(true);
       if (Object.keys(e).length) {
@@ -354,7 +360,7 @@ function Inner() {
   const nursing = form.serviceTypes.includes('nursing');
   const totalHours = weeklyHours(form.schedule);
   const visitSuggestion = suggestedVisitLength(form.schedule);
-  const tasksStale = JSON.stringify(liveTasks) !== JSON.stringify(form.tasks);
+  const firstTaskStep = !startedFrom && !hadTasksAtStart;
 
   return (
     <div style={containerStyle}>
@@ -397,6 +403,22 @@ function Inner() {
           </div>
         )}
         {submitError && <div style={noticeStyle}><AlertTriangle size={16} /> {submitError}</div>}
+
+        <section id="plan-tasks" style={cardStyle}>
+          <h2 style={sectionTitleStyle}>{firstTaskStep ? "Step 1: Add This Client's Tasks" : 'Tasks Staff Perform'}</h2>
+          <p style={{ ...hintStyle, margin: '-6px 0 12px' }}>
+            {firstTaskStep
+              ? 'Start here. Pick the tasks staff perform for this client from the catalog (or type one that is not listed). Approved tasks print on the plan and appear on every progress note.'
+              : 'This is the client\u2019s task list, the same one staff chart on every progress note. Changes here are saved right away, and the plan is signed with the approved tasks.'}
+            {canSign ? '' : ' Tasks you add stay pending until the supervisor approves them when signing.'}
+          </p>
+          <CarePlanSection patientId={patientId} canApprove={canSign} canManage={canSign} onTasksChange={onTasksChange} />
+          {canSign && pendingTasks > 0 && (
+            <div style={{ ...noticeStyle, marginTop: 12, marginBottom: 0 }} role="status">
+              <AlertTriangle size={16} /> {pendingTasks === 1 ? 'One task is' : `${pendingTasks} tasks are`} waiting for your approval. Approve or remove {pendingTasks === 1 ? 'it' : 'them'} before signing; pending tasks are not on the plan.
+            </div>
+          )}
+        </section>
 
         <section style={cardStyle}>
           <h2 style={sectionTitleStyle}>Client</h2>
@@ -506,14 +528,11 @@ function Inner() {
           <div style={fieldStyle}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8, flexWrap: 'wrap' }}>
               <span style={labelStyle}>Specific tasks staff perform ({form.tasks.length})</span>
-              <span style={{ display: 'inline-flex', gap: 14, flexWrap: 'wrap' }}>
-                <button type="button" style={linkBtnStyle} disabled={refreshingTasks} onClick={() => void refreshTasks()}><RefreshCw size={12} /> {refreshingTasks ? 'Refreshing...' : 'Refresh from the Task List'}</button>
-                <a style={linkBtnStyle} href={`/admin/clients/${patientId}?tab=serviceplan#tasks`} target="_blank" rel="noreferrer"><ExternalLink size={12} /> Edit the Task List</a>
-              </span>
+              <button type="button" style={linkBtnStyle} onClick={() => escortToField('plan-tasks')}>Change the Tasks</button>
             </div>
             <div style={taskBoxStyle}>
               {form.tasks.length === 0 ? (
-                <span style={hintStyle}>No approved tasks on the task list yet. Add and approve tasks, then refresh, or describe the services below.</span>
+                <span style={hintStyle}>{pendingTasks > 0 ? 'No approved tasks yet. Tasks waiting for approval are listed here once approved.' : 'No tasks yet. Add them in the Tasks step at the top, or describe the services below.'}</span>
               ) : (
                 <ol style={{ margin: 0, paddingLeft: 20 }}>
                   {form.tasks.map((t, i) => (
@@ -525,9 +544,7 @@ function Inner() {
               )}
             </div>
             <span style={hintStyle}>
-              {tasksStale
-                ? 'The task list has changed since this page loaded. Refresh so the plan is signed with the current list.'
-                : 'These are the approved tasks staff chart on every progress note. The plan is signed with this list; change a task on the task list, not here.'}
+              This is how the tasks print on the plan: the approved tasks from the Tasks step at the top.
             </span>
           </div>
           <Field
@@ -867,6 +884,11 @@ const taskBoxStyle: CSSProperties = { background: '#f6f9fc', border: '1px solid 
 const checkRowStyle: CSSProperties = { display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 13.5, color: '#2c3e50', marginBottom: 12, lineHeight: 1.45 };
 const sigWrapStyle: CSSProperties = { border: '1px solid #d0d7de', borderRadius: 8, overflow: 'hidden', background: 'white' };
 const linkBtnStyle: CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 4, background: 'transparent', border: 'none', color: NAVY, fontSize: 12.5, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', padding: 0 };
+
+/** Active tasks still waiting for approval. */
+function pendingCount(tasks: CareTask[]): number {
+  return tasks.filter((t) => t.status === 'active' && !t.approvedAt).length;
+}
 
 /** The approved, active tasks in display order, as the plan records them. */
 function approvedTasks(tasks: Awaited<ReturnType<typeof getCareTasks>>): PlanTask[] {

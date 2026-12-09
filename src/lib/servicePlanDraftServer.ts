@@ -2,7 +2,7 @@ import 'server-only';
 import { FieldValue, type Timestamp } from 'firebase-admin/firestore';
 import { adminDb } from './firebaseAdmin';
 import type { AuthedCaller } from './adminAuthGuard';
-import { DRAFTS, patientProgram } from './servicePlanServer';
+import { DRAFTS, patientProgram, pendingTaskNames } from './servicePlanServer';
 import { draftInput, sanitizeServicePlanInput, validateDraftForSigning, type ServicePlanDraft, type ServicePlanFieldErrors, type ServicePlanInput } from './servicePlanShared';
 import { notifyStaffGeneric } from './verbalOrderServer';
 
@@ -53,7 +53,7 @@ export async function saveServicePlanDraft(raw: ServicePlanInput, ready: boolean
   if (!patSnap.exists) return { ok: false, status: 404, error: 'That client was not found.' };
   input.program = await patientProgram(input.patientId);
   if (ready) {
-    const fields = validateDraftForSigning(input);
+    const fields = validateDraftForSigning(input, { pendingTasks: (await pendingTaskNames(input.patientId)).length });
     if (Object.keys(fields).length) return { ok: false, status: 400, error: 'Finish the highlighted fields before sending the draft to the supervisor.', fields };
   }
   const ref = db.collection(DRAFTS).doc(input.patientId);

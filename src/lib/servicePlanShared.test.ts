@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   draftInput,
   validateDraftForSigning,
+  pendingTasksMessage,
   caregiverSignerLine,
   isGappPlan,
   addDaysISO,
@@ -408,6 +409,22 @@ describe('rev 2: the form in the policy manual', () => {
       expect(validateDraftForSigning({ ...unsigned, teachingPlan: 'Checklist in the home.' })).toEqual({});
       // Signing itself still needs them.
       expect(validateServicePlan({ ...unsigned, teachingPlan: 'Checklist in the home.' }).signature).toBeTruthy();
+    });
+
+    it('lets tasks the drafter proposed stand in for the description of services', () => {
+      const noTasks = { ...rev2, teachingPlan: 'Checklist in the home.', tasks: [], descriptionOfServices: '' };
+      expect(validateDraftForSigning(noTasks).descriptionOfServices).toBeTruthy();
+      expect(validateDraftForSigning(noTasks, { pendingTasks: 0 }).descriptionOfServices).toBeTruthy();
+      expect(validateDraftForSigning(noTasks, { pendingTasks: 2 }).descriptionOfServices).toBeUndefined();
+      // Signing itself never accepts pending tasks in place of the description.
+      expect(validateServicePlan(noTasks).descriptionOfServices).toBeTruthy();
+    });
+  });
+
+  describe('pendingTasksMessage', () => {
+    it('names the count and where to approve them', () => {
+      expect(pendingTasksMessage(1)).toBe('One task on the task list is waiting for approval. Approve it or remove it in the Tasks step, then sign.');
+      expect(pendingTasksMessage(3)).toMatch(/^3 tasks .*Approve or remove them in the Tasks step, then sign\.$/);
     });
   });
 });
