@@ -1,5 +1,22 @@
 # Supervisory visit scheduling
 
+
+> **Revised 12/09/2026: the interval follows the client's program.** The
+> original rule below was 30 days for every client. It is now GAPP 30 days
+> (monthly RN supervisory assessment of each LPN, manual 901.9), NOW/COMP 92
+> (the waiver manual defers to Private Home Care Rule 111-8-65-.10), ICWP 90
+> (manual 902.2.7), EDWP 62 (Personal Support Services 1407.1.1, the tighter
+> of its two intervals), and 30 when the client has no program set. Wherever
+> this note says "30 days", read "the client's program interval". The numbers
+> live in `src/lib/programVisitRules.ts`; the sweep, the next visit after
+> filing, and the Survey Readiness card all read them from there. The same
+> file decides whether monthly **RN oversight** is expected (NOW/COMP, an RN
+> oversight service level on a program other than GAPP, or an oversight hours
+> authorization; never GAPP otherwise). The supervisor's monthly oversight
+> reminder uses the same test. For other clients
+> the readiness card says "Not required" and nothing is flagged. Visits
+> already on the calendar are not moved; the new interval applies from the
+> next filing or sweep.
 Every client gets a supervisory visit every 30 days (the owner's rule,
 10/01/2026; the client page's currency tile uses the same 30). Before this,
 every supervisory visit had to be put on the calendar by hand, and a client

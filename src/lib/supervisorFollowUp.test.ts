@@ -32,6 +32,10 @@ describe('monthly RN oversight follow-up', () => {
     expect(oversightReminders(old, [], [], staff, '2026-11-30')).toEqual([]);
     expect(oversightReminders({ ...client, started: '2026-12-01' }, [], [], staff, '2026-11-30')).toEqual([]);
   });
+  it('never reminds for a GAPP client, whatever service level was entered, unless oversight hours are authorized', () => {
+    const gapp = { ...client, program: 'gapp', serviceLevel: 'rn-lpn-daily' };
+    expect(oversightReminders(gapp, ['2026-10-14'], [], staff, '2026-11-30')).toEqual([]);
+  });
   it('includes a NOW/COMP client whose staffing level has not yet been entered', () => {
     const unclassified = { ...client, program: 'now-comp', serviceLevel: '' };
     expect(oversightReminders(unclassified, ['2026-10-14'], [], staff, '2026-11-30')).toHaveLength(1);

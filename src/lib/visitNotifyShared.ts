@@ -136,7 +136,7 @@ export function visitEmailBody(
           : event === 'reminder_tomorrow'
             ? `A reminder: you have a ${what} tomorrow, ${when}.`
             : event === 'auto_next'
-              ? `Your next ${what} was scheduled for ${when}, 30 days after the one you filed. Move it on the client's Schedule tab if that day does not work, or hand it to another supervisor.`
+              ? `Your next ${what} was scheduled for ${when}, at this client's program interval after the one you filed. Move it on the client's Schedule tab if that day does not work, or hand it to another supervisor.`
               : event === 'offered'
                 ? `A ${what} on ${when} needs a supervisor. It is offered to every supervisor; the first to accept takes it. Open the client's Schedule tab and click Accept if you can make it.`
                 : `Your ${what} on ${when} is back on the schedule.`;

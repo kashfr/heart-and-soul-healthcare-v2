@@ -52,6 +52,8 @@ import CarePlanSection from './CarePlanSection';
 import HoursSection from './HoursSection';
 import CareContacts from './CareContacts';
 import AssignedNursePreview from './AssignedNursePreview';
+import { programLabel } from '@/lib/programs';
+import { RN_OVERSIGHT_DAYS, rnOversightExpected, supervisoryRule } from '@/lib/programVisitRules';
 import ServicePlanSection from './ServicePlanSection';
 import CommunicationsLog from '@/components/CommunicationsLog';
 import { SERVICE_PLAN_DOC_CATEGORY, SERVICE_PLAN_MAX_DAYS } from '@/lib/servicePlanShared';
@@ -114,12 +116,11 @@ const ClientCharts = dynamic(() => import('./ClientCharts'), {
   loading: () => <PortalLoadingPanel label="Loading charts…" compact />,
 });
 
-// Survey-readiness baselines for document currency. Georgia intervals vary by
-// service line, so these are STARTING points the compliance nurse will tune:
-// RN supervisory visits monthly, RN oversight monthly, plan of care per 60-day
-// cert period.
-const SUPERVISORY_MAX_DAYS = 30;
-const RN_OVERSIGHT_MAX_DAYS = 30;
+// Survey-readiness clocks. Supervisory visits and RN oversight follow the
+// client's program (programVisitRules.ts): the interval differs by program,
+// and RN oversight applies to NOW/COMP, not to GAPP shift nursing. The plan
+// of care is a baseline per 60-day cert period.
+const RN_OVERSIGHT_MAX_DAYS = RN_OVERSIGHT_DAYS;
 const POC_MAX_DAYS = 60;
 
 function todayISO(): string {
@@ -344,14 +345,19 @@ function ClientDashboardInner() {
   // Supervisory currency counts BOTH evidence sources: uploaded visit forms
   // (docDate) and visits marked completed on the schedule — whichever is
   // fresher wins.
+  const supRule = supervisoryRule(patient?.program);
+  const SUPERVISORY_MAX_DAYS = supRule.days;
   const supCurrency = useMemo(
     () =>
       bestCurrency(
         documentCurrency(documents, 'Supervisory Visit', SUPERVISORY_MAX_DAYS, today),
         dateCurrency(latestCompletedVisitISO(visits, 'supervisory', today), SUPERVISORY_MAX_DAYS, today),
       ),
-    [documents, visits, today],
+    [documents, visits, today, SUPERVISORY_MAX_DAYS],
   );
+  // Monthly RN oversight is a NOW/COMP (DBHDD) requirement. For a client it
+  // does not apply to, the card says so and nothing is flagged.
+  const rnExpected = rnOversightExpected({ program: patient?.program, serviceLevel: patient?.serviceLevel });
   // RN oversight is document-only evidence: unlike supervisory visits there is
   // no 'rn-oversight' visit type on the schedule to cross-check against, so the
   // uploaded form is the sole source.
@@ -515,8 +521,8 @@ function ClientDashboardInner() {
   }
   if (supCurrency.status === 'bad') scheduleFindings.push('Supervisory visit overdue');
   if (supCurrency.status === 'none') scheduleFindings.push('No supervisory visit on record');
-  if (rnCurrency.status === 'bad') documentFindings.push('RN oversight overdue');
-  if (rnCurrency.status === 'none') documentFindings.push('No RN oversight on file');
+  if (rnExpected && rnCurrency.status === 'bad') documentFindings.push('RN oversight overdue');
+  if (rnExpected && rnCurrency.status === 'none') documentFindings.push('No RN oversight on file');
   if (pocCurrency.status === 'bad') documentFindings.push('Plan of care out of date');
   if (pocCurrency.status === 'none') documentFindings.push('No plan of care on file');
   if (servicePlanCurrency.status === 'bad') servicePlanFindings.push('Service plan review overdue');
@@ -539,7 +545,7 @@ function ClientDashboardInner() {
     orderCurrencySignal,
     adverseSignal,
     supCurrency.status,
-    rnCurrency.status,
+    rnExpected ? rnCurrency.status : 'none',
     pocCurrency.status,
     servicePlanCurrency.status,
   ].filter((s) => s === 'bad').length;
@@ -974,21 +980,25 @@ function ClientDashboardInner() {
                 }
                 detail={
                   supCurrency.status === 'none'
-                    ? 'Schedule + complete visits, or upload visit forms, to track (30-day baseline)'
-                    : `${fmtDate(supCurrency.newestDateISO)} · due every ${SUPERVISORY_MAX_DAYS}d (baseline)`
+                    ? `Schedule and complete visits, or upload visit forms, to track. Due every ${SUPERVISORY_MAX_DAYS} days (${supRule.basis}).`
+                    : `${fmtDate(supCurrency.newestDateISO)} · due every ${SUPERVISORY_MAX_DAYS}d (${supRule.basis})`
                 }
                 icon={<CalendarClock size={14} />}
               />
               <ReadinessCard
-                signal={rnCurrency.status}
+                signal={rnExpected ? rnCurrency.status : 'none'}
                 title="RN Oversight"
                 value={
-                  rnCurrency.status === 'none'
+                  !rnExpected
+                    ? 'Not required'
+                    : rnCurrency.status === 'none'
                     ? 'No oversight form on file'
                     : `Last oversight ${rnCurrency.daysSince}d ago`
                 }
                 detail={
-                  rnCurrency.status === 'none'
+                  !rnExpected
+                    ? `Monthly RN oversight applies to NOW/COMP clients with nursing. Not flagged for ${programLabel(patient?.program) || 'a client with no program set'}.${rnCurrency.status !== 'none' ? ` Last on file ${fmtDate(rnCurrency.newestDateISO)}.` : ''}`
+                    : rnCurrency.status === 'none'
                     ? `Upload the RN oversight form to track (${RN_OVERSIGHT_MAX_DAYS}-day baseline)`
                     : `${fmtDate(rnCurrency.newestDateISO)} · due every ${RN_OVERSIGHT_MAX_DAYS}d (baseline)`
                 }

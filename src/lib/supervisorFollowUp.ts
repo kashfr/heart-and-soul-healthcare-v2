@@ -1,3 +1,4 @@
+import { rnOversightExpected } from './programVisitRules';
 import { formatDateUS } from './dateFormat';
 import { addDaysISO } from './servicePlanShared';
 import { monthEndISO, RN_VISIT_NUDGE_DAY } from './shiftHours';
@@ -79,7 +80,7 @@ export function oversightReminders(
     }
     if (started > due || dates.some(date => date.startsWith(month))) continue;
     const authorized = monthlyAuthorizations.some(a => a.from <= due && a.to >= month + '-01');
-    if (!authorized && client.program !== 'now-comp' && !['rn-oversight', 'rn-lpn-daily'].includes(client.serviceLevel)) continue;
+    if (!rnOversightExpected({ program: client.program, serviceLevel: client.serviceLevel, hasOversightAuthorization: authorized })) continue;
     if (month === thisMonth && Number(today.slice(8)) <= RN_VISIT_NUDGE_DAY) continue;
     const stage = due < today ? 'overdue' : addDaysISO(today, 2) >= due ? 'urgent' : 'upcoming';
     const status = due === today ? 'Due today' : stage === 'overdue' ? 'Overdue' : stage === 'urgent' ? 'Month closing' : 'Due this month';

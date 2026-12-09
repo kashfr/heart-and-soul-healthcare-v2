@@ -4,9 +4,11 @@
  * the messages say. Pure (no Firebase) so every rule is unit-tested; the
  * writes live in supervisorySchedulingServer.ts and patientVisits.ts.
  *
- * The owner's rule (10/01/2026): every client gets a supervisory visit every
- * 30 days. When a supervisor files one, the next is put on the calendar 30
- * days out and assigned to her. When a client has no future supervisory visit
+ * The owner's rule (10/01/2026, revised 12/09/2026): every client gets a
+ * supervisory visit at the interval their program requires (GAPP 30 days,
+ * NOW/COMP 92, ICWP 90, EDWP 62; 30 when no program is set; see
+ * programVisitRules.ts). When a supervisor files one, the next is put on the
+ * calendar one interval out and assigned to her. When a client has no future supervisory visit
  * scheduled and the next one is due within 7 days (or overdue, or there has
  * never been one), the portal creates an OPEN visit and offers it to every
  * supervisor; the first to accept takes it. An assignee who cannot make a
@@ -14,7 +16,8 @@
  */
 import { addDaysISO } from './servicePlanShared';
 
-/** Days between supervisory visits (the client page's currency tile uses the same). */
+/** Days between supervisory visits when the caller does not pass the client's
+ *  program interval (supervisoryIntervalDays in programVisitRules.ts). */
 export const SUPERVISORY_INTERVAL_DAYS = 30;
 /** An open visit is created this many days before the next one is due. */
 export const SUPERVISORY_OFFER_SOON_DAYS = 7;
@@ -37,8 +40,8 @@ const isISO = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s);
 
 /** The date the next supervisory visit is due, from the date of the last one
  *  ('' when there has never been one). */
-export function nextSupervisoryDueISO(lastVisitISO: string): string {
-  return isISO(lastVisitISO) ? addDaysISO(lastVisitISO, SUPERVISORY_INTERVAL_DAYS) : '';
+export function nextSupervisoryDueISO(lastVisitISO: string, intervalDays: number = SUPERVISORY_INTERVAL_DAYS): string {
+  return isISO(lastVisitISO) ? addDaysISO(lastVisitISO, intervalDays) : '';
 }
 
 /** A supervisory visit still on the books for today or later (assigned or
@@ -65,20 +68,21 @@ export function nextVisitAfterFiling<T extends SchedVisitLite>(
   visits: T[],
   visitISO: string,
   todayISO: string,
+  intervalDays: number = SUPERVISORY_INTERVAL_DAYS,
 ): { date: string } | null {
   if (!isISO(visitISO)) return null;
   // The visit just filed is being marked completed by the caller; ignore it
   // and anything on or before that day.
   const later = visits.filter((v) => !(v.type === 'supervisory' && v.status === 'scheduled' && v.date <= visitISO));
   if (pendingSupervisoryVisit(later, todayISO)) return null;
-  return { date: addDaysISO(visitISO, SUPERVISORY_INTERVAL_DAYS) };
+  return { date: addDaysISO(visitISO, intervalDays) };
 }
 
 export type SupervisoryStage = 'none' | 'due-soon' | 'overdue' | 'current';
 
 /** Where a client stands on supervisory visits as of today. */
-export function supervisoryStage(lastVisitISO: string, todayISO: string): { stage: SupervisoryStage; dueISO: string } {
-  const dueISO = nextSupervisoryDueISO(lastVisitISO);
+export function supervisoryStage(lastVisitISO: string, todayISO: string, intervalDays: number = SUPERVISORY_INTERVAL_DAYS): { stage: SupervisoryStage; dueISO: string } {
+  const dueISO = nextSupervisoryDueISO(lastVisitISO, intervalDays);
   if (!dueISO) return { stage: 'none', dueISO: '' };
   if (dueISO < todayISO) return { stage: 'overdue', dueISO };
   if (addDaysISO(todayISO, SUPERVISORY_OFFER_SOON_DAYS) >= dueISO) return { stage: 'due-soon', dueISO };
@@ -98,6 +102,8 @@ export function dailySupervisoryAction<T extends SchedVisitLite>(p: {
   visits: T[];
   lastVisitISO: string;
   todayISO: string;
+  /** The client's program interval; 30 when omitted. */
+  intervalDays?: number;
 }): { kind: 'none' } | { kind: 'reoffer'; visit: T } | { kind: 'create'; date: string; stage: SupervisoryStage; dueISO: string } {
   const pending = pendingSupervisoryVisit(p.visits, p.todayISO);
   if (pending) {
@@ -108,7 +114,7 @@ export function dailySupervisoryAction<T extends SchedVisitLite>(p: {
     }
     return { kind: 'none' };
   }
-  const { stage, dueISO } = supervisoryStage(p.lastVisitISO, p.todayISO);
+  const { stage, dueISO } = supervisoryStage(p.lastVisitISO, p.todayISO, p.intervalDays);
   if (stage === 'current') return { kind: 'none' };
   const date = dueISO && dueISO > p.todayISO ? dueISO : p.todayISO;
   return { kind: 'create', date, stage, dueISO };
@@ -124,8 +130,8 @@ export function supervisoryStageLabel(stage: SupervisoryStage, dueISO: string): 
 }
 
 /** Note stamped on a visit the portal created. */
-export function autoNextVisitNote(filedISO: string): string {
-  return `Scheduled automatically ${SUPERVISORY_INTERVAL_DAYS} days after the supervisory visit filed for ${filedISO.slice(5, 7)}/${filedISO.slice(8, 10)}/${filedISO.slice(0, 4)}.`;
+export function autoNextVisitNote(filedISO: string, intervalDays: number = SUPERVISORY_INTERVAL_DAYS): string {
+  return `Scheduled automatically ${intervalDays} days after the supervisory visit filed for ${filedISO.slice(5, 7)}/${filedISO.slice(8, 10)}/${filedISO.slice(0, 4)}.`;
 }
 
 export function autoOfferVisitNote(stage: SupervisoryStage, dueISO: string): string {
