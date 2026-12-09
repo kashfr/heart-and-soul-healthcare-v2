@@ -621,7 +621,10 @@ export function AppShell({ children }: { children: ReactNode }) {
           /* Fit the visible viewport so the sticky rail can stay at the top
              at the end of the page, even with tablet browser controls open. */
           height: 100dvh;
-          z-index: 70;
+          /* Desktop: above the page (topbar 40, sticky bars 50) but below
+             every pop-up, so a modal's backdrop always covers the rail. The
+             mobile drawer raises this to sit over its own backdrop. */
+          z-index: 55;
           transition: width 0.18s ease;
         }
         .app-shell-sidebar-header {
@@ -810,7 +813,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         }
 
         /* Desktop: sidebar sticks, hamburger + close buttons hidden */
-        @media (min-width: 900px) {
+        @media (min-width: 1024px) {
           .app-shell-mobile-open,
           .app-shell-mobile-close {
             display: none;
@@ -868,9 +871,11 @@ export function AppShell({ children }: { children: ReactNode }) {
           .app-shell-topbar { gap: 8px; }
           .app-shell-topbar .user-menu-name { display: none; }
         }
-        /* Mobile: sidebar becomes an overlay drawer sliding in from the left */
-        @media (max-width: 899px) {
+        /* Below 1024px (phones, tablets, narrow windows): the sidebar becomes an
+           overlay drawer sliding in from the left, so the page keeps the full width */
+        @media (max-width: 1023px) {
           .app-shell-sidebar {
+            z-index: 70;
             position: fixed;
             top: 0;
             left: 0;
