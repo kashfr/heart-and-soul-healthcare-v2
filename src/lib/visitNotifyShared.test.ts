@@ -167,6 +167,6 @@ describe('offered and auto-next notices stay PHI-free', () => {
   it('auto_next: tells the supervisor her next visit was scheduled', () => {
     expect(visitSmsBody('auto_next', facts)).toContain('your next supervisory visit was scheduled for Mon, Oct 5 at 10:00 AM');
     expect(visitEmailSubject('auto_next', facts)).toBe('Next Supervisory Visit Scheduled: Mon, Oct 5');
-    expect(visitEmailBody('auto_next', facts, '')).toContain('30 days after the one you filed');
+    expect(visitEmailBody('auto_next', facts, '')).toContain("at this client's program interval after the one you filed");
   });
 });

@@ -12,6 +12,7 @@ import { db } from './firebase';
 import { authedFetch } from './authedFetch';
 import type { VisitNotifyEvent } from './visitNotifyShared';
 import { autoNextVisitNote, nextVisitAfterFiling } from './supervisoryScheduling';
+import { supervisoryIntervalDays } from './programVisitRules';
 
 export type { VisitNotifyEvent };
 
@@ -247,8 +248,8 @@ export function handOffVisit(visitId: string, toUid: string, reason: string) {
 }
 
 /**
- * After a supervisory visit is filed: put the next one on the calendar 30
- * days out, assigned to the filing supervisor, unless the client already has
+ * After a supervisory visit is filed: put the next one on the calendar one
+ * program interval out (30 to 92 days), assigned to the filing supervisor, unless the client already has
  * a supervisory visit pending (scheduled by hand, or by an earlier filing).
  * Returns the new visit's date, or '' when nothing was created. The bell and
  * email to the supervisor go through the server (no text: it is her own
@@ -260,9 +261,13 @@ export async function scheduleNextSupervisoryVisit(
   actor: VisitActor,
   assigneeLabel: string,
   todayISO: string,
+  /** The client's program, which sets the interval (programVisitRules.ts). */
+  program: string = '',
+  serviceLevel: string = '',
 ): Promise<string> {
   if (!patientId || !filedISO) return '';
-  const next = nextVisitAfterFiling(await getVisitsForPatient(patientId), filedISO, todayISO);
+  const intervalDays = supervisoryIntervalDays(program, serviceLevel);
+  const next = nextVisitAfterFiling(await getVisitsForPatient(patientId), filedISO, todayISO, intervalDays);
   if (!next) return '';
   const visitId = await addVisit(
     {
@@ -271,7 +276,7 @@ export async function scheduleNextSupervisoryVisit(
       type: 'supervisory',
       nurseId: actor.uid,
       nurseName: assigneeLabel,
-      notes: autoNextVisitNote(filedISO),
+      notes: autoNextVisitNote(filedISO, intervalDays),
       source: 'auto-next',
     },
     actor,

@@ -119,3 +119,20 @@ describe('notes stamped on portal-made visits', () => {
     expect(autoOfferVisitNote('overdue', '2026-09-19')).toBe('Created by the portal: supervisory visit overdue since 09/19/2026. Offered to all supervisors; the first to accept takes it.');
   });
 });
+
+describe('program intervals', () => {
+  it('schedules the next visit one program interval out', () => {
+    expect(nextVisitAfterFiling([], '2026-12-01', '2026-12-01', 92)).toEqual({ date: '2027-03-03' });
+    expect(nextVisitAfterFiling([], '2026-12-01', '2026-12-01')).toEqual({ date: '2026-12-31' });
+    expect(autoNextVisitNote('2026-12-01', 92)).toMatch(/92 days after/);
+  });
+
+  it('does not offer a NOW/COMP visit at 30 days, and does near 92', () => {
+    const base = { visits: [], lastVisitISO: '2026-09-01' };
+    // 40 days on: overdue at 30, current at 92.
+    expect(dailySupervisoryAction({ ...base, todayISO: '2026-10-11' }).kind).toBe('create');
+    expect(dailySupervisoryAction({ ...base, todayISO: '2026-10-11', intervalDays: 92 }).kind).toBe('none');
+    // Due 12/02/2026 at 92 days; offered a week ahead, dated the due date.
+    expect(dailySupervisoryAction({ ...base, todayISO: '2026-11-26', intervalDays: 92 })).toMatchObject({ kind: 'create', date: '2026-12-02', stage: 'due-soon' });
+  });
+});

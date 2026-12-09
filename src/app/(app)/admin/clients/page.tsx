@@ -43,9 +43,12 @@ import {
 import {
   PROGRAMS,
   SERVICE_LEVELS,
+  programOffersLevel,
+  serviceLevelsFor,
   getProgram,
   getServiceLevel,
   matchesClassification,
+  programLabel,
 } from '@/lib/programs';
 import { reconcilePatient, worstSeverity, type Finding } from '@/lib/reconcile';
 import { getAllHoursAuthorizations } from '@/lib/hoursAuthorizations';
@@ -821,7 +824,11 @@ function ClientsRosterInner() {
                 <Field label="Program">
                   <select
                     value={formData.program || ''}
-                    onChange={(e) => setFormData((f) => ({ ...f, program: e.target.value }))}
+                    onChange={(e) => {
+                      const program = e.target.value;
+                      // A level the new program does not cover is cleared so it is chosen again.
+                      setFormData((f) => ({ ...f, program, serviceLevel: programOffersLevel(program, f.serviceLevel) ? f.serviceLevel : '' }));
+                    }}
                     style={selectStyle}
                   >
                     <option value="">—</option>
@@ -838,9 +845,11 @@ function ClientsRosterInner() {
                       onChange={(e) => setFormData((f) => ({ ...f, serviceLevel: e.target.value }))}
                       style={selectStyle}
                     >
-                      <option value="">—</option>
-                      {SERVICE_LEVELS.map((sl) => (
-                        <option key={sl.id} value={sl.id}>{sl.label}</option>
+                      <option value="">{formData.program ? '—' : 'Choose a program first, or pick from all'}</option>
+                      {serviceLevelsFor(formData.program, formData.serviceLevel).map((sl) => (
+                        <option key={sl.id} value={sl.id}>
+                          {sl.label}{programOffersLevel(formData.program, sl.id) ? '' : ` (not offered under ${programLabel(formData.program)})`}
+                        </option>
                       ))}
                     </select>
                   </Field>

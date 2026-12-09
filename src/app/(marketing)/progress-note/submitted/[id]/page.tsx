@@ -27,7 +27,7 @@ export default function SubmittedPage({ params }: { params: Promise<{ id: string
   // /supervisory-visit); both reuse this confirmation page.
   const isOversight = searchParams.get('t') === 'oversight';
   const isSupervisory = searchParams.get('t') === 'supervisory';
-  // The next supervisory visit the portal put on the calendar (30 days out,
+  // The next supervisory visit the portal put on the calendar (one program interval out,
   // assigned to the filer), so she leaves knowing when she is due back.
   const nextVisit = searchParams.get('next') || '';
 

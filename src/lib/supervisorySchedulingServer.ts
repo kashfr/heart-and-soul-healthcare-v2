@@ -10,6 +10,7 @@ import { recordCommunication } from './communicationsServer';
 import { normalizeDateISO } from './clientDashboardShared';
 import { SUPERVISORY_NOTE_TYPE } from './supervisoryVisit';
 import { visitEmailBody, visitEmailSubject, visitSmsBody, whenPhrase, type VisitNotifyFacts } from './visitNotifyShared';
+import { supervisoryIntervalDays } from './programVisitRules';
 import { autoOfferVisitNote, dailySupervisoryAction, supervisoryStageLabel, type SchedVisitLite } from './supervisoryScheduling';
 
 /**
@@ -289,7 +290,7 @@ export async function releaseVisit(
 }
 
 /**
- * The next supervisory visit, created by the portal 30 days after one was
+ * The next supervisory visit, created by the portal one program interval after one was
  * filed and assigned to the supervisor who filed it. The visit doc is written
  * by the client (patientVisits.ts, staff rule); this sends her the bell and
  * email (no text: it is her own filing, once a month per client).
@@ -367,7 +368,7 @@ export async function sweepSupervisoryVisits(todayISO: string): Promise<{ create
     // Not started yet: nothing is due.
     if (typeof x.serviceStartedOn === 'string' && x.serviceStartedOn > todayISO) continue;
     try {
-      const action = dailySupervisoryAction({ visits: visitsByPatient.get(p.id) ?? [], lastVisitISO: lastByPatient.get(p.id) || '', todayISO });
+      const action = dailySupervisoryAction({ visits: visitsByPatient.get(p.id) ?? [], lastVisitISO: lastByPatient.get(p.id) || '', todayISO, intervalDays: supervisoryIntervalDays(String(x.program || ''), String(x.serviceLevel || '')) });
       if (action.kind === 'none') continue;
       if (action.kind === 'reoffer') {
         const r = await offerVisitToSupervisors(action.visit.id, by, { todayISO });

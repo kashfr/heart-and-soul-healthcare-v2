@@ -52,6 +52,7 @@ import CarePlanSection from './CarePlanSection';
 import HoursSection from './HoursSection';
 import CareContacts from './CareContacts';
 import AssignedNursePreview from './AssignedNursePreview';
+import { PLAN_OF_TREATMENT_MAX_DAYS, PLAN_OF_TREATMENT_SOON_DAYS, RN_OVERSIGHT_DAYS, planOfTreatmentExpected, rnOversightExpected, supervisoryRule } from '@/lib/programVisitRules';
 import ServicePlanSection from './ServicePlanSection';
 import CommunicationsLog from '@/components/CommunicationsLog';
 import { SERVICE_PLAN_DOC_CATEGORY, SERVICE_PLAN_MAX_DAYS } from '@/lib/servicePlanShared';
@@ -65,6 +66,7 @@ import {
   currentAdmins,
   dateCurrency,
   documentCurrency,
+  planOfTreatmentCurrency,
   largestGapDays,
   latestCompletedVisitISO,
   lastDocumentedVisit,
@@ -114,13 +116,11 @@ const ClientCharts = dynamic(() => import('./ClientCharts'), {
   loading: () => <PortalLoadingPanel label="Loading charts…" compact />,
 });
 
-// Survey-readiness baselines for document currency. Georgia intervals vary by
-// service line, so these are STARTING points the compliance nurse will tune:
-// RN supervisory visits monthly, RN oversight monthly, plan of care per 60-day
-// cert period.
-const SUPERVISORY_MAX_DAYS = 30;
-const RN_OVERSIGHT_MAX_DAYS = 30;
-const POC_MAX_DAYS = 60;
+// Survey-readiness clocks. Supervisory visits and RN oversight follow the
+// client's program (programVisitRules.ts): the interval differs by program,
+// and RN oversight applies to NOW/COMP, not to GAPP shift nursing. The
+// physician plan of treatment is checked for GAPP only.
+const RN_OVERSIGHT_MAX_DAYS = RN_OVERSIGHT_DAYS;
 
 function todayISO(): string {
   const d = new Date();
@@ -344,14 +344,19 @@ function ClientDashboardInner() {
   // Supervisory currency counts BOTH evidence sources: uploaded visit forms
   // (docDate) and visits marked completed on the schedule — whichever is
   // fresher wins.
+  const supRule = supervisoryRule(patient?.program, patient?.serviceLevel);
+  const SUPERVISORY_MAX_DAYS = supRule.days;
   const supCurrency = useMemo(
     () =>
       bestCurrency(
         documentCurrency(documents, 'Supervisory Visit', SUPERVISORY_MAX_DAYS, today),
         dateCurrency(latestCompletedVisitISO(visits, 'supervisory', today), SUPERVISORY_MAX_DAYS, today),
       ),
-    [documents, visits, today],
+    [documents, visits, today, SUPERVISORY_MAX_DAYS],
   );
+  // Monthly RN oversight is a NOW/COMP (DBHDD) requirement. For a client it
+  // does not apply to, the card says so and nothing is flagged.
+  const rnExpected = rnOversightExpected({ program: patient?.program, serviceLevel: patient?.serviceLevel });
   // RN oversight is document-only evidence: unlike supervisory visits there is
   // no 'rn-oversight' visit type on the schedule to cross-check against, so the
   // uploaded form is the sole source.
@@ -360,9 +365,12 @@ function ClientDashboardInner() {
     [documents, today],
   );
   const pocCurrency = useMemo(
-    () => documentCurrency(documents, 'Plan of Care (485)', POC_MAX_DAYS, today),
+    () => planOfTreatmentCurrency(documents, PLAN_OF_TREATMENT_MAX_DAYS, PLAN_OF_TREATMENT_SOON_DAYS, today),
     [documents, today],
   );
+  // Only GAPP has a physician plan of treatment the portal can date; the
+  // card and its alerts are left off for every other program.
+  const pocExpected = planOfTreatmentExpected(patient?.program);
   // The agency's own Service Plan: signing a plan or a "no changes" review
   // files a PDF under this category, dated that day, so the newest one is the
   // last review. 111-8-65-.11(2): nursing plans every 62 days.
@@ -485,6 +493,25 @@ function ClientDashboardInner() {
   const notifySignal: Signal =
     mar30.refusedTotal === 0 ? 'none' : mar30.refusedNoNotify === 0 ? 'good' : 'warn';
 
+  // Cards with nothing to check for this client are left off the Survey
+  // Readiness tab (and named in one quiet line under it) rather than shown
+  // as grey "none" tiles: the medication cards when the MAR has nothing in
+  // that window, and RN oversight when the program does not call for it.
+  const medCardSignals: Array<[string, Signal]> = [
+    ['Scheduled Doses', doseSignal],
+    ['PRN Follow-Up', prnSignal],
+    ['Physician Attribution', physicianSignal],
+    ['Physician Order Currency', orderCurrencySignal],
+    ['Prescriber Notification', notifySignal],
+    ['Shift-Window Integrity', shiftIntegritySignal],
+  ];
+  const medCardsShown = medCardSignals.filter(([, sig]) => sig !== 'none').length;
+  const hiddenReadiness = [
+    ...medCardSignals.filter(([, sig]) => sig === 'none').map(([name]) => name),
+    ...(rnExpected ? [] : ['RN Oversight']),
+    ...(pocExpected ? [] : ['Physician Plan of Treatment']),
+  ];
+
   // Overview tab derivations: the alert strip surfaces every red condition
   // from anywhere on the dashboard with a jump to where it lives, and the
   // Survey-readiness tab label wears the count of red signals so problems
@@ -515,10 +542,10 @@ function ClientDashboardInner() {
   }
   if (supCurrency.status === 'bad') scheduleFindings.push('Supervisory visit overdue');
   if (supCurrency.status === 'none') scheduleFindings.push('No supervisory visit on record');
-  if (rnCurrency.status === 'bad') documentFindings.push('RN oversight overdue');
-  if (rnCurrency.status === 'none') documentFindings.push('No RN oversight on file');
-  if (pocCurrency.status === 'bad') documentFindings.push('Plan of care out of date');
-  if (pocCurrency.status === 'none') documentFindings.push('No plan of care on file');
+  if (rnExpected && rnCurrency.status === 'bad') documentFindings.push('RN oversight overdue');
+  if (rnExpected && rnCurrency.status === 'none') documentFindings.push('No RN oversight on file');
+  if (pocExpected && pocCurrency.status === 'bad') documentFindings.push('Physician plan of treatment over 6 months old');
+  if (pocExpected && pocCurrency.status === 'none') documentFindings.push('No physician plan of treatment on file');
   if (servicePlanCurrency.status === 'bad') servicePlanFindings.push('Service plan review overdue');
   if (servicePlanCurrency.status === 'none') servicePlanFindings.push('No service plan on file');
 
@@ -539,8 +566,8 @@ function ClientDashboardInner() {
     orderCurrencySignal,
     adverseSignal,
     supCurrency.status,
-    rnCurrency.status,
-    pocCurrency.status,
+    rnExpected ? rnCurrency.status : 'none',
+    pocExpected ? pocCurrency.status : 'none',
     servicePlanCurrency.status,
   ].filter((s) => s === 'bad').length;
 
@@ -846,185 +873,217 @@ function ClientDashboardInner() {
               Signals a surveyor checks first, computed from the last 90 days (medication window: 30 days).
               Thresholds are a starting point — adjust with your compliance nurse.
             </p>
+            <div style={readinessGroupStyle}>Notes and Care</div>
             <div style={readinessGridStyle}>
-              <ReadinessCard
-                signal={timelinessSignal}
-                title="Documentation Timeliness"
-                value={timeliness.pctSameDay === null ? 'No notes in window' : `${timeliness.pctSameDay}% same-day`}
-                detail={timeliness.late > 0 ? `${timeliness.late} late ${timeliness.late === 1 ? 'entry' : 'entries'}` : 'No late entries'}
-              />
-              <ReadinessCard
-                signal={gapSignal}
-                title="Continuity of Care"
-                value={gap === null ? 'No visits in window' : `Largest gap: ${gap}d`}
-                detail={daysSinceVisit !== null ? `${daysSinceVisit}d since last visit` : 'No visits yet'}
-              />
-              <ReadinessCard
-                signal={doseSignal}
-                title="Scheduled Doses (30d)"
-                value={mar30.expected === 0 ? 'None due' : mar30.undocumented === 0 ? 'All documented' : `${mar30.undocumented} undocumented`}
-                detail={`${mar30.given} given · ${mar30.held} held · ${mar30.refused} refused`}
-              />
-              <ReadinessCard
-                signal={prnSignal}
-                title="PRN Follow-Up (30d)"
-                value={mar30.prnGiven === 0 ? 'No PRN doses' : mar30.prnPendingResult === 0 ? 'All results recorded' : `${mar30.prnPendingResult} result${mar30.prnPendingResult === 1 ? '' : 's'} pending`}
-                detail={mar30.prnGiven > 0 ? `${mar30.prnGiven} PRN dose${mar30.prnGiven === 1 ? '' : 's'} given` : 'Nothing to follow up'}
-                href={mar30.prnPendingResult > 0 ? marHref : undefined}
-              />
-              <ReadinessCard
-                signal={physicianSignal}
-                title="Physician Attribution"
-                value={
-                  activeOrders.length === 0
-                    ? 'No active medications'
-                    : physicianPendingCount === 0
-                      ? 'All orders attributed'
-                      : `${physicianPendingCount} order${physicianPendingCount === 1 ? '' : 's'} missing physician`
-                }
-                detail={
-                  physicianPendingCount > 0
-                    ? 'Edit each flagged order to add the ordering physician (DBHDD D.1: every med needs a current physician order)'
-                    : activeOrders.length > 0
-                      ? 'Every active order names its ordering physician'
-                      : ''
-                }
-                href={physicianPendingCount > 0 ? marHref : undefined}
-              />
-              <ReadinessCard
-                signal={orderCurrencySignal}
-                title="Physician Order Currency"
-                value={
-                  activeOrders.length === 0
-                    ? 'No active medications'
-                    : staleOrderCount > 0
-                      ? `${staleOrderCount} order${staleOrderCount === 1 ? '' : 's'} need renewal`
-                      : pendingVerbalCount > 0
-                        ? `${pendingVerbalCount} verbal order${pendingVerbalCount === 1 ? '' : 's'} awaiting signature`
-                        : 'All orders within 12 months'
-                }
-                detail={
-                  staleOrderCount > 0
-                    ? 'DBHDD D.1: a signed physician order dated within the past year must back every med. Get the renewal, then update "Physician order signed on" for each flagged med.'
-                    : pendingVerbalCount > 0
-                      ? 'A telephone order is on the MAR but the physician has not returned the signed authentication yet. Track it under Verbal orders.'
-                    : activeOrders.length > 0
-                      ? 'Every active order has a signed date within the past year'
-                      : ''
-                }
-                href={staleOrderCount > 0 ? marHref : undefined}
-              />
-              <ReadinessCard
-                signal={notifySignal}
-                title="Prescriber Notification (30d)"
-                value={
-                  mar30.refusedTotal === 0
-                    ? 'No refused doses'
-                    : mar30.refusedNoNotify === 0
-                      ? 'Prescriber notified on all refusals'
-                      : `${mar30.refusedNoNotify} refusal${mar30.refusedNoNotify === 1 ? '' : 's'} without notification`
-                }
-                detail={
-                  mar30.refusedNoNotify > 0
-                    ? 'DBHDD D.4.d: the prescriber must be told about refused doses. Nurses attest via the checkbox when documenting, or add it later with a correction.'
-                    : mar30.refusedTotal > 0
-                      ? 'Every refusal documents that the prescriber was told'
-                      : 'Nothing to report'
-                }
-                href={mar30.refusedNoNotify > 0 ? marHref : undefined}
-              />
-              <ReadinessCard
-                signal={shiftIntegritySignal}
-                title="Shift-Window Integrity (30d)"
-                value={
-                  outOfWindow30 > 0
-                    ? `${outOfWindow30} dose${outOfWindow30 === 1 ? '' : 's'} outside the nurse's shift`
-                    : given30 === 0
-                      ? 'No doses charted'
-                      : 'All nurse-given doses within shifts'
-                }
-                detail={
-                  outOfWindow30 > 0
-                    ? 'Doses attested as nurse-given at times outside the documenting nurse\'s own shift window (60-minute grace). Review with the nurse: correct each dose from the MAR day view — a dose actually given by family is amended to family-given via "Administered by" (starred on the MAR); a wrong time is amended to the true time.'
-                    : given30 > 0
-                      ? 'Every nurse-given dose falls inside the shift its nurse documented'
-                      : ''
-                }
-                href={outOfWindow30 > 0 ? marHref : undefined}
-              />
-              <ReadinessCard
-                signal={adverseSignal}
-                title="Adverse Reactions (90d)"
-                value={adverse.length === 0 ? 'None reported' : `${adverse.length} reported`}
-                detail={
-                  adverse.length === 0
-                    ? ''
-                    : adverse.every((e) => e.physNotified === 'Yes')
-                      ? 'Physician notified on all'
-                      : 'Physician notification incomplete'
-                }
-              />
-              <ReadinessCard
-                signal={supCurrency.status}
-                title="Supervisory Visits"
-                value={
-                  supCurrency.status === 'none'
-                    ? 'No visit form on file'
-                    : `Last visit ${supCurrency.daysSince}d ago`
-                }
-                detail={
-                  supCurrency.status === 'none'
-                    ? 'Schedule + complete visits, or upload visit forms, to track (30-day baseline)'
-                    : `${fmtDate(supCurrency.newestDateISO)} · due every ${SUPERVISORY_MAX_DAYS}d (baseline)`
-                }
-                icon={<CalendarClock size={14} />}
-              />
-              <ReadinessCard
-                signal={rnCurrency.status}
-                title="RN Oversight"
-                value={
-                  rnCurrency.status === 'none'
-                    ? 'No oversight form on file'
-                    : `Last oversight ${rnCurrency.daysSince}d ago`
-                }
-                detail={
-                  rnCurrency.status === 'none'
-                    ? `Upload the RN oversight form to track (${RN_OVERSIGHT_MAX_DAYS}-day baseline)`
-                    : `${fmtDate(rnCurrency.newestDateISO)} · due every ${RN_OVERSIGHT_MAX_DAYS}d (baseline)`
-                }
-                icon={<Stethoscope size={14} />}
-              />
-              <ReadinessCard
-                signal={pocCurrency.status}
-                title="Plan of Care Currency"
-                value={
-                  pocCurrency.status === 'none'
-                    ? 'No plan of care on file'
-                    : `Current plan ${pocCurrency.daysSince}d old`
-                }
-                detail={
-                  pocCurrency.status === 'none'
-                    ? 'Upload the plan of care (485) to track (60-day baseline)'
-                    : `${fmtDate(pocCurrency.newestDateISO)} · ${POC_MAX_DAYS}d cert period (baseline)`
-                }
-                icon={<FolderOpen size={14} />}
-              />
-              <ReadinessCard
-                signal={servicePlanCurrency.status}
-                title="Service Plan"
-                value={
-                  servicePlanCurrency.status === 'none'
-                    ? 'No service plan on file'
-                    : `Last signed or reviewed ${servicePlanCurrency.daysSince}d ago`
-                }
-                detail={
-                  servicePlanCurrency.status === 'none'
-                    ? 'Write and sign the service plan on the Service plan tab'
-                    : `${fmtDate(servicePlanCurrency.newestDateISO)} · reviewed at least every ${SERVICE_PLAN_MAX_DAYS}d (111-8-65-.11)`
-                }
-                icon={<ClipboardList size={14} />}
-              />
+                <ReadinessCard
+                  signal={timelinessSignal}
+                  title="Documentation Timeliness"
+                  value={timeliness.pctSameDay === null ? 'No notes in window' : `${timeliness.pctSameDay}% same-day`}
+                  detail={timeliness.late > 0 ? `${timeliness.late} late ${timeliness.late === 1 ? 'entry' : 'entries'}` : 'No late entries'}
+                />
+                <ReadinessCard
+                  signal={gapSignal}
+                  title="Continuity of Care"
+                  value={gap === null ? 'No visits in window' : `Largest gap: ${gap}d`}
+                  detail={daysSinceVisit !== null ? `${daysSinceVisit}d since last visit` : 'No visits yet'}
+                />
+                <ReadinessCard
+                  signal={adverseSignal}
+                  title="Adverse Reactions (90d)"
+                  value={adverse.length === 0 ? 'None reported' : `${adverse.length} reported`}
+                  detail={
+                    adverse.length === 0
+                      ? ''
+                      : adverse.every((e) => e.physNotified === 'Yes')
+                        ? 'Physician notified on all'
+                        : 'Physician notification incomplete'
+                  }
+                />
             </div>
+            {medCardsShown > 0 && (
+            <>
+            <div style={readinessGroupStyle}>Medication Record</div>
+            <div style={readinessGridStyle}>
+                {doseSignal !== 'none' && (
+                  <ReadinessCard
+                    signal={doseSignal}
+                    title="Scheduled Doses (30d)"
+                    value={mar30.expected === 0 ? 'None due' : mar30.undocumented === 0 ? 'All documented' : `${mar30.undocumented} undocumented`}
+                    detail={`${mar30.given} given · ${mar30.held} held · ${mar30.refused} refused`}
+                  />
+                )}
+                {prnSignal !== 'none' && (
+                  <ReadinessCard
+                    signal={prnSignal}
+                    title="PRN Follow-Up (30d)"
+                    value={mar30.prnGiven === 0 ? 'No PRN doses' : mar30.prnPendingResult === 0 ? 'All results recorded' : `${mar30.prnPendingResult} result${mar30.prnPendingResult === 1 ? '' : 's'} pending`}
+                    detail={mar30.prnGiven > 0 ? `${mar30.prnGiven} PRN dose${mar30.prnGiven === 1 ? '' : 's'} given` : 'Nothing to follow up'}
+                    href={mar30.prnPendingResult > 0 ? marHref : undefined}
+                  />
+                )}
+                {physicianSignal !== 'none' && (
+                  <ReadinessCard
+                    signal={physicianSignal}
+                    title="Physician Attribution"
+                    value={
+                      activeOrders.length === 0
+                        ? 'No active medications'
+                        : physicianPendingCount === 0
+                          ? 'All orders attributed'
+                          : `${physicianPendingCount} order${physicianPendingCount === 1 ? '' : 's'} missing physician`
+                    }
+                    detail={
+                      physicianPendingCount > 0
+                        ? 'Edit each flagged order to add the ordering physician (DBHDD D.1: every med needs a current physician order)'
+                        : activeOrders.length > 0
+                          ? 'Every active order names its ordering physician'
+                          : ''
+                    }
+                    href={physicianPendingCount > 0 ? marHref : undefined}
+                  />
+                )}
+                {orderCurrencySignal !== 'none' && (
+                  <ReadinessCard
+                    signal={orderCurrencySignal}
+                    title="Physician Order Currency"
+                    value={
+                      activeOrders.length === 0
+                        ? 'No active medications'
+                        : staleOrderCount > 0
+                          ? `${staleOrderCount} order${staleOrderCount === 1 ? '' : 's'} need renewal`
+                          : pendingVerbalCount > 0
+                            ? `${pendingVerbalCount} verbal order${pendingVerbalCount === 1 ? '' : 's'} awaiting signature`
+                            : 'All orders within 12 months'
+                    }
+                    detail={
+                      staleOrderCount > 0
+                        ? 'DBHDD D.1: a signed physician order dated within the past year must back every med. Get the renewal, then update "Physician order signed on" for each flagged med.'
+                        : pendingVerbalCount > 0
+                          ? 'A telephone order is on the MAR but the physician has not returned the signed authentication yet. Track it under Verbal orders.'
+                        : activeOrders.length > 0
+                          ? 'Every active order has a signed date within the past year'
+                          : ''
+                    }
+                    href={staleOrderCount > 0 ? marHref : undefined}
+                  />
+                )}
+                {notifySignal !== 'none' && (
+                  <ReadinessCard
+                    signal={notifySignal}
+                    title="Prescriber Notification (30d)"
+                    value={
+                      mar30.refusedTotal === 0
+                        ? 'No refused doses'
+                        : mar30.refusedNoNotify === 0
+                          ? 'Prescriber notified on all refusals'
+                          : `${mar30.refusedNoNotify} refusal${mar30.refusedNoNotify === 1 ? '' : 's'} without notification`
+                    }
+                    detail={
+                      mar30.refusedNoNotify > 0
+                        ? 'DBHDD D.4.d: the prescriber must be told about refused doses. Nurses attest via the checkbox when documenting, or add it later with a correction.'
+                        : mar30.refusedTotal > 0
+                          ? 'Every refusal documents that the prescriber was told'
+                          : 'Nothing to report'
+                    }
+                    href={mar30.refusedNoNotify > 0 ? marHref : undefined}
+                  />
+                )}
+                {shiftIntegritySignal !== 'none' && (
+                  <ReadinessCard
+                    signal={shiftIntegritySignal}
+                    title="Shift-Window Integrity (30d)"
+                    value={
+                      outOfWindow30 > 0
+                        ? `${outOfWindow30} dose${outOfWindow30 === 1 ? '' : 's'} outside the nurse's shift`
+                        : given30 === 0
+                          ? 'No doses charted'
+                          : 'All nurse-given doses within shifts'
+                    }
+                    detail={
+                      outOfWindow30 > 0
+                        ? 'Doses attested as nurse-given at times outside the documenting nurse\'s own shift window (60-minute grace). Review with the nurse: correct each dose from the MAR day view — a dose actually given by family is amended to family-given via "Administered by" (starred on the MAR); a wrong time is amended to the true time.'
+                        : given30 > 0
+                          ? 'Every nurse-given dose falls inside the shift its nurse documented'
+                          : ''
+                    }
+                    href={outOfWindow30 > 0 ? marHref : undefined}
+                  />
+                )}
+            </div>
+            </>
+            )}
+            <div style={readinessGroupStyle}>Visits and Plans</div>
+            <div style={readinessGridStyle}>
+                <ReadinessCard
+                  signal={supCurrency.status}
+                  title="Supervisory Visits"
+                  value={
+                    supCurrency.status === 'none'
+                      ? 'No visit form on file'
+                      : `Last visit ${supCurrency.daysSince}d ago`
+                  }
+                  detail={
+                    supCurrency.status === 'none'
+                      ? `Schedule and complete visits, or upload visit forms, to track. Due every ${SUPERVISORY_MAX_DAYS} days (${supRule.basis}).`
+                      : `${fmtDate(supCurrency.newestDateISO)} · due every ${SUPERVISORY_MAX_DAYS}d (${supRule.basis})`
+                  }
+                  icon={<CalendarClock size={14} />}
+                />
+                {rnExpected && (
+                  <ReadinessCard
+                    signal={rnCurrency.status}
+                    title="RN Oversight"
+                    value={
+                      rnCurrency.status === 'none'
+                        ? 'No oversight form on file'
+                        : `Last oversight ${rnCurrency.daysSince}d ago`
+                    }
+                    detail={
+                      rnCurrency.status === 'none'
+                        ? `Upload the RN oversight form to track (${RN_OVERSIGHT_MAX_DAYS}-day baseline)`
+                        : `${fmtDate(rnCurrency.newestDateISO)} · due every ${RN_OVERSIGHT_MAX_DAYS}d (baseline)`
+                    }
+                    icon={<Stethoscope size={14} />}
+                  />
+                )}
+                {pocExpected && (
+                  <ReadinessCard
+                    signal={pocCurrency.status}
+                    title="Physician Plan of Treatment"
+                    value={
+                      pocCurrency.status === 'none'
+                        ? 'No plan of treatment on file'
+                        : `Signed plan ${pocCurrency.daysSince}d old`
+                    }
+                    detail={
+                      pocCurrency.status === 'none'
+                        ? 'File the signed Appendix T under ISP / Plan of Treatment to track (GAPP manual 913)'
+                        : `${fmtDate(pocCurrency.newestDateISO)} · renewed at each recertification, at least every 6 months (GAPP manual 805, 913)`
+                    }
+                    icon={<FolderOpen size={14} />}
+                  />
+                )}
+                <ReadinessCard
+                  signal={servicePlanCurrency.status}
+                  title="Service Plan"
+                  value={
+                    servicePlanCurrency.status === 'none'
+                      ? 'No service plan on file'
+                      : `Last signed or reviewed ${servicePlanCurrency.daysSince}d ago`
+                  }
+                  detail={
+                    servicePlanCurrency.status === 'none'
+                      ? 'Write and sign the service plan on the Service plan tab'
+                      : `${fmtDate(servicePlanCurrency.newestDateISO)} · reviewed at least every ${SERVICE_PLAN_MAX_DAYS}d (111-8-65-.11)`
+                  }
+                  icon={<ClipboardList size={14} />}
+                />
+            </div>
+            {hiddenReadiness.length > 0 && (
+              <p style={readinessHiddenStyle}>
+                Not shown for this client (does not apply, or nothing to check): {hiddenReadiness.join(', ')}.
+              </p>
+            )}
           </section>
           )}
 
@@ -1255,6 +1314,8 @@ const sectionCardStyle: React.CSSProperties = { background: 'white', border: '1p
 const tabBadgeStyle: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', justifyContent: 'center', minWidth: 17, height: 17, padding: '0 4px', borderRadius: 999, background: '#b3261e', color: 'white', fontSize: 10.5, fontWeight: 700 };
 const sectionTitleStyle: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 8, fontSize: 15, fontWeight: 700, color: NAVY };
 const sectionSubStyle: React.CSSProperties = { fontSize: 12.5, color: '#7f8c8d', margin: '6px 0 12px', lineHeight: 1.5 };
+const readinessGroupStyle: React.CSSProperties = { fontSize: 11, fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', color: '#6b7480', margin: '18px 0 8px' };
+const readinessHiddenStyle: React.CSSProperties = { fontSize: 12, color: '#7a828c', margin: '16px 0 0', lineHeight: 1.5 };
 const readinessGridStyle: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 230px), 1fr))', gap: 10 };
 const readinessCardStyle: React.CSSProperties = { border: '1px solid', borderRadius: 10, padding: '12px 14px', height: '100%' };
 const readinessTitleStyle: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 5, fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.3 };

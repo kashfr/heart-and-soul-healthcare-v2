@@ -12,7 +12,7 @@ import { formatDateUS } from './dateFormat';
 // a script. `today` is always passed in rather than read from the clock, so the
 // rules are deterministic under test.
 
-import { getServiceLevel } from './programs';
+import { getServiceLevel, programLabel, programOffersLevel } from './programs';
 
 /**
  * One line from a Therap Service Authorization. Only the fields that actually
@@ -109,6 +109,14 @@ export function reconcilePatient(p: ReconcileSubject, today: string): Finding[] 
         : !p.program
           ? 'No program set.'
           : 'No service level set.',
+    });
+  }
+
+  if (!programOffersLevel(p.program, p.serviceLevel)) {
+    out.push({
+      rule: 'level-not-in-program',
+      severity: 'warn',
+      message: `Service level "${getServiceLevel(p.serviceLevel)?.label ?? p.serviceLevel}" is not offered under ${programLabel(p.program)}.`,
     });
   }
 

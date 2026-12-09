@@ -707,7 +707,7 @@ function SupervisoryVisitPageInner() {
       } catch (err) {
         console.warn('Marking the scheduled supervisory visit completed failed (non-fatal):', err);
       }
-      // Put the next supervisory visit on the calendar, 30 days out and
+      // Put the next supervisory visit on the calendar, one program interval out and
       // assigned to this supervisor, unless one is already pending. Non-fatal:
       // the daily sweep offers an open visit if the calendar stays empty.
       let nextVisitISO = '';
@@ -721,6 +721,8 @@ function SupervisoryVisitPageInner() {
           { uid: user?.uid || '', name: profile?.displayName || user?.email || '' },
           `${profile?.displayName || user?.email || ''}${credential ? `, ${credential}` : ''}`,
           todayLocal,
+          String(values.q2_program || ''),
+          String(values.q2_serviceLevel || ''),
         );
       } catch (err) {
         console.warn('Scheduling the next supervisory visit failed (non-fatal):', err);
