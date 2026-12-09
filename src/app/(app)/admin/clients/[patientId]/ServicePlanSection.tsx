@@ -4,12 +4,14 @@ import { PortalLoadingPanel } from '@/components/PortalLoadingPanel';
 import { useEffect, useState, type CSSProperties } from 'react';
 import { btn, btnPrimary, btnSm } from '@/components/buttons';
 import Link from 'next/link';
-import { CheckCircle2, FileText, PenLine } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, FileText, PenLine } from 'lucide-react';
 import PdfPreviewModal from '@/components/PdfPreviewModal';
 import { formatDateUS } from '@/lib/dateFormat';
-import { getServicePlans, servicePlanPdfUrl, servicePlanReviewPdfUrl, type ServicePlanRecord } from '@/lib/servicePlans';
-import { addDaysISO, lastReviewedISO, SERVICE_PLAN_MAX_DAYS } from '@/lib/servicePlanShared';
+import { fetchServicePlanDraft, getServicePlans, nursingCarePlanPdfUrl, servicePlanPdfUrl, servicePlanReviewPdfUrl, type ServicePlanRecord } from '@/lib/servicePlans';
+import { addDaysISO, isGappPlan, lastReviewedISO, SERVICE_PLAN_MAX_DAYS, taskListChanges, type ServicePlanDraft } from '@/lib/servicePlanShared';
+import { getCareTasks } from '@/lib/careTasks';
 import ServicePlanDetails from './ServicePlanDetails';
+import ServicePlanStaffReview from './ServicePlanStaffReview';
 
 const NAVY = '#1a3a5c';
 
@@ -17,6 +19,8 @@ interface Props {
   patientId: string;
   /** Supervisors and admins write and review plans; nurses on the care team read them. */
   canAuthor: boolean;
+  /** A nurse on the care team: may prepare a draft for the supervisor to sign. */
+  canDraft?: boolean;
 }
 
 function todayAgencyISO(): string {
@@ -28,11 +32,39 @@ function todayAgencyISO(): string {
  * reviews, the 62-day due date, the earlier plans as a history, and the doors
  * to review (no changes) or revise (a new signed plan).
  */
-export default function ServicePlanSection({ patientId, canAuthor }: Props) {
+export default function ServicePlanSection({ patientId, canAuthor, canDraft = false }: Props) {
+  const [draft, setDraft] = useState<ServicePlanDraft | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    fetchServicePlanDraft(patientId).then((d) => { if (!cancelled) setDraft(d); }).catch(() => { /* the draft notice is a convenience */ });
+    return () => { cancelled = true; };
+  }, [patientId]);
   const [plans, setPlans] = useState<ServicePlanRecord[] | undefined>(undefined);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [preview, setPreview] = useState<{ title: string; url: string } | null>(null);
   const [showing, setShowing] = useState<string>('');
+  // Bumped when the PDF preview closes: viewing the current plan is what lets
+  // the viewer confirm she has read it.
+  const [pdfViewedAt, setPdfViewedAt] = useState(0);
+  // Names of today's approved tasks, to say when the list has moved on from
+  // the one the current plan was signed with. Authors only: they can fix it.
+  const [liveTaskNames, setLiveTaskNames] = useState<string[] | null>(null);
+
+  useEffect(() => {
+    if (!canAuthor) return;
+    let cancelled = false;
+    const load = () =>
+      getCareTasks(patientId)
+        .then((tasks) => { if (!cancelled) setLiveTaskNames(tasks.filter((t) => t.status === 'active' && !!t.approvedAt).map((t) => t.name)); })
+        .catch(() => { /* the notice is a convenience; the review page checks again */ });
+    void load();
+    // The task editor sits under the plan on this tab; pick up its changes
+    // when the supervisor comes back to the window or looks up from it.
+    const onFocus = () => void load();
+    window.addEventListener('focus', onFocus);
+    const timer = window.setInterval(load, 20000);
+    return () => { cancelled = true; window.removeEventListener('focus', onFocus); window.clearInterval(timer); };
+  }, [patientId, canAuthor]);
 
   // Keyed by patient on the dashboard, so a mount is always a fresh client.
   useEffect(() => {
@@ -49,6 +81,8 @@ export default function ServicePlanSection({ patientId, canAuthor }: Props) {
   const lastISO = current ? lastReviewedISO(current) : '';
   const dueISO = lastISO ? addDaysISO(lastISO, SERVICE_PLAN_MAX_DAYS) : '';
   const overdue = !!dueISO && dueISO < todayAgencyISO();
+  const drift = current && liveTaskNames ? taskListChanges(current, liveTaskNames) : { added: [], removed: [] };
+  const drifted = drift.added.length + drift.removed.length > 0;
 
   return (
     <div>
@@ -80,12 +114,40 @@ export default function ServicePlanSection({ patientId, canAuthor }: Props) {
             </Link>
           </div>
         )}
+        {canDraft && !canAuthor && plans !== undefined && !loadError && !draft && (
+          <Link href={`${base}/new`} className={btn}>
+            <PenLine size={14} /> {current ? 'Draft a Revision' : 'Draft the Service Plan'}
+          </Link>
+        )}
       </div>
 
+      {draft && (canAuthor || canDraft) && (
+        <div style={draftBox} role="status">
+          <div style={{ flex: '1 1 280px' }}>
+            <strong>{draft.status === 'ready' ? 'A draft is ready for supervisor signature.' : 'A draft is in progress.'}</strong>{' '}
+            Started by {draft.startedByName || 'staff'}, last saved {draft.updatedAt ? formatDateUS(draft.updatedAt.slice(0, 10)) : ''}{draft.updatedByName ? ` by ${draft.updatedByName}` : ''}. {current ? 'The signed plan below stays in effect until the draft is signed.' : 'It is not a Service Plan until a supervisor signs it.'}
+          </div>
+          <Link href={`${base}/new`} className={`${canAuthor && draft.status === 'ready' ? btnPrimary : btn} ${btnSm}`}>
+            <PenLine size={13} /> {canAuthor ? 'Review and Sign Draft' : 'Open Draft'}
+          </Link>
+        </div>
+      )}
       {loadError && <div style={errBox}>{loadError}</div>}
       {!loadError && plans === undefined && <PortalLoadingPanel label="Loading service plans…" compact />}
       {!loadError && plans !== undefined && !current && (
         <div style={muted}>No service plan on file.{canAuthor ? ' Write one so the care team and a surveyor can see what services this client receives and why.' : ''}</div>
+      )}
+
+      {drifted && (
+        <div style={driftBox} role="status">
+          <AlertTriangle size={15} style={{ flexShrink: 0, marginTop: 2 }} />
+          <div>
+            <strong>The task list has changed since this plan was signed.</strong>
+            {drift.added.length > 0 && <div>Added: {drift.added.join('; ')}</div>}
+            {drift.removed.length > 0 && <div>No longer on the list: {drift.removed.join('; ')}</div>}
+            <div>Revise the Service Plan so the signed plan matches the tasks staff are charting.</div>
+          </div>
+        </div>
       )}
 
       {shown && (
@@ -110,6 +172,11 @@ export default function ServicePlanSection({ patientId, canAuthor }: Props) {
                 <button type="button" onClick={() => setPreview({ title: `Service Plan, signed ${formatDateUS(shown.signedDate)}`, url: servicePlanPdfUrl(shown.id) })} className={`${btn} ${btnSm}`}>
                   <FileText size={13} /> View PDF
                 </button>
+                {isGappPlan(shown) && (
+                  <button type="button" onClick={() => setPreview({ title: `Nursing Care Plan (GAPP), signed ${formatDateUS(shown.signedDate)}`, url: nursingCarePlanPdfUrl(shown.id) })} className={`${btn} ${btnSm}`} title="The GAPP nursing care plan, signed by the RN and the caregiver">
+                    <FileText size={13} /> Nursing Care Plan
+                  </button>
+                )}
                 {canAuthor && shown.id !== current?.id && (
                   <Link href={`${base}/new?from=${encodeURIComponent(shown.id)}`} className={`${btn} ${btnSm}`}><PenLine size={13} /> Revise from This Plan</Link>
                 )}
@@ -136,12 +203,14 @@ export default function ServicePlanSection({ patientId, canAuthor }: Props) {
               </div>
             )}
 
+            {shown.id === current?.id && <ServicePlanStaffReview patientId={patientId} planId={shown.id} pdfViewedAt={pdfViewedAt} />}
+
             <ServicePlanDetails plan={shown} />
           </div>
         </>
       )}
 
-      {preview && <PdfPreviewModal title={preview.title} url={preview.url} onClose={() => setPreview(null)} />}
+      {preview && <PdfPreviewModal title={preview.title} url={preview.url} onClose={() => { setPreview(null); setPdfViewedAt(Date.now()); }} />}
     </div>
   );
 }
@@ -150,6 +219,8 @@ const headRow: CSSProperties = { display: 'flex', justifyContent: 'space-between
 const sub: CSSProperties = { fontSize: 12.5, color: '#7f8c8d', margin: 0, lineHeight: 1.5 };
 const linkBtn: CSSProperties = { background: 'transparent', border: 'none', color: NAVY, fontSize: 12.5, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', textDecoration: 'underline', padding: 0, flexShrink: 0 };
 const errBox: CSSProperties = { background: '#fdeaea', color: '#b3261e', borderRadius: 6, padding: '8px 11px', fontSize: 13 };
+const draftBox: CSSProperties = { display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', background: '#f0f6ff', border: '1px solid #b9d2f0', borderRadius: 8, padding: '10px 12px', fontSize: 13, color: '#1a3a5c', lineHeight: 1.5, marginBottom: 12 };
+const driftBox: CSSProperties = { display: 'flex', gap: 8, alignItems: 'flex-start', background: '#fff8e6', color: '#7a5200', border: '1px solid #f0dca8', borderRadius: 8, padding: '10px 12px', fontSize: 13, lineHeight: 1.5, marginBottom: 12 };
 const muted: CSSProperties = { fontSize: 13, color: '#5c6b7a' };
 const historyRow: CSSProperties = { display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginBottom: 10 };
 const historyLabel: CSSProperties = { fontSize: 12, fontWeight: 700, color: '#8a949e', textTransform: 'uppercase', letterSpacing: 0.4, marginRight: 4 };

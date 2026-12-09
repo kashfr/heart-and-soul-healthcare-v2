@@ -155,3 +155,193 @@ later.
 
 `src/lib/servicePlanShared.test.ts`, `src/lib/pdf/servicePlanPdfRender.test.tsx`,
 `src/app/(app)/admin/clients/[patientId]/ServicePlanSection.test.tsx`.
+
+## Form revision 2 (12/2026)
+
+The form follows the paper Service Plan in the policy manual, written against
+PHCP Rule 111-8-65-.11 and the state's surveyor guidance for it. Each plan
+stores `formRev`. A plan signed before this change is `formRev` 1: it has none
+of the fields below and its tab view and PDF are unchanged. Every new plan and
+every revision (even one started from a rev 1 plan) is written on rev 2.
+
+What rev 2 adds, and why:
+
+- **Weekly schedule grid** (`schedule`: time in and time out per day,
+  `visitLength`, `scheduleNotes`). The guidance reads "times and frequency" as
+  which days and what time of day, and "duration" as how long staff remain in
+  the home. Replaces the free-text `expectedTimesFrequency`. A time out at or
+  before the time in is an overnight shift.
+- **Cognitive and emotional status**, **responsible party / legal guardian**,
+  **start of service date**, **shower** (beside tub bath and bed bath).
+- **Tasks as signed** (`tasks`). See the next section.
+- **Nursing only**: the physician and date of the orders on file, and a target
+  date on every goal (skilled-care goals must be time referenced). Both are
+  required when Nursing is checked and not asked for otherwise.
+- **Plan Development** (required): who took part, each participant's name and
+  relationship, the date, the method (in person, telephone, video), and the
+  confirmation that they were told of their right to take part and to accept
+  or refuse services. Or: that they declined, and why. This is the record of
+  collaboration the rule asks for. **The rule does not require the client or
+  guardian to sign the Service Plan, and the form has no such line.** Do not
+  add one. The optional caregiver signature is still there for GAPP (manual
+  section 916) and prints labeled as the GAPP nursing care plan signature.
+- **Plan type** (Initial or Revision, from `revisesPlanId`) and plan date (the
+  signing date) print at the top.
+
+## Tasks and the Service Plan
+
+One task list, two places it shows:
+
+- The live list is still the `careTasks` collection and the same editor
+  (`CarePlanSection`). Approved active tasks render on progress notes and
+  drive the TAR. Nothing about that changed.
+- The editor is now also embedded on the Service Plan tab, under the plan
+  (`#tasks`), for staff. Nobody has to leave the tab to change a task. The
+  Care Plan tab still exists and is the same editor.
+- When a plan is signed it takes a dated copy of the approved active tasks
+  (`tasks`: name, frequency, instructions). The form shows the list read-only
+  with "Refresh from the Task List"; tasks are changed on the task list, never
+  typed into the plan. The PDF prints them numbered under "Description of
+  Services and Specific Tasks to be Performed by Staff", which is what the
+  guidance means by "types of service". The free-text description is then
+  optional (it is required only when there are no tasks).
+- The plan PDF prints only the tasks. Approval stamps, TAR boxes per day,
+  ordering physician and other working metadata stay in the task editor.
+- Drift: `taskListChanges(plan, liveNames)` compares the signed copy with
+  today's approved list. The tab shows authors a notice ("The task list has
+  changed since this plan was signed") naming what was added or removed, and
+  the review page lists the same differences, so "Review, No Changes" cannot
+  quietly paper over a changed task list. The fix is always to revise the plan.
+
+The GAPP Nursing Care Plan is described below.
+
+## Staff Review Log (read receipts)
+
+Policy has every staff member read the Service Plan before giving care and
+again when it is revised. The paper form does that with the Staff Review Log on
+page 3. The portal does it with read receipts, built the same way as the
+Healthcare Plan receipts (read `healthcare-plan-review.md` first; the decisions
+there apply here too).
+
+- **For a nurse.** A new progress note shows a **Service Plan** panel at the
+  top of the Safety Checklist: **Open Plan**, then **I Have Read This Plan**
+  (disabled until she has opened it). Once per plan. Until then "Care plan
+  reviewed at start of shift" cannot be ticked and the note will not submit.
+  The same confirmation is offered on the Service Plan tab, where View PDF
+  counts as opening the plan.
+- **A revision asks again.** A receipt is `{planId}__{uid}`, and a revision is
+  a new plan. "Review, No Changes" keeps the same plan, so it does not ask
+  anyone again.
+- **The author is not asked.** The supervisor who signed the plan is shown in
+  the log as "Wrote and signed the plan".
+- **For supervisors and admins.** The tab shows the **Staff Review Log** under
+  the current plan: who confirmed and when, and who on the care team has not.
+  The PDF rebuilt by View PDF prints the log as its last section. The copy
+  filed under Documents is the snapshot taken at signing and has no log.
+- **The note keeps a snapshot.** `spReviewMeta` (JSON in the note's values):
+  the plan and when this nurse confirmed. New notes only, never refreshed on
+  edit. The note PDF and the admin note view print it under the Safety
+  Checklist.
+
+Decisions to keep:
+
+- Receipts are in `servicePlanStaffReviews`, server-only (default deny). No
+  rules or indexes to deploy.
+- The staff-review routes let any active admin, supervisor or nurse open a
+  client's **current** plan, care team or not, because a nurse joins the care
+  team only when she files her first note. They serve the current plan only;
+  earlier plans still go through `/api/service-plans/[id]/pdf` and its
+  care-team check.
+- The gate fails open: no plan on file, or a plan that could not be loaded,
+  does not hold the note.
+
+| Piece | File |
+| --- | --- |
+| Snapshot, gate helper, printed lines (pure) | `src/lib/servicePlanStaffReview.ts` |
+| Receipts, serving the plan, the log (Admin SDK) | `src/lib/servicePlanStaffReviewServer.ts` |
+| Routes | `src/app/api/service-plans/staff-review`, `[id]/staff-review`, `[id]/staff-review/file` |
+| Note panel | `src/app/(marketing)/progress-note/components/ServicePlanReviewPanel.tsx` |
+| Submit gate | `handleSubmit` in `src/app/(marketing)/progress-note/page.tsx` |
+| Tab log and confirmation | `src/app/(app)/admin/clients/[patientId]/ServicePlanStaffReview.tsx` |
+
+## GAPP Nursing Care Plan
+
+GAPP manual section 916 asks for a provider nursing care plan that carries out
+the physician's plan of treatment, names the individualized teaching plan
+(Caregiver Skills Checklist), reports progress on the goals, and is **signed
+and dated by the provider RN and the member's caregiver**. PHCP asks for no
+client or caregiver signature on the Service Plan. So the two stay separate
+documents printed from one signed plan: the Service Plan a state surveyor
+reads is unchanged, and GAPP gets its own page with the labeled signature.
+
+- **Who it applies to.** A plan on the current form whose client record says
+  `program: 'gapp'` (`isGappPlan`). The server copies the program from the
+  client record onto the plan before validating; the browser's value is never
+  trusted, because it decides whether the caregiver signature is required.
+- **On the form.** A **GAPP Nursing Care Plan** card (approval period, teaching
+  plan, progress on the goals) and the signature card, which becomes
+  **Caregiver or DFCS Signature** and is required: who is signing, printed
+  name, relationship (or title and county office), signature. For a child in
+  foster care the signer is the DFCS county supervisor or designee (manual
+  603.3.3), and the lines print as "DFCS Representative".
+- **Required for GAPP:** teaching plan, signer type, name, relationship,
+  signature. Progress on the goals is required on a revision. The approval
+  period is optional (the first plan is written before approval) but must be
+  both dates or neither.
+- **What is filed.** Signing files two PDFs: the Service Plan under "Service
+  Plan" and the Nursing Care Plan under **"Nursing Care Plan (GAPP)"**, its own
+  category so it never counts toward the Service Plan's 62-day clock. The
+  document entry carries `servicePlanId` and `nursingCarePlan: true`; Refresh
+  PDF re-renders the right one.
+- **On the tab.** GAPP plans show a **Nursing Care Plan** button beside View
+  PDF (`/api/service-plans/[id]/nursing-care-plan/pdf`, same care-team check).
+- **A revision is signed afresh.** The caregiver signs every revision; the
+  teaching plan and approval period carry over to be updated, progress on the
+  goals starts blank.
+- Plans signed before this (no `program` on the plan) have no Nursing Care
+  Plan. Revise the plan to produce one.
+
+| Piece | File |
+| --- | --- |
+| `isGappPlan`, signer types, GAPP validation | `src/lib/servicePlanShared.ts` |
+| The printed document | `src/lib/pdf/NursingCarePlanPDF.tsx` |
+| Render, file at signing, refresh | `src/lib/servicePlanServer.ts` |
+| Route | `src/app/api/service-plans/[id]/nursing-care-plan/pdf` |
+
+## Drafts: a nurse prepares, the supervisor signs
+
+A nurse on the client's care team can prepare the Service Plan; a supervisor or
+admin reviews it and signs. Signing is what makes it the plan, so the PHCP
+requirement that the supervisor establishes the plan is met by the signature,
+and the form the supervisor signs is the same one, with every line editable.
+
+- **One working draft per client** (`servicePlanDrafts/{patientId}`,
+  server-only, default deny). It holds the form as typed and **never a
+  signature**: the supervisor and, for GAPP, the caregiver sign on the device
+  on the day the plan is signed. A draft is never filed or printed, and the
+  signed plan on file stays in effect until the draft is signed.
+- **Nurse.** The Service plan tab shows **Draft a Revision** (or Draft the
+  Service Plan) to a nurse on the care team. The form has **Save Draft** and
+  **Send to Supervisor**; the signature cards are replaced by a note. Send to
+  Supervisor checks everything except the signing lines
+  (`validateDraftForSigning`), marks the draft ready and notifies supervisors
+  and admins on the bell.
+- **Supervisor.** The tab shows the draft with **Review and Sign Draft**. The
+  form opens on the draft (an explicit "Revise from This Plan" starts over
+  instead), with today's approved task list and the client's current program.
+  Supervisors also get Save Draft for their own unfinished work.
+- **Signing** is the ordinary `POST /api/service-plans` (supervisors and
+  admins only). It records `draftedByName` on the plan when someone else
+  started the draft, then deletes the draft. The plan view shows "Drafted by".
+- **Discard.** Supervisors and admins may discard any draft; a nurse only one
+  she started.
+- A nurse who is not yet on the care team cannot draft (she cannot read the
+  client's plans either). The first plan for a new client is usually the
+  supervisor's.
+
+| Piece | File |
+| --- | --- |
+| `ServicePlanDraft`, `draftInput`, `validateDraftForSigning` | `src/lib/servicePlanShared.ts` |
+| Save, read, discard, notify | `src/lib/servicePlanDraftServer.ts` |
+| Route | `src/app/api/service-plans/draft` |
+| Crediting the drafter and closing the draft at signing | `createServicePlan` in `src/lib/servicePlanServer.ts` |

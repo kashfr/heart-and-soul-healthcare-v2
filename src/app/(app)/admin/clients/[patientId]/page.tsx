@@ -1124,7 +1124,22 @@ function ClientDashboardInner() {
             <div style={{ ...sectionTitleStyle, marginBottom: 12 }}>
               <ClipboardList size={16} /> Service Plan
             </div>
-            <ServicePlanSection key={`sp-${patientId}`} patientId={patientId} canAuthor={coreStaff} />
+            <ServicePlanSection key={`sp-${patientId}`} patientId={patientId} canAuthor={coreStaff} canDraft={realRole === 'nurse' && !isViewingAs && (patient?.assignedNurseIds || []).includes(uid || '')} />
+          </section>
+          )}
+
+          {/* The task list, under the plan it belongs to. One list: the same
+              editor as the Care Plan tab, so nobody leaves this tab to change
+              a task. The signed plan keeps a dated copy of it. */}
+          {tab === 'serviceplan' && !isNurse && (
+          <section id="tasks" style={sectionCardStyle}>
+            <div style={{ ...sectionTitleStyle, marginBottom: 4 }}>
+              <ListChecks size={16} /> Tasks
+            </div>
+            <p style={{ fontSize: 12.5, color: '#7f8c8d', margin: '0 0 12px', lineHeight: 1.5 }}>
+              The specific tasks staff perform for this client. Approved tasks appear on every progress note and print on the Service Plan when it is signed. After changing a task, revise the Service Plan so the signed plan matches.
+            </p>
+            <CarePlanSection key={`sp-tasks-${patientId}`} patientId={patientId} />
           </section>
           )}
 

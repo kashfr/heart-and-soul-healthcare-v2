@@ -5,7 +5,8 @@ import { renderToBuffer } from '@react-pdf/renderer';
 import { PDFDocument } from 'pdf-lib';
 import ServicePlanPDF from './ServicePlanPDF';
 import ServicePlanReviewPDF from './ServicePlanReviewPDF';
-import type { ServicePlanRecord } from '../servicePlanShared';
+import NursingCarePlanPDF from './NursingCarePlanPDF';
+import { emptySchedule, type ServicePlanRecord } from '../servicePlanShared';
 
 // A 1x1 transparent PNG, as the signature pad would produce.
 const SIG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
@@ -14,6 +15,30 @@ const long = (n: number) => Array.from({ length: n }, (_, i) => `Sentence number
 
 const plan: ServicePlanRecord = {
   id: 'plan1',
+  program: '',
+  caregiverSignerType: '',
+  teachingPlan: '',
+  goalProgress: '',
+  gappPeriodStart: '',
+  gappPeriodEnd: '',
+  formRev: 1,
+  responsiblePartyName: '',
+  responsiblePartyRelationship: '',
+  cognitiveStatus: '',
+  startOfServiceDate: '',
+  schedule: emptySchedule(),
+  scheduleNotes: '',
+  visitLength: '',
+  shower: '',
+  tasks: [],
+  physicianName: '',
+  physicianOrdersDate: '',
+  developedDate: '',
+  developedMethod: '',
+  rightsExplained: false,
+  participationDeclined: false,
+  declinedReason: '',
+  clientPreferences: '',
   patientId: 'p1',
   clientName: 'ZZ Test Client',
   dob: '2010-01-01',
@@ -113,4 +138,59 @@ describe('ServicePlanReviewPDF', () => {
     const pdf = await renderToBuffer(el);
     expect((await PDFDocument.load(pdf)).getPageCount()).toBe(1);
   }, 60_000);
+});
+
+describe('ServicePlanPDF rev 2 (the paper form in the policy manual)', () => {
+  const rev2: ServicePlanRecord = {
+    ...plan,
+    formRev: 2,
+    responsiblePartyName: 'Jane Doe',
+    responsiblePartyRelationship: 'Mother',
+    cognitiveStatus: 'Alert; nonverbal; makes needs known by gesture. Calm with familiar staff.',
+    startOfServiceDate: '2026-12-01',
+    schedule: { ...emptySchedule(), mon: { in: '08:00', out: '16:00' }, tue: { in: '08:00', out: '16:00' }, sat: { in: '19:00', out: '07:00' } },
+    scheduleNotes: 'School days only',
+    visitLength: '8 to 12 hours per visit',
+    shower: 'no',
+    tasks: Array.from({ length: 14 }, (_, i) => ({ name: `Task ${i + 1}`, frequency: 'Every shift', instructions: i % 3 === 0 ? long(1) : '' })),
+    descriptionOfServices: 'Skilled nursing per physician orders.',
+    physicianName: 'Dr. A. Patel',
+    physicianOrdersDate: '2026-11-20',
+    goals: plan.goals.map((g) => ({ ...g, targetDate: '2027-02-01' })),
+    developedWith: ['responsible-party', 'physician'],
+    developedWithNotes: 'Jane Doe, mother; Dr. Patel, physician',
+    developedDate: '2026-12-07',
+    developedMethod: 'in-person',
+    rightsExplained: true,
+    clientPreferences: 'Prefers morning baths.',
+  };
+  const render = async (p: ServicePlanRecord) => {
+    const buf = await renderToBuffer(React.createElement(ServicePlanPDF, { plan: p, dob: '01/01/2010', signedDate: '12/08/2026' }) as never);
+    return (await PDFDocument.load(buf)).getPageCount();
+  };
+
+  it('renders a full nursing plan with the schedule grid, tasks, target dates and Plan Development', async () => {
+    expect(await render(rev2)).toBeGreaterThanOrEqual(2);
+  });
+
+  it('prints the Staff Review Log when there is one', async () => {
+    const staffLog = Array.from({ length: 20 }, (_, i) => ({ name: `Nurse ${i + 1}`, credential: 'LPN', reviewedDate: '12/09/2026', note: i === 0 ? 'Wrote and signed the plan' : '' }));
+    const buf = await renderToBuffer(React.createElement(ServicePlanPDF, { plan: rev2, dob: '01/01/2010', signedDate: '12/08/2026', staffLog }) as never);
+    expect((await PDFDocument.load(buf)).getPageCount()).toBeGreaterThanOrEqual(await render(rev2));
+  });
+
+  it('renders a declined-participation, non-nursing plan with no tasks', async () => {
+    expect(
+      await render({ ...rev2, serviceTypes: ['companion-sitter'], tasks: [], participationDeclined: true, declinedReason: 'Guardian asked the agency to proceed without her.', developedWith: [], goals: [{ goal: 'Safe at home', objective: 'No falls' }] }),
+    ).toBeGreaterThanOrEqual(1);
+  });
+
+  it('renders the GAPP Nursing Care Plan, for a caregiver and for a DFCS representative', async () => {
+    const SIG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+    const gapp: ServicePlanRecord = { ...rev2, program: 'gapp', teachingPlan: long(2), goalProgress: long(2), caregiverSignerType: 'caregiver', caregiverName: 'Jane Doe', caregiverRelationship: 'Mother', caregiverSignature: SIG, signature: SIG, gappPeriodStart: '2026-12-01', gappPeriodEnd: '2027-05-31' };
+    for (const p of [gapp, { ...gapp, caregiverSignerType: 'dfcs' as const, caregiverRelationship: 'Case Manager, Fulton County DFCS', gappPeriodStart: '', gappPeriodEnd: '', tasks: [] }]) {
+      const buf = await renderToBuffer(React.createElement(NursingCarePlanPDF, { plan: p, dob: '01/01/2015', signedDate: '12/08/2026', medicaidId: '' }) as never);
+      expect((await PDFDocument.load(buf)).getPageCount()).toBeGreaterThanOrEqual(1);
+    }
+  });
 });

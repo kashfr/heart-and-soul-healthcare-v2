@@ -9,6 +9,8 @@ import { formatDateUS, formatDateUSFile } from './dateFormat';
 import { agencyTodayISO } from './verbalOrderServer';
 import {
   addDaysISO,
+  isGappPlan,
+  NURSING_CARE_PLAN_DOC_CATEGORY,
   sanitizeServicePlanInput,
   SERVICE_PLAN_DOC_CATEGORY,
   SERVICE_PLAN_MAX_DAYS,
@@ -19,6 +21,7 @@ import {
 } from './servicePlanShared';
 import ServicePlanPDF from './pdf/ServicePlanPDF';
 import ServicePlanReviewPDF from './pdf/ServicePlanReviewPDF';
+import NursingCarePlanPDF from './pdf/NursingCarePlanPDF';
 
 /**
  * Service plans live in the top-level `servicePlans` collection, one document
@@ -26,7 +29,10 @@ import ServicePlanReviewPDF from './pdf/ServicePlanReviewPDF';
  * rules). Reads go through the API too, so a nurse only ever sees plans for
  * clients on her care team, checked against the client record at request time.
  */
+import type { StaffLogRow } from './servicePlanStaffReview';
 const COL = 'servicePlans';
+/** One working draft per client, keyed by the client id. Server-only. */
+export const DRAFTS = 'servicePlanDrafts';
 /** Reviews live under each plan: servicePlans/{planId}/reviews/{reviewId}.
  *  Server-only too (the default deny covers subcollections). */
 const REVIEWS = 'reviews';
@@ -70,6 +76,7 @@ export function serializeServicePlan(id: string, d: FirebaseFirestore.DocumentDa
     createdAt: toIso(d.createdAt),
     createdBy: String(d.createdBy || ''),
     createdByName: String(d.createdByName || ''),
+    draftedByName: String(d.draftedByName || ''),
     documentId: String(d.documentId || ''),
     reviews,
   };
@@ -97,14 +104,41 @@ export async function canReadServicePlans(caller: AuthedCaller, patientId: strin
   return assigned.includes(caller.uid);
 }
 
-export async function renderServicePlanPdf(plan: ServicePlanRecord): Promise<Buffer> {
+export async function renderServicePlanPdf(plan: ServicePlanRecord, staffLog: StaffLogRow[] = []): Promise<Buffer> {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- react-pdf's renderToBuffer wants its own element type
-  const el = React.createElement(ServicePlanPDF, { plan, dob: formatDateUS(plan.dob), signedDate: formatDateUS(plan.signedDate) }) as any;
+  const el = React.createElement(ServicePlanPDF, { plan, dob: formatDateUS(plan.dob), signedDate: formatDateUS(plan.signedDate), staffLog }) as any;
   return Buffer.from(await renderToBuffer(el));
 }
 
 function fileStem(name: string): string {
   return name.replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40) || 'client';
+}
+
+/** The client's payer program as the record has it now ('' when unset). */
+export async function patientProgram(patientId: string): Promise<string> {
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(patientId)) return '';
+  return String((await adminDb().collection('patients').doc(patientId).get()).data()?.program || '');
+}
+
+/**
+ * The GAPP Provider Nursing Care Plan (manual section 916), printed from a
+ * signed plan. The Medicaid number is read from the client record at render
+ * time; everything else is the plan as signed.
+ */
+export async function renderNursingCarePlanPdf(plan: ServicePlanRecord): Promise<Buffer> {
+  const clinical = await adminDb().collection('patients').doc(plan.patientId).collection('clinical').doc('profile').get().catch(() => null);
+  const el = React.createElement(NursingCarePlanPDF, {
+    plan,
+    dob: formatDateUS(plan.dob),
+    signedDate: formatDateUS(plan.signedDate),
+    medicaidId: String(clinical?.data()?.medicaidId || ''),
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- react-pdf's renderToBuffer wants its own element type
+  }) as any;
+  return Buffer.from(await renderToBuffer(el));
+}
+
+export function nursingCarePlanPdfFileName(plan: ServicePlanRecord): string {
+  return `Nursing_Care_Plan_${fileStem(plan.clientName)}_${formatDateUSFile(plan.signedDate)}.pdf`;
 }
 
 export function servicePlanPdfFileName(plan: ServicePlanRecord): string {
@@ -129,9 +163,14 @@ export async function createServicePlan(input: ServicePlanInput, caller: AuthedC
   const byName = caller.profile.displayName || caller.email || '';
   const signedDate = agencyTodayISO();
   const ref = db.collection(COL).doc();
+  // A working draft someone else prepared is credited on the plan, then closed.
+  const draftRef = db.collection(DRAFTS).doc(input.patientId);
+  const draft = (await draftRef.get()).data();
+  const draftedByName = draft && String(draft.startedByUid || '') !== caller.uid ? String(draft.startedByName || '') : '';
   await ref.set({
     ...clientAuditActor(caller),
     ...input,
+    draftedByName,
     clientName: String(p.name || ''),
     dob: String(p.dob || ''),
     signedDate,
@@ -141,6 +180,7 @@ export async function createServicePlan(input: ServicePlanInput, caller: AuthedC
     documentId: '',
   });
   let plan = serializeServicePlan(ref.id, (await ref.get()).data() || {});
+  await draftRef.delete().catch((err) => console.error('Service plan: closing the draft failed:', err));
 
   let filed = false;
   try {
@@ -172,6 +212,38 @@ export async function createServicePlan(input: ServicePlanInput, caller: AuthedC
     filed = true;
   } catch (err) {
     console.error('Service plan: filing the PDF failed:', err);
+  }
+  // GAPP: the Nursing Care Plan is a second document, filed under its own
+  // category so it never counts toward the Service Plan's 62-day clock.
+  if (isGappPlan(plan)) {
+    try {
+      const pdf = await renderNursingCarePlanPdf(plan);
+      const docRef = db.collection('patientDocuments').doc();
+      const fileName = nursingCarePlanPdfFileName(plan);
+      const storagePath = `patients/${plan.patientId}/documents/${docRef.id}/${fileName}`;
+      await adminBucket().file(storagePath).save(pdf, { contentType: 'application/pdf', resumable: false });
+      await docRef.set({
+        ...clientAuditActor(caller),
+        patientId: plan.patientId,
+        category: NURSING_CARE_PLAN_DOC_CATEGORY,
+        title: `Nursing Care Plan (GAPP), signed ${formatDateUS(signedDate)} by ${byName} and ${plan.caregiverName}`,
+        fileName,
+        storagePath,
+        contentType: 'application/pdf',
+        size: pdf.length,
+        docDate: signedDate,
+        uploadedBy: caller.uid,
+        uploadedByName: byName,
+        uploadedByRole: caller.role,
+        uploadedAt: FieldValue.serverTimestamp(),
+        archived: false,
+        autoFiled: true,
+        servicePlanId: plan.id,
+        nursingCarePlan: true,
+      });
+    } catch (err) {
+      console.error('Service plan: filing the nursing care plan failed:', err);
+    }
   }
   return { ok: true, plan, filed };
 }
@@ -292,6 +364,8 @@ export async function refreshServicePlanDocument(documentId: string): Promise<{ 
     const review = plan.reviews.find((r) => r.id === reviewId);
     if (!review) return { ok: false, status: 404, error: 'The review behind this document was not found.' };
     pdf = await renderServicePlanReviewPdf(plan, review);
+  } else if (d.nursingCarePlan === true) {
+    pdf = await renderNursingCarePlanPdf(plan);
   } else {
     pdf = await renderServicePlanPdf({ ...plan, reviews: [] });
   }
