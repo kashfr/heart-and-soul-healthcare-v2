@@ -36,6 +36,7 @@ import FormPageOne from './components/FormPageOne';
 import FormPageTwo from './components/FormPageTwo';
 import FormPageThree from './components/FormPageThree';
 import { unreviewedPlansOnNote } from '@/lib/healthcarePlanReview';
+import { servicePlanUnreviewedOnNote } from '@/lib/servicePlanStaffReview';
 import FormPageFour from './components/FormPageFour';
 import FormPageFive from './components/FormPageFive';
 import {
@@ -1583,6 +1584,33 @@ function ProgressNotePageInner() {
         );
         return;
       }
+    }
+
+    // Service Plan review gate (the Staff Review Log). When the client has a
+    // Service Plan, the nurse must hold a read receipt for the current one
+    // (see ServicePlanReviewPanel, which keeps the spReviewMeta snapshot
+    // current). New notes only; an unloaded plan leaves the snapshot empty and
+    // does not hold the note.
+    if (!isEditMode && activePages.includes(3) && servicePlanUnreviewedOnNote(getValues() as Record<string, unknown>)) {
+      setCurrentPage(3);
+      setTimeout(() => {
+        const el = formRef.current?.querySelector('#spReviewRow') as HTMLElement | null;
+        if (!el) return;
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        el.style.border = '2px solid #c62828';
+        el.style.background = '#fff5f5';
+        const clear = () => {
+          el.style.border = '';
+          el.style.background = '';
+          el.removeEventListener('click', clear);
+        };
+        el.addEventListener('click', clear);
+      }, 150);
+      alert(
+        "Read this client's Service Plan before submitting.\n\n" +
+        "We've taken you to the Safety Checklist. Choose Open Plan, read it, then choose I Have Read This Plan. You only do this once, and again when the plan is revised."
+      );
+      return;
     }
 
     // Healthcare plan review gate. When the client has healthcare plans on

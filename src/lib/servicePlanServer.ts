@@ -26,6 +26,7 @@ import ServicePlanReviewPDF from './pdf/ServicePlanReviewPDF';
  * rules). Reads go through the API too, so a nurse only ever sees plans for
  * clients on her care team, checked against the client record at request time.
  */
+import type { StaffLogRow } from './servicePlanStaffReview';
 const COL = 'servicePlans';
 /** Reviews live under each plan: servicePlans/{planId}/reviews/{reviewId}.
  *  Server-only too (the default deny covers subcollections). */
@@ -97,9 +98,9 @@ export async function canReadServicePlans(caller: AuthedCaller, patientId: strin
   return assigned.includes(caller.uid);
 }
 
-export async function renderServicePlanPdf(plan: ServicePlanRecord): Promise<Buffer> {
+export async function renderServicePlanPdf(plan: ServicePlanRecord, staffLog: StaffLogRow[] = []): Promise<Buffer> {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- react-pdf's renderToBuffer wants its own element type
-  const el = React.createElement(ServicePlanPDF, { plan, dob: formatDateUS(plan.dob), signedDate: formatDateUS(plan.signedDate) }) as any;
+  const el = React.createElement(ServicePlanPDF, { plan, dob: formatDateUS(plan.dob), signedDate: formatDateUS(plan.signedDate), staffLog }) as any;
   return Buffer.from(await renderToBuffer(el));
 }
 

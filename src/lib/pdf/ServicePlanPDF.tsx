@@ -20,6 +20,7 @@ import {
   type ServicePlanRecord,
 } from '@/lib/servicePlanShared';
 import { formatDateUS } from '@/lib/dateFormat';
+import type { StaffLogRow } from '@/lib/servicePlanStaffReview';
 
 // Two layouts, chosen by the form revision the plan was signed on. Rev 1 is
 // the two-page form of 09/2026 and prints exactly as it always has. Rev 2
@@ -133,6 +134,8 @@ export interface ServicePlanPdfProps {
   /** Already formatted for print (MM/DD/YYYY). */
   dob: string;
   signedDate: string;
+  /** Staff who have confirmed reading this plan. Omitted on the filed copy. */
+  staffLog?: StaffLogRow[];
 }
 
 /** MM/DD/YYYY from YYYY-MM-DD, without the date helper's timezone concerns. */
@@ -272,7 +275,7 @@ function Rev2Body({ plan, dob, signedDate }: ServicePlanPdfProps) {
   );
 }
 
-export default function ServicePlanPDF({ plan, dob, signedDate }: ServicePlanPdfProps) {
+export default function ServicePlanPDF({ plan, dob, signedDate, staffLog = [] }: ServicePlanPdfProps) {
   const goals = usedGoals(plan.goals);
   const rev2 = plan.formRev >= 2;
   return (
@@ -401,6 +404,31 @@ export default function ServicePlanPDF({ plan, dob, signedDate }: ServicePlanPdf
                 ) : null}
               </View>
             ))}
+          </View>
+        ) : null}
+
+        {staffLog.length > 0 ? (
+          <View>
+            <Text style={s.section} minPresenceAhead={60}>Staff Review Log</Text>
+            <Text style={[s.note, { marginTop: 0, marginBottom: 4 }]} hyphenationCallback={noHyphen}>
+              Each staff member below opened this plan in the agency portal and confirmed reading it before providing care. The portal keeps the dated record.
+            </Text>
+            <View style={s.table}>
+              <View style={s.tr}>
+                <Text style={[s.th, s.tdLeft, { flex: 2 }]}>Staff Name/Credentials</Text>
+                <Text style={[s.th, s.tdLeft]}>Date Reviewed</Text>
+                <Text style={s.th}>Plan Date</Text>
+              </View>
+              {staffLog.map((r, i) => (
+                <View key={i} style={i === staffLog.length - 1 ? s.trLast : s.tr} wrap={false}>
+                  <View style={[s.td, s.tdLeft, { flex: 2 }]}>
+                    <Text style={s.cell}>{r.name}{r.credential ? `, ${r.credential}` : ''}{r.note ? ` (${r.note})` : ''}</Text>
+                  </View>
+                  <View style={[s.td, s.tdLeft]}><Text style={[s.cell, { textAlign: 'center' }]}>{r.reviewedDate}</Text></View>
+                  <View style={s.td}><Text style={[s.cell, { textAlign: 'center' }]}>{signedDate}</Text></View>
+                </View>
+              ))}
+            </View>
           </View>
         ) : null}
 

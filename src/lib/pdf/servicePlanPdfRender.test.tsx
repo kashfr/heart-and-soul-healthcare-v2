@@ -166,6 +166,12 @@ describe('ServicePlanPDF rev 2 (the paper form in the policy manual)', () => {
     expect(await render(rev2)).toBeGreaterThanOrEqual(2);
   });
 
+  it('prints the Staff Review Log when there is one', async () => {
+    const staffLog = Array.from({ length: 20 }, (_, i) => ({ name: `Nurse ${i + 1}`, credential: 'LPN', reviewedDate: '12/09/2026', note: i === 0 ? 'Wrote and signed the plan' : '' }));
+    const buf = await renderToBuffer(React.createElement(ServicePlanPDF, { plan: rev2, dob: '01/01/2010', signedDate: '12/08/2026', staffLog }) as never);
+    expect((await PDFDocument.load(buf)).getPageCount()).toBeGreaterThanOrEqual(await render(rev2));
+  });
+
   it('renders a declined-participation, non-nursing plan with no tasks', async () => {
     expect(
       await render({ ...rev2, serviceTypes: ['companion-sitter'], tasks: [], participationDeclined: true, declinedReason: 'Guardian asked the agency to proceed without her.', developedWith: [], goals: [{ goal: 'Safe at home', objective: 'No falls' }] }),

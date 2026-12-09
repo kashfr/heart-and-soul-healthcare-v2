@@ -3,8 +3,11 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { emptySchedule, type ServicePlanRecord } from '@/lib/servicePlanShared';
 
 const store: { plans: ServicePlanRecord[] } = { plans: [] };
+const review: { listing: unknown; acked: string[] } = { listing: { plan: null }, acked: [] };
 vi.mock('@/lib/servicePlans', () => ({
   getServicePlans: vi.fn(async () => store.plans),
+  fetchServicePlanReview: vi.fn(async () => review.listing),
+  acknowledgeServicePlan: vi.fn(async (id: string) => { review.acked.push(id); return '2026-12-09T15:00:00.000Z'; }),
   servicePlanPdfUrl: (id: string) => `/api/service-plans/${id}/pdf`,
   servicePlanReviewPdfUrl: (id: string, r: string) => `/api/service-plans/${id}/reviews/${r}/pdf`,
 }));
@@ -82,6 +85,8 @@ const base: ServicePlanRecord = {
 beforeEach(() => {
   store.plans = [];
   live.names = [];
+  review.listing = { plan: null };
+  review.acked = [];
 });
 
 describe('ServicePlanSection', () => {
@@ -167,5 +172,42 @@ describe('ServicePlanSection task list', () => {
     render(<ServicePlanSection patientId="p1" canAuthor />);
     await screen.findAllByText(/Signed 09\/28\/2026/);
     expect(screen.queryByText(/task list has changed/i)).toBeNull();
+  });
+});
+
+describe('ServicePlanSection staff review', () => {
+  const mine = { planId: 'new', signedDate: '2026-09-28', supervisorName: 'S. Lilian Payne', isAuthor: false, openedAt: '', reviewedAt: '', previousReviewedAt: '' };
+
+  it('asks a nurse to read the plan, and enables the confirmation once she has opened it', async () => {
+    store.plans = [base];
+    review.listing = { plan: mine };
+    const { unmount } = render(<ServicePlanSection patientId="p1" canAuthor={false} />);
+    const button = (await screen.findByRole('button', { name: 'I Have Read This Plan' })) as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    expect(screen.queryByText('Staff Review Log')).toBeNull();
+    unmount();
+    review.listing = { plan: { ...mine, openedAt: '2026-12-09T14:00:00.000Z' } };
+    render(<ServicePlanSection patientId="p1" canAuthor={false} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'I Have Read This Plan' }));
+    await screen.findByText(/have not confirmed/i);
+    expect(review.acked).toEqual(['new']);
+  });
+
+  it('shows a supervisor the log, with who has not confirmed', async () => {
+    store.plans = [base];
+    review.listing = {
+      plan: { ...mine, isAuthor: true, reviewedAt: '2026-09-28T16:00:00.000Z' },
+      readers: [
+        { uid: 'u1', name: 'S. Lilian Payne', credential: 'RN', onCareTeam: false, isAuthor: true, reviewedAt: '2026-09-28T16:00:00.000Z' },
+        { uid: 'u2', name: 'Nurse One', credential: 'LPN', onCareTeam: true, isAuthor: false, reviewedAt: '2026-10-01T16:00:00.000Z' },
+        { uid: 'u3', name: 'Nurse Two', credential: 'LPN', onCareTeam: true, isAuthor: false, reviewedAt: '' },
+      ],
+    };
+    render(<ServicePlanSection patientId="p1" canAuthor />);
+    expect(await screen.findByText('Staff Review Log')).toBeTruthy();
+    expect(screen.getByText('Nurse One, LPN')).toBeTruthy();
+    expect(screen.getByText('Not yet')).toBeTruthy();
+    expect(screen.getByText(/1 on the care team has not confirmed/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'I Have Read This Plan' })).toBeNull();
   });
 });
