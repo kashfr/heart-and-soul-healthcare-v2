@@ -16,7 +16,7 @@ import { getPatient, getPatientClinical, type Patient } from '@/lib/patients';
 import { getMarOrders } from '@/lib/mar';
 import { describeFrequency } from '@/lib/marShared';
 import { getCareTasks, compareCareTasks } from '@/lib/careTasks';
-import { getServicePlans, postServicePlan } from '@/lib/servicePlans';
+import { discardServicePlanDraft, fetchServicePlanDraft, getServicePlans, postServicePlan, saveServicePlanDraft } from '@/lib/servicePlans';
 import { formatDateUS } from '@/lib/dateFormat';
 import { escortToField, firstErrorKey, FieldError, FIELD_ERROR_STYLE, FIELD_ERROR_WRAP_STYLE } from '@/lib/formEscort';
 import {
@@ -40,6 +40,8 @@ import {
   SERVICE_TYPES,
   SPECIAL_DIETS,
   validateServicePlan,
+  validateDraftForSigning,
+  type ServicePlanDraft,
   type PlanDayKey,
   type PlanTask,
   type ServicePlanErrorKey,
@@ -64,7 +66,7 @@ function todayAgencyISO(): string {
  */
 export default function NewServicePlanPage() {
   return (
-    <AuthGuard allow={['admin', 'supervisor']}>
+    <AuthGuard allow={['admin', 'supervisor', 'nurse']}>
       <Suspense fallback={<AdminLoading />}>
         <Inner />
       </Suspense>
@@ -90,6 +92,12 @@ function Inner() {
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
   const [done, setDone] = useState<{ id: string; filed: boolean } | null>(null);
+  // Nurses prepare the draft; a supervisor or admin signs it.
+  const canSign = profile?.role === 'admin' || profile?.role === 'supervisor';
+  const [draft, setDraft] = useState<ServicePlanDraft | null>(null);
+  const [savingDraft, setSavingDraft] = useState(false);
+  const [draftNote, setDraftNote] = useState('');
+  const [sent, setSent] = useState(false);
   const sigRef = useRef<SignatureCanvasHandle>(null);
   const cgSigRef = useRef<SignatureCanvasHandle>(null);
 
@@ -102,12 +110,14 @@ function Inner() {
     if (!patientId || !user?.uid) return;
     let cancelled = false;
     (async () => {
-      const [p, c, orders, tasks, plans] = await Promise.all([
+      const [p, c, orders, tasks, plans, saved] = await Promise.all([
         getPatient(patientId),
         getPatientClinical(patientId),
         getMarOrders(patientId),
         getCareTasks(patientId).catch(() => []),
         getServicePlans(patientId).catch(() => []),
+        // An explicit "revise from this plan" starts over; otherwise pick up the working draft.
+        fromPlanId ? Promise.resolve(null) : fetchServicePlanDraft(patientId).catch(() => null),
       ]);
       if (cancelled) return;
       setPatient(p);
@@ -119,6 +129,20 @@ function Inner() {
       const approved = approvedTasks(tasks);
       setMarText(meds);
       setLiveTasks(approved);
+      if (saved) {
+        const revised = saved.input.revisesPlanId ? plans.find((x) => x.id === saved.input.revisesPlanId) || null : null;
+        if (revised) setStartedFrom({ id: revised.id, signedDate: revised.signedDate, by: revised.createdByName });
+        setDraft(saved);
+        setForm({
+          ...saved.input,
+          // Signed with today's approved task list and the client's program as it stands.
+          tasks: approved,
+          program: p?.program || '',
+          supervisorName: canSign ? signer.name : '',
+          supervisorCredentials: canSign ? signer.credentials : '',
+        });
+        return;
+      }
       const base = fromPlanId ? plans.find((x) => x.id === fromPlanId) || null : plans[0] || null;
       if (base) {
         setStartedFrom({ id: base.id, signedDate: base.signedDate, by: base.createdByName });
@@ -224,7 +248,68 @@ function Inner() {
     }
   };
 
+  const saveDraft = async (ready: boolean) => {
+    if (!form) return;
+    if (ready) {
+      const e = validateDraftForSigning(form);
+      setErrors(e);
+      setShowErrors(true);
+      if (Object.keys(e).length) {
+        const first = firstErrorKey(SERVICE_PLAN_ERROR_ORDER, e);
+        if (first) escortToField(fieldId(first));
+        return;
+      }
+    }
+    setSavingDraft(true);
+    setSubmitError('');
+    setDraftNote('');
+    try {
+      const d = await saveServicePlanDraft(form, ready);
+      setDraft(d);
+      if (ready && !canSign) setSent(true);
+      else setDraftNote(`Draft saved ${new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}. It is not a Service Plan until a supervisor signs it.`);
+    } catch (err) {
+      const withFields = err as Error & { fields?: ServicePlanFieldErrors };
+      if (withFields.fields) {
+        setErrors(withFields.fields);
+        setShowErrors(true);
+        const first = firstErrorKey(SERVICE_PLAN_ERROR_ORDER, withFields.fields);
+        if (first) escortToField(fieldId(first));
+      }
+      setSubmitError(withFields.message || 'The draft could not be saved.');
+    } finally {
+      setSavingDraft(false);
+    }
+  };
+  const discardDraft = async () => {
+    if (!draft || !window.confirm('Discard this draft? What was typed in it is removed. The signed plans on file are not affected.')) return;
+    try {
+      await discardServicePlanDraft(patientId);
+      window.location.assign(`/admin/clients/${patientId}?tab=serviceplan`);
+    } catch (err) {
+      setSubmitError(err instanceof Error ? err.message : 'The draft could not be discarded.');
+    }
+  };
+
   if (!user || !profile) return null;
+  if (sent) {
+    return (
+      <div style={containerStyle}>
+        <div className="portal-page-width">
+          <div style={{ ...cardStyle, textAlign: 'center', padding: '32px 24px' }}>
+            <CheckCircle2 size={40} color="#27ae60" />
+            <h1 style={{ ...titleStyle, fontSize: 24, marginTop: 10 }}>Draft Sent to the Supervisor</h1>
+            <p style={{ color: '#5c6b7a', lineHeight: 1.55, maxWidth: 560, margin: '8px auto 0' }}>
+              The supervisors have been notified. The draft becomes the Service Plan for {patient?.name || 'this client'} when a supervisor reviews and signs it. Until then the plan on file stays in effect.
+            </p>
+            <div style={{ display: 'flex', gap: 10, justifyContent: 'center', marginTop: 18, flexWrap: 'wrap' }}>
+              <Link href={`/admin/clients/${patientId}?tab=serviceplan`} className={btnPrimary}>Back to the Service Plan</Link>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
   if (isViewingAs) {
     return (
       <div style={containerStyle}><div className="portal-page-width"><div style={noticeStyle}><AlertTriangle size={16} /> View-as sessions are read-only. Exit View-As to write a service plan.</div></div></div>
@@ -276,7 +361,7 @@ function Inner() {
       <div className="portal-page-width">
         <header style={{ marginBottom: 18 }}>
           <p style={kickerStyle}>Care Planning</p>
-          <h1 style={titleStyle}><ClipboardList size={22} style={{ verticalAlign: -3, marginRight: 8 }} />{startedFrom ? 'Revise the Service Plan' : 'Write the Service Plan'}</h1>
+          <h1 style={titleStyle}><ClipboardList size={22} style={{ verticalAlign: -3, marginRight: 8 }} />{canSign ? '' : 'Draft: '}{startedFrom ? 'Revise the Service Plan' : 'Write the Service Plan'}</h1>
           <p style={subtitleStyle}>
             {startedFrom
               ? `Started from the plan signed ${formatDateUS(startedFrom.signedDate)}${startedFrom.by ? ` by ${startedFrom.by}` : ''}. Change what has changed; signing files a new plan and keeps the earlier one on record.`
@@ -294,6 +379,21 @@ function Inner() {
                 <li key={k}><button type="button" style={errorLinkStyle} onClick={() => escortToField(fieldId(k))}>{SERVICE_PLAN_FIELD_LABEL[k]}</button>: {errors[k]}</li>
               ))}
             </ul>
+          </div>
+        )}
+        {draft && (
+          <div style={draftBoxStyle} role="status">
+            <div style={{ flex: '1 1 300px' }}>
+              <strong>{draft.status === 'ready' ? 'Draft ready for supervisor signature.' : 'Working draft.'}</strong>{' '}
+              Started by {draft.startedByName || 'staff'}; last saved by {draft.updatedByName || 'staff'}{draft.updatedAt ? ` on ${new Date(draft.updatedAt).toLocaleString('en-US', { timeZone: 'America/New_York', month: '2-digit', day: '2-digit', year: 'numeric', hour: 'numeric', minute: '2-digit' })}` : ''}.
+              {canSign ? ' Review every line, make any changes, then sign. Your signature makes it the plan.' : ' A supervisor signs it.'}
+            </div>
+            {(canSign || draft.startedByUid === user.uid) && <button type="button" style={linkBtnStyle} onClick={() => void discardDraft()}>Discard Draft</button>}
+          </div>
+        )}
+        {!canSign && !draft && (
+          <div style={draftBoxStyle} role="status">
+            <div>You are preparing a draft. Save it as you go, then send it to the supervisor, who reviews and signs it. Nothing is filed until then.</div>
           </div>
         )}
         {submitError && <div style={noticeStyle}><AlertTriangle size={16} /> {submitError}</div>}
@@ -612,6 +712,8 @@ function Inner() {
           </section>
         )}
 
+        {canSign ? (
+        <>
         <section style={cardStyle}>
           <h2 style={sectionTitleStyle}>Supervisor Signature</h2>
           <div style={rowStyle}>
@@ -679,9 +781,25 @@ function Inner() {
           </div>
         </section>
 
+        </>
+        ) : (
+          <section style={cardStyle}>
+            <h2 style={sectionTitleStyle}>Signatures</h2>
+            <p style={{ ...hintStyle, margin: '-6px 0 0' }}>
+              The supervisor signs this plan{gapp ? ', and the caregiver or DFCS representative signs with them,' : ''} after reviewing your draft. A draft carries no signature.
+            </p>
+          </section>
+        )}
+        {draftNote && <div style={{ ...draftBoxStyle, justifyContent: 'flex-end' }} role="status">{draftNote}</div>}
+
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
           <Link href={`/admin/clients/${patientId}?tab=serviceplan`} className={btn}>Cancel</Link>
-          <button type="button" className={btnPrimary} disabled={submitting} onClick={() => void submit()}>{submitting ? 'Signing...' : 'Sign and File the Plan'}</button>
+          <button type="button" className={btn} disabled={savingDraft || submitting} onClick={() => void saveDraft(false)}>{savingDraft ? 'Saving...' : 'Save Draft'}</button>
+          {canSign ? (
+            <button type="button" className={btnPrimary} disabled={submitting || savingDraft} onClick={() => void submit()}>{submitting ? 'Signing...' : 'Sign and File the Plan'}</button>
+          ) : (
+            <button type="button" className={btnPrimary} disabled={savingDraft} onClick={() => void saveDraft(true)}>Send to Supervisor</button>
+          )}
         </div>
       </div>
       <style jsx global>{`.service-plan-sig { width: 100%; height: auto; display: block; touch-action: none; }`}</style>
@@ -738,6 +856,7 @@ const lockedBoxStyle: CSSProperties = { display: 'flex', gap: 8, alignItems: 'fl
 const chipStyle: CSSProperties = { background: '#f1f5f9', color: '#475569', borderWidth: 1, borderStyle: 'solid', borderColor: '#e2e8f0', padding: '8px 14px', borderRadius: 999, fontSize: 13, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', textAlign: 'left' };
 const chipActiveStyle: CSSProperties = { ...chipStyle, background: '#e8eef4', color: NAVY, borderColor: NAVY };
 const goalRowStyle: CSSProperties = { display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 10, paddingBottom: 10, borderBottom: '1px solid #f1f3f5', alignItems: 'flex-start' };
+const draftBoxStyle: CSSProperties = { display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', background: '#f0f6ff', border: '1px solid #b9d2f0', borderRadius: 8, padding: '10px 12px', fontSize: 13.5, color: '#1a3a5c', lineHeight: 1.5, marginBottom: 14 };
 const goalCellStyle: CSSProperties = { display: 'flex', flexDirection: 'column', gap: 4, flex: '1 1 220px', minWidth: 0 };
 const schedGridStyle: CSSProperties = { display: 'grid', gridTemplateColumns: '44px minmax(0, 150px) minmax(0, 150px) 44px', gap: 6, alignItems: 'center', maxWidth: 440 };
 const timeInputStyle: CSSProperties = { ...inputStyle, padding: '9px 6px', minWidth: 0 };

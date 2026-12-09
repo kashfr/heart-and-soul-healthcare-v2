@@ -1065,7 +1065,7 @@ function ClientDashboardInner() {
             <div style={{ ...sectionTitleStyle, marginBottom: 12 }}>
               <ClipboardList size={16} /> Service Plan
             </div>
-            <ServicePlanSection key={`sp-${patientId}`} patientId={patientId} canAuthor={coreStaff} />
+            <ServicePlanSection key={`sp-${patientId}`} patientId={patientId} canAuthor={coreStaff} canDraft={realRole === 'nurse' && !isViewingAs && (patient?.assignedNurseIds || []).includes(uid || '')} />
           </section>
           )}
 

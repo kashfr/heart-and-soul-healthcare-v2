@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  draftInput,
+  validateDraftForSigning,
   caregiverSignerLine,
   isGappPlan,
   addDaysISO,
@@ -389,6 +391,23 @@ describe('rev 2: the form in the policy manual', () => {
       expect(draft.caregiverSignature).toBe('');
       expect(draft.goalProgress).toBe('');
       expect(draft.teachingPlan).toBe(gapp.teachingPlan);
+    });
+  });
+
+  describe('drafts: a nurse prepares, the supervisor signs', () => {
+    it('never keeps a signature in a draft', () => {
+      const d = draftInput({ ...rev2, signature: 'data:image/png;base64,AAAA', caregiverSignature: 'data:image/png;base64,BBBB' });
+      expect(d.signature).toBe('');
+      expect(d.caregiverSignature).toBe('');
+      expect(d.cognitiveStatus).toBe(rev2.cognitiveStatus);
+    });
+
+    it('asks the drafter for everything except the signing lines', () => {
+      const unsigned = { ...rev2, program: 'gapp', teachingPlan: '', supervisorName: '', supervisorCredentials: '', signature: '', caregiverName: '', caregiverSignature: '' };
+      expect(validateDraftForSigning(unsigned)).toEqual({ teachingPlan: expect.any(String) });
+      expect(validateDraftForSigning({ ...unsigned, teachingPlan: 'Checklist in the home.' })).toEqual({});
+      // Signing itself still needs them.
+      expect(validateServicePlan({ ...unsigned, teachingPlan: 'Checklist in the home.' }).signature).toBeTruthy();
     });
   });
 });

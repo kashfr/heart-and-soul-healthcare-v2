@@ -31,6 +31,8 @@ import NursingCarePlanPDF from './pdf/NursingCarePlanPDF';
  */
 import type { StaffLogRow } from './servicePlanStaffReview';
 const COL = 'servicePlans';
+/** One working draft per client, keyed by the client id. Server-only. */
+export const DRAFTS = 'servicePlanDrafts';
 /** Reviews live under each plan: servicePlans/{planId}/reviews/{reviewId}.
  *  Server-only too (the default deny covers subcollections). */
 const REVIEWS = 'reviews';
@@ -74,6 +76,7 @@ export function serializeServicePlan(id: string, d: FirebaseFirestore.DocumentDa
     createdAt: toIso(d.createdAt),
     createdBy: String(d.createdBy || ''),
     createdByName: String(d.createdByName || ''),
+    draftedByName: String(d.draftedByName || ''),
     documentId: String(d.documentId || ''),
     reviews,
   };
@@ -160,9 +163,14 @@ export async function createServicePlan(input: ServicePlanInput, caller: AuthedC
   const byName = caller.profile.displayName || caller.email || '';
   const signedDate = agencyTodayISO();
   const ref = db.collection(COL).doc();
+  // A working draft someone else prepared is credited on the plan, then closed.
+  const draftRef = db.collection(DRAFTS).doc(input.patientId);
+  const draft = (await draftRef.get()).data();
+  const draftedByName = draft && String(draft.startedByUid || '') !== caller.uid ? String(draft.startedByName || '') : '';
   await ref.set({
     ...clientAuditActor(caller),
     ...input,
+    draftedByName,
     clientName: String(p.name || ''),
     dob: String(p.dob || ''),
     signedDate,
@@ -172,6 +180,7 @@ export async function createServicePlan(input: ServicePlanInput, caller: AuthedC
     documentId: '',
   });
   let plan = serializeServicePlan(ref.id, (await ref.get()).data() || {});
+  await draftRef.delete().catch((err) => console.error('Service plan: closing the draft failed:', err));
 
   let filed = false;
   try {

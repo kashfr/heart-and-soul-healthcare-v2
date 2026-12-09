@@ -7,8 +7,8 @@ import Link from 'next/link';
 import { AlertTriangle, CheckCircle2, FileText, PenLine } from 'lucide-react';
 import PdfPreviewModal from '@/components/PdfPreviewModal';
 import { formatDateUS } from '@/lib/dateFormat';
-import { getServicePlans, nursingCarePlanPdfUrl, servicePlanPdfUrl, servicePlanReviewPdfUrl, type ServicePlanRecord } from '@/lib/servicePlans';
-import { addDaysISO, isGappPlan, lastReviewedISO, SERVICE_PLAN_MAX_DAYS, taskListChanges } from '@/lib/servicePlanShared';
+import { fetchServicePlanDraft, getServicePlans, nursingCarePlanPdfUrl, servicePlanPdfUrl, servicePlanReviewPdfUrl, type ServicePlanRecord } from '@/lib/servicePlans';
+import { addDaysISO, isGappPlan, lastReviewedISO, SERVICE_PLAN_MAX_DAYS, taskListChanges, type ServicePlanDraft } from '@/lib/servicePlanShared';
 import { getCareTasks } from '@/lib/careTasks';
 import ServicePlanDetails from './ServicePlanDetails';
 import ServicePlanStaffReview from './ServicePlanStaffReview';
@@ -19,6 +19,8 @@ interface Props {
   patientId: string;
   /** Supervisors and admins write and review plans; nurses on the care team read them. */
   canAuthor: boolean;
+  /** A nurse on the care team: may prepare a draft for the supervisor to sign. */
+  canDraft?: boolean;
 }
 
 function todayAgencyISO(): string {
@@ -30,7 +32,13 @@ function todayAgencyISO(): string {
  * reviews, the 62-day due date, the earlier plans as a history, and the doors
  * to review (no changes) or revise (a new signed plan).
  */
-export default function ServicePlanSection({ patientId, canAuthor }: Props) {
+export default function ServicePlanSection({ patientId, canAuthor, canDraft = false }: Props) {
+  const [draft, setDraft] = useState<ServicePlanDraft | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    fetchServicePlanDraft(patientId).then((d) => { if (!cancelled) setDraft(d); }).catch(() => { /* the draft notice is a convenience */ });
+    return () => { cancelled = true; };
+  }, [patientId]);
   const [plans, setPlans] = useState<ServicePlanRecord[] | undefined>(undefined);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [preview, setPreview] = useState<{ title: string; url: string } | null>(null);
@@ -106,8 +114,24 @@ export default function ServicePlanSection({ patientId, canAuthor }: Props) {
             </Link>
           </div>
         )}
+        {canDraft && !canAuthor && plans !== undefined && !loadError && !draft && (
+          <Link href={`${base}/new`} className={btn}>
+            <PenLine size={14} /> {current ? 'Draft a Revision' : 'Draft the Service Plan'}
+          </Link>
+        )}
       </div>
 
+      {draft && (canAuthor || canDraft) && (
+        <div style={draftBox} role="status">
+          <div style={{ flex: '1 1 280px' }}>
+            <strong>{draft.status === 'ready' ? 'A draft is ready for supervisor signature.' : 'A draft is in progress.'}</strong>{' '}
+            Started by {draft.startedByName || 'staff'}, last saved {draft.updatedAt ? formatDateUS(draft.updatedAt.slice(0, 10)) : ''}{draft.updatedByName ? ` by ${draft.updatedByName}` : ''}. {current ? 'The signed plan below stays in effect until the draft is signed.' : 'It is not a Service Plan until a supervisor signs it.'}
+          </div>
+          <Link href={`${base}/new`} className={`${canAuthor && draft.status === 'ready' ? btnPrimary : btn} ${btnSm}`}>
+            <PenLine size={13} /> {canAuthor ? 'Review and Sign Draft' : 'Open Draft'}
+          </Link>
+        </div>
+      )}
       {loadError && <div style={errBox}>{loadError}</div>}
       {!loadError && plans === undefined && <PortalLoadingPanel label="Loading service plans…" compact />}
       {!loadError && plans !== undefined && !current && (
@@ -195,6 +219,7 @@ const headRow: CSSProperties = { display: 'flex', justifyContent: 'space-between
 const sub: CSSProperties = { fontSize: 12.5, color: '#7f8c8d', margin: 0, lineHeight: 1.5 };
 const linkBtn: CSSProperties = { background: 'transparent', border: 'none', color: NAVY, fontSize: 12.5, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', textDecoration: 'underline', padding: 0, flexShrink: 0 };
 const errBox: CSSProperties = { background: '#fdeaea', color: '#b3261e', borderRadius: 6, padding: '8px 11px', fontSize: 13 };
+const draftBox: CSSProperties = { display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', background: '#f0f6ff', border: '1px solid #b9d2f0', borderRadius: 8, padding: '10px 12px', fontSize: 13, color: '#1a3a5c', lineHeight: 1.5, marginBottom: 12 };
 const driftBox: CSSProperties = { display: 'flex', gap: 8, alignItems: 'flex-start', background: '#fff8e6', color: '#7a5200', border: '1px solid #f0dca8', borderRadius: 8, padding: '10px 12px', fontSize: 13, lineHeight: 1.5, marginBottom: 12 };
 const muted: CSSProperties = { fontSize: 13, color: '#5c6b7a' };
 const historyRow: CSSProperties = { display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginBottom: 10 };

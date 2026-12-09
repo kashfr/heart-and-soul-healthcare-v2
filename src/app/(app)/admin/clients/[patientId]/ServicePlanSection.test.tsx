@@ -3,9 +3,10 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { emptySchedule, type ServicePlanRecord } from '@/lib/servicePlanShared';
 
 const store: { plans: ServicePlanRecord[] } = { plans: [] };
-const review: { listing: unknown; acked: string[] } = { listing: { plan: null }, acked: [] };
+const review: { listing: unknown; acked: string[]; draft: unknown } = { listing: { plan: null }, acked: [], draft: null };
 vi.mock('@/lib/servicePlans', () => ({
   getServicePlans: vi.fn(async () => store.plans),
+  fetchServicePlanDraft: vi.fn(async () => review.draft),
   fetchServicePlanReview: vi.fn(async () => review.listing),
   acknowledgeServicePlan: vi.fn(async (id: string) => { review.acked.push(id); return '2026-12-09T15:00:00.000Z'; }),
   servicePlanPdfUrl: (id: string) => `/api/service-plans/${id}/pdf`,
@@ -93,6 +94,7 @@ beforeEach(() => {
   live.names = [];
   review.listing = { plan: null };
   review.acked = [];
+  review.draft = null;
 });
 
 describe('ServicePlanSection', () => {
@@ -215,5 +217,34 @@ describe('ServicePlanSection staff review', () => {
     expect(screen.getByText('Not yet')).toBeTruthy();
     expect(screen.getByText(/1 on the care team has not confirmed/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'I Have Read This Plan' })).toBeNull();
+  });
+});
+
+describe('ServicePlanSection drafts', () => {
+  const draft = { patientId: 'p1', input: {}, status: 'ready', startedByUid: 'n1', startedByName: 'Nurse One', updatedByName: 'Nurse One', updatedAt: '2026-12-09T15:00:00.000Z' };
+
+  it('offers a care-team nurse the draft, never the signing buttons', async () => {
+    store.plans = [base];
+    render(<ServicePlanSection patientId="p1" canAuthor={false} canDraft />);
+    expect(await screen.findByRole('link', { name: /Draft a Revision/ })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: /Review, No Changes/ })).toBeNull();
+    expect(screen.queryByRole('link', { name: /Revise Service Plan/ })).toBeNull();
+  });
+
+  it('tells the supervisor a draft is waiting to be signed', async () => {
+    store.plans = [base];
+    review.draft = draft;
+    render(<ServicePlanSection patientId="p1" canAuthor />);
+    expect(await screen.findByText(/ready for supervisor signature/)).toBeTruthy();
+    expect(screen.getByRole('link', { name: /Review and Sign Draft/ })).toBeTruthy();
+  });
+
+  it('hides the draft from a nurse who is not on the care team', async () => {
+    store.plans = [base];
+    review.draft = draft;
+    render(<ServicePlanSection patientId="p1" canAuthor={false} />);
+    await screen.findAllByText(/Service Plan/);
+    expect(screen.queryByText(/ready for supervisor signature/)).toBeNull();
+    expect(screen.queryByRole('link', { name: /Draft/ })).toBeNull();
   });
 });

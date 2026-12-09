@@ -1,5 +1,5 @@
 import { authedFetch } from './authedFetch';
-import type { ServicePlanInput, ServicePlanRecord, ServicePlanReviewInput } from './servicePlanShared';
+import type { ServicePlanDraft, ServicePlanInput, ServicePlanRecord, ServicePlanReviewInput } from './servicePlanShared';
 import type { ServicePlanReader, ServicePlanReviewStatus } from './servicePlanStaffReview';
 import { renderDocumentInWindow } from './patientDocuments';
 
@@ -94,4 +94,31 @@ export async function acknowledgeServicePlan(planId: string): Promise<string> {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || 'Could not save your review. Please try again.');
   return String(data.reviewedAt || '');
+}
+
+// ---- Drafts ----
+
+export async function fetchServicePlanDraft(patientId: string): Promise<ServicePlanDraft | null> {
+  const res = await authedFetch(`/api/service-plans/draft?patientId=${encodeURIComponent(patientId)}`);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'Could not load the draft.');
+  return (data.draft || null) as ServicePlanDraft | null;
+}
+
+/** Save the draft; `ready` sends it to the supervisor. A 400 carries `fields`. */
+export async function saveServicePlanDraft(input: ServicePlanInput, ready: boolean): Promise<ServicePlanDraft> {
+  const res = await authedFetch('/api/service-plans/draft', { method: 'PUT', body: JSON.stringify({ input: { ...input, signature: '', caregiverSignature: '' }, ready }) });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const err = new Error(data.error || 'The draft could not be saved.') as Error & { fields?: Record<string, string> };
+    if (data.fields) err.fields = data.fields;
+    throw err;
+  }
+  return data.draft as ServicePlanDraft;
+}
+
+export async function discardServicePlanDraft(patientId: string): Promise<void> {
+  const res = await authedFetch(`/api/service-plans/draft?patientId=${encodeURIComponent(patientId)}`, { method: 'DELETE' });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'The draft could not be discarded.');
 }

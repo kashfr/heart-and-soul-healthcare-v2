@@ -307,3 +307,41 @@ reads is unchanged, and GAPP gets its own page with the labeled signature.
 | The printed document | `src/lib/pdf/NursingCarePlanPDF.tsx` |
 | Render, file at signing, refresh | `src/lib/servicePlanServer.ts` |
 | Route | `src/app/api/service-plans/[id]/nursing-care-plan/pdf` |
+
+## Drafts: a nurse prepares, the supervisor signs
+
+A nurse on the client's care team can prepare the Service Plan; a supervisor or
+admin reviews it and signs. Signing is what makes it the plan, so the PHCP
+requirement that the supervisor establishes the plan is met by the signature,
+and the form the supervisor signs is the same one, with every line editable.
+
+- **One working draft per client** (`servicePlanDrafts/{patientId}`,
+  server-only, default deny). It holds the form as typed and **never a
+  signature**: the supervisor and, for GAPP, the caregiver sign on the device
+  on the day the plan is signed. A draft is never filed or printed, and the
+  signed plan on file stays in effect until the draft is signed.
+- **Nurse.** The Service plan tab shows **Draft a Revision** (or Draft the
+  Service Plan) to a nurse on the care team. The form has **Save Draft** and
+  **Send to Supervisor**; the signature cards are replaced by a note. Send to
+  Supervisor checks everything except the signing lines
+  (`validateDraftForSigning`), marks the draft ready and notifies supervisors
+  and admins on the bell.
+- **Supervisor.** The tab shows the draft with **Review and Sign Draft**. The
+  form opens on the draft (an explicit "Revise from This Plan" starts over
+  instead), with today's approved task list and the client's current program.
+  Supervisors also get Save Draft for their own unfinished work.
+- **Signing** is the ordinary `POST /api/service-plans` (supervisors and
+  admins only). It records `draftedByName` on the plan when someone else
+  started the draft, then deletes the draft. The plan view shows "Drafted by".
+- **Discard.** Supervisors and admins may discard any draft; a nurse only one
+  she started.
+- A nurse who is not yet on the care team cannot draft (she cannot read the
+  client's plans either). The first plan for a new client is usually the
+  supervisor's.
+
+| Piece | File |
+| --- | --- |
+| `ServicePlanDraft`, `draftInput`, `validateDraftForSigning` | `src/lib/servicePlanShared.ts` |
+| Save, read, discard, notify | `src/lib/servicePlanDraftServer.ts` |
+| Route | `src/app/api/service-plans/draft` |
+| Crediting the drafter and closing the draft at signing | `createServicePlan` in `src/lib/servicePlanServer.ts` |
