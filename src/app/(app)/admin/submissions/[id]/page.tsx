@@ -1848,7 +1848,7 @@ const cosignToastStyle: React.CSSProperties = {
   padding: '12px 18px',
   fontSize: 14,
   fontWeight: 600,
-  zIndex: 60,
+  zIndex: 1100,
   boxShadow: '0 4px 12px rgba(0,0,0,0.1)',
 };
 
