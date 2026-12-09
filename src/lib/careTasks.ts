@@ -3,6 +3,7 @@ import {
   getDocs,
   addDoc,
   updateDoc,
+  deleteDoc,
   doc,
   query,
   where,
@@ -194,6 +195,16 @@ export async function discontinueCareTask(
     discontinuedBy: actor.uid,
     discontinuedByName: actor.displayName,
   });
+}
+
+/**
+ * Remove a task that was never approved. Used for a nurse taking back a task
+ * she proposed while drafting a Service Plan: a pending task never reached a
+ * progress note or the TAR, so it leaves no charting behind. (The rules allow
+ * a nurse this only on her own pending tasks.)
+ */
+export async function removePendingCareTask(taskId: string): Promise<void> {
+  await deleteDoc(doc(db, 'careTasks', taskId));
 }
 
 /**

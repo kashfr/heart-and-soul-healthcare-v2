@@ -309,16 +309,33 @@ service cloud.firestore {
             && resource.data.get('patientId', null) != null
             && get(/databases/$(database)/documents/patients/$(resource.data.patientId))
                  .data.get('assignedNurseIds', []).hasAny([request.auth.uid]));
-      allow create: if isStaff()
-        && incomingData().patientId is string && incomingData().patientId.size() > 0
-        && incomingData().createdBy == request.auth.uid
-        && incomingData().createdAt == request.time
-        && incomingData().status == 'active';
+      allow create: if (isStaff()
+          && incomingData().patientId is string && incomingData().patientId.size() > 0
+          && incomingData().createdBy == request.auth.uid
+          && incomingData().createdAt == request.time
+          && incomingData().status == 'active')
+        // A nurse drafting a client's Service Plan proposes tasks for a client
+        // on her care team. They are created PENDING: no approval stamp, so
+        // they never reach the progress note or the TAR until a supervisor
+        // approves them (the update rule above is staff only).
+        || (isNurse()
+          && incomingData().patientId is string && incomingData().patientId.size() > 0
+          && get(/databases/$(database)/documents/patients/$(incomingData().patientId))
+               .data.get('assignedNurseIds', []).hasAny([request.auth.uid])
+          && incomingData().createdBy == request.auth.uid
+          && incomingData().createdAt == request.time
+          && incomingData().status == 'active'
+          && !incomingData().keys().hasAny(['approvedAt', 'approvedBy', 'approvedByName', 'approvedByRole']));
       allow update: if isStaff()
         && incomingData().patientId == resource.data.patientId
         && incomingData().get('createdBy', null) == resource.data.get('createdBy', null)
         && incomingData().get('createdAt', null) == resource.data.get('createdAt', null);
-      allow delete: if isCoreStaff();
+      // A nurse may take back a task she proposed while it is still pending
+      // (never approved, so never charted).
+      allow delete: if isCoreStaff()
+        || (isNurse()
+          && resource.data.get('createdBy', null) == request.auth.uid
+          && resource.data.get('approvedAt', null) == null);
     }
 
     // MAR — administration events (append-only). One doc per dose a nurse

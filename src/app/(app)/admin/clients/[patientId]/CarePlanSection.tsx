@@ -2,10 +2,10 @@
 
 import { PortalLoadingPanel } from '@/components/PortalLoadingPanel';
 import { backdropDismiss } from '@/lib/backdropDismiss';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useViewAsGuard } from '@/components/ImpersonationProvider';
 import { btn, btnDanger, btnIcon, btnPrimary, btnSm } from '@/components/buttons';
-import { Plus, ShieldCheck, Pencil, Ban } from 'lucide-react';
+import { Plus, ShieldCheck, Pencil, Ban, Trash2 } from 'lucide-react';
 import { useAuth } from '@/components/AuthProvider';
 import {
   getCareTasks,
@@ -14,6 +14,7 @@ import {
   updateCareTask,
   discontinueCareTask,
   approveCareTasks,
+  removePendingCareTask,
   compareCareTasks,
   type CareTask,
   type CareTaskActor,
@@ -37,8 +38,25 @@ import { escortToField, FieldError, FIELD_ERROR_STYLE, FIELD_ERROR_WRAP_STYLE } 
  * tasks render on the client's progress notes for per-shift charting, and
  * each task's TAR metadata (boxes per day, ordering physician, Appendix T
  * signed date) drives the monthly TAR grid.
+ *
+ * The Service Plan form embeds the same editor as its Tasks step. There a
+ * nurse drafting the plan gets `canApprove={false}` and `canManage={false}`:
+ * she can propose tasks (created pending) and take back her own pending
+ * ones, while approving, editing and discontinuing stay with supervisors.
+ * `onTasksChange` hands every fresh load to the form, which signs the plan
+ * with the approved tasks.
  */
-export default function CarePlanSection({ patientId }: { patientId: string }) {
+export default function CarePlanSection({
+  patientId,
+  canApprove = true,
+  canManage = true,
+  onTasksChange,
+}: {
+  patientId: string;
+  canApprove?: boolean;
+  canManage?: boolean;
+  onTasksChange?: (tasks: CareTask[]) => void;
+}) {
   const { user, profile, role } = useAuth();
   // "View as" is read-only: a supervisor preview shows the task list exactly
   // as the supervisor sees it, but approving/editing/discontinuing are live
@@ -81,10 +99,16 @@ export default function CarePlanSection({ patientId }: { patientId: string }) {
     ? { uid: user.uid, displayName: profile?.displayName || user.email || '', role: role || '' }
     : null;
 
+  const onTasksChangeRef = useRef(onTasksChange);
+  useEffect(() => {
+    onTasksChangeRef.current = onTasksChange;
+  }, [onTasksChange]);
+
   const reload = useCallback(async () => {
     if (!patientId) return;
     const t = await getCareTasks(patientId);
     setTasks(t);
+    onTasksChangeRef.current?.(t);
   }, [patientId]);
 
   useEffect(() => {
@@ -235,9 +259,16 @@ export default function CarePlanSection({ patientId }: { patientId: string }) {
     });
   };
 
+  const handleRemovePending = (t: CareTask) => {
+    if (!t.id || !window.confirm(`Remove "${t.name}"? It was never approved, so nothing was charted against it.`)) return;
+    return withBusy(async () => {
+      await removePendingCareTask(t.id!);
+    });
+  };
+
   const handleApprove = () =>
     withBusy(async () => {
-      if (!actor) return;
+      if (!actor || !canApprove) return;
       await approveCareTasks(pending.map((t) => t.id!).filter(Boolean), actor);
     });
 
@@ -246,7 +277,7 @@ export default function CarePlanSection({ patientId }: { patientId: string }) {
   // judgment, never all-or-nothing.
   const handleApproveOne = (t: CareTask) =>
     withBusy(async () => {
-      if (!actor || !t.id) return;
+      if (!actor || !t.id || !canApprove) return;
       await approveCareTasks([t.id], actor);
     });
 
@@ -256,14 +287,15 @@ export default function CarePlanSection({ patientId }: { patientId: string }) {
     <div>
       <div style={sectionHeaderStyle}>
         <p style={subStyle}>
-          Tasks on this list render on the client&apos;s progress notes once the RN supervisor
-          approves them.
+          {canApprove
+            ? <>Tasks on this list render on the client&apos;s progress notes once the RN supervisor approves them.</>
+            : <>Tasks you add are pending until the supervisor approves them. Pending tasks do not appear on progress notes.</>}
           {pending.length > 0 && (
             <span style={pendingBannerStyle}> {pending.length} task{pending.length === 1 ? '' : 's'} pending RN approval.</span>
           )}
         </p>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            {pending.length > 0 && (
+            {canApprove && pending.length > 0 && (
               <button type="button" className={btn} onClick={handleApprove} disabled={busy} title="Stamps your name, role, and the time on each pending task. Intended for the RN supervisor.">
                 <ShieldCheck size={15} /> Approve All Pending ({pending.length})
               </button>
@@ -311,17 +343,26 @@ export default function CarePlanSection({ patientId }: { patientId: string }) {
                     </div>
                   </div>
                     <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
-                      {!t.approvedAt && (
+                      {!canManage && !t.approvedAt && t.createdBy === user?.uid && (
+                        <button type="button" className={`${btnDanger} ${btnIcon} ${btnSm}`} onClick={() => void handleRemovePending(t)} disabled={busy} title="Remove this task (it is still pending)" aria-label={`Remove ${t.name}`}>
+                          <Trash2 size={14} />
+                        </button>
+                      )}
+                      {canApprove && !t.approvedAt && (
                         <button type="button" className={`${btn} ${btnSm}`} onClick={() => handleApproveOne(t)} disabled={busy} title="Approve this task (stamps your name, role, and the time)">
                           <ShieldCheck size={13} /> Approve
                         </button>
                       )}
-                      <button type="button" className={`${btn} ${btnIcon} ${btnSm}`} onClick={() => openEdit(t)} disabled={busy} title="Edit frequency / instructions" aria-label={`Edit ${t.name}`}>
-                        <Pencil size={14} />
-                      </button>
-                      <button type="button" className={`${btnDanger} ${btnIcon} ${btnSm}`} onClick={() => { setDcTarget(t); setDcReason(''); setDcReasonError(''); }} disabled={busy} title="Discontinue task" aria-label={`Discontinue ${t.name}`}>
-                        <Ban size={14} />
-                      </button>
+                      {canManage && (
+                        <>
+                          <button type="button" className={`${btn} ${btnIcon} ${btnSm}`} onClick={() => openEdit(t)} disabled={busy} title="Edit frequency / instructions" aria-label={`Edit ${t.name}`}>
+                            <Pencil size={14} />
+                          </button>
+                          <button type="button" className={`${btnDanger} ${btnIcon} ${btnSm}`} onClick={() => { setDcTarget(t); setDcReason(''); setDcReasonError(''); }} disabled={busy} title="Discontinue task" aria-label={`Discontinue ${t.name}`}>
+                            <Ban size={14} />
+                          </button>
+                        </>
+                      )}
                     </div>
                 </li>
               ))}
@@ -570,7 +611,7 @@ const anyChipStyle: React.CSSProperties = { fontSize: 10.5, fontWeight: 700, pad
 const approvedChipStyle: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11.5, fontWeight: 600, color: GREEN };
 const pendingChipStyle: React.CSSProperties = { display: 'inline-block', fontSize: 11.5, fontWeight: 700, padding: '2px 8px', borderRadius: 999, background: '#fdf3e7', color: '#b45309', border: '1px solid #f0d9b8' };
 const dcSummaryStyle: React.CSSProperties = { cursor: 'pointer', fontSize: 13.5, color: '#64748b', marginBottom: 8 };
-const backdropStyle: React.CSSProperties = { position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 60, padding: 16 };
+const backdropStyle: React.CSSProperties = { position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: 16 };
 const modalStyle: React.CSSProperties = { background: 'white', borderRadius: 12, padding: 20, width: '100%', maxWidth: 620, maxHeight: '86vh', display: 'flex', flexDirection: 'column' };
 const modalTitleStyle: React.CSSProperties = { fontSize: 18, color: NAVY, margin: '0 0 4px' };
 const modalSubStyle: React.CSSProperties = { fontSize: 13, color: '#64748b', margin: '0 0 12px' };

@@ -135,7 +135,7 @@ export default function ServicePlanSection({ patientId, canAuthor, canDraft = fa
       {loadError && <div style={errBox}>{loadError}</div>}
       {!loadError && plans === undefined && <PortalLoadingPanel label="Loading service plans…" compact />}
       {!loadError && plans !== undefined && !current && (
-        <div style={muted}>No service plan on file.{canAuthor ? ' Write one so the care team and a surveyor can see what services this client receives and why.' : ''}</div>
+        <div style={muted}>No service plan on file.{canAuthor || canDraft ? ' The form opens with the client\u2019s tasks as its first step: pick them from the catalog, then complete the rest of the plan.' : ''}</div>
       )}
 
       {drifted && (

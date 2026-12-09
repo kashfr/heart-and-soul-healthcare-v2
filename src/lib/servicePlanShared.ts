@@ -984,9 +984,19 @@ export function draftInput(input: ServicePlanInput): ServicePlanInput {
 export const SIGNING_ONLY_KEYS: readonly ServicePlanErrorKey[] = ['supervisorName', 'supervisorCredentials', 'signature', 'caregiverSignerType', 'caregiverName', 'caregiverRelationship', 'caregiverSignature'];
 
 /** What a drafter must finish before sending the draft to the supervisor:
- *  everything the plan needs except the signing lines. */
-export function validateDraftForSigning(p: ServicePlanInput): ServicePlanFieldErrors {
+ *  everything the plan needs except the signing lines. Tasks the drafter
+ *  proposed (pending approval) count as the description of services: the
+ *  supervisor approves them before signing. */
+export function validateDraftForSigning(p: ServicePlanInput, opts: { pendingTasks?: number } = {}): ServicePlanFieldErrors {
   const e = validateServicePlan(p);
   for (const k of SIGNING_ONLY_KEYS) delete e[k];
+  if ((opts.pendingTasks || 0) > 0 && p.formRev >= 2) delete e.descriptionOfServices;
   return e;
+}
+
+/** Why a plan cannot be signed yet: tasks still waiting for approval. */
+export function pendingTasksMessage(count: number): string {
+  return count === 1
+    ? 'One task on the task list is waiting for approval. Approve it or remove it in the Tasks step, then sign.'
+    : `${count} tasks on the task list are waiting for approval. Approve or remove them in the Tasks step, then sign.`;
 }

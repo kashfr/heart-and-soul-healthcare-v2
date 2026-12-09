@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { requireRole, AdminAuthError } from '@/lib/adminAuthGuard';
-import { canReadServicePlans, createServicePlan, listServicePlans, patientProgram } from '@/lib/servicePlanServer';
-import { sanitizeServicePlanInput, validateServicePlan } from '@/lib/servicePlanShared';
+import { canReadServicePlans, createServicePlan, listServicePlans, patientProgram, pendingTaskNames } from '@/lib/servicePlanServer';
+import { pendingTasksMessage, sanitizeServicePlanInput, validateServicePlan } from '@/lib/servicePlanShared';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -56,6 +56,10 @@ export async function POST(request: Request) {
   if (!ID_RE.test(input.patientId) || (input.revisesPlanId && !ID_RE.test(input.revisesPlanId))) {
     return NextResponse.json({ error: 'Invalid reference.' }, { status: 400 });
   }
+  // Tasks a nurse proposed are not on the plan until approved: sign only
+  // once each is approved or removed, so nothing she proposed is left out.
+  const pending = await pendingTaskNames(input.patientId);
+  if (pending.length) return NextResponse.json({ error: pendingTasksMessage(pending.length) }, { status: 409 });
   const r = await createServicePlan(input, caller);
   if (!r.ok) return NextResponse.json({ error: r.error }, { status: r.status });
   return NextResponse.json({ ok: true, id: r.plan.id, filed: r.filed });

@@ -198,10 +198,35 @@ One task list, two places it shows:
 - The editor is now also embedded on the Service Plan tab, under the plan
   (`#tasks`), for staff. Nobody has to leave the tab to change a task. The
   Care Plan tab still exists and is the same editor.
+- **The form's first card is the task editor** (revised 12/09/2026). On a
+  first plan for a client with no tasks it is titled "Step 1: Add This
+  Client's Tasks"; otherwise "Tasks Staff Perform". It is the same
+  `CarePlanSection` editing the same `careTasks` list, with `onTasksChange`
+  feeding every change into the form, so there is no second tab and no
+  Refresh button. The services section shows the approved tasks read-only,
+  as they will print, with "Change the Tasks" scrolling back to the card.
+  (Before this, a first plan had no tasks and no prompt to add any: the
+  only cue was a grey hint and a link to another tab.)
+- **Nurses drafting the plan propose tasks.** In the form a nurse gets the
+  editor with `canApprove={false}` and `canManage={false}`: she can add tasks,
+  which are created pending, and remove her own pending ones
+  (`removePendingCareTask`). Approve, edit and discontinue stay with
+  supervisors. The rules allow exactly that: a nurse on the client's care team
+  (`assignedNurseIds`) may create a care task with no approval fields, and may
+  delete one she created that was never approved. Pending tasks never reach a
+  progress note or the TAR.
+- **Pending tasks block signing.** The plan is signed with approved tasks
+  only, so a pending task would silently drop off the plan. The form shows the
+  signer "N tasks are waiting for your approval" in the task card and refuses
+  to sign; `POST /api/service-plans` returns 409 with `pendingTasksMessage`
+  when any active task for the client is pending (`pendingTaskNames` in
+  `servicePlanServer.ts`). For a nurse's Send to Supervisor, pending tasks
+  count in place of the description of services
+  (`validateDraftForSigning(input, { pendingTasks })`; the server counts them
+  itself).
 - When a plan is signed it takes a dated copy of the approved active tasks
-  (`tasks`: name, frequency, instructions). The form shows the list read-only
-  with "Refresh from the Task List"; tasks are changed on the task list, never
-  typed into the plan. The PDF prints them numbered under "Description of
+  (`tasks`: name, frequency, instructions). Tasks are changed in the editor,
+  never typed into the plan. The PDF prints them numbered under "Description of
   Services and Specific Tasks to be Performed by Staff", which is what the
   guidance means by "types of service". The free-text description is then
   optional (it is required only when there are no tasks).
@@ -337,7 +362,9 @@ and the form the supervisor signs is the same one, with every line editable.
   she started.
 - A nurse who is not yet on the care team cannot draft (she cannot read the
   client's plans either). The first plan for a new client is usually the
-  supervisor's.
+  supervisor's. A nurse on the care team can propose the tasks in the draft's
+  Tasks step; the supervisor approves them before signing (see "Tasks and the
+  Service Plan").
 
 | Piece | File |
 | --- | --- |
