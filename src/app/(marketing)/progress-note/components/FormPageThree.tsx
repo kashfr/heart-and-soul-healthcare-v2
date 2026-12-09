@@ -8,6 +8,8 @@ import FieldError from './FieldError';
 import { rangeValidator } from '../validators';
 import SeizureLogSection from './SeizureLogSection';
 import HealthcarePlansPanel from './HealthcarePlansPanel';
+import ServicePlanReviewPanel from './ServicePlanReviewPanel';
+import { servicePlanUnreviewedOnNote } from '@/lib/servicePlanStaffReview';
 import { CARE_PLAN_REVIEWED_VALUE, unreviewedPlansOnNote } from '@/lib/healthcarePlanReview';
 
 const getGlobalSnapshotStr = () => String(radioGetSnapshot());
@@ -41,7 +43,8 @@ export default function FormPageThree({ formRef, register, watch, setValue, cont
   // is unreviewed by this nurse, "Care plan reviewed at start of shift"
   // cannot be ticked; the submit gate in page.tsx is the enforcement layer.
   const hcpPatientId = String(watch('patientId') || '');
-  const hcpPending = !isEditMode && unreviewedPlansOnNote({ hcpReviewMeta: watch('hcpReviewMeta') }).length > 0;
+  // The Service Plan is held to the same rule: read it before the box can be ticked.
+  const hcpPending = !isEditMode && (unreviewedPlansOnNote({ hcpReviewMeta: watch('hcpReviewMeta') }).length > 0 || servicePlanUnreviewedOnNote({ spReviewMeta: watch('spReviewMeta') }));
   // The note collects every checked box, disabled or not, so a tick restored
   // from a draft must not survive while a plan is still unreviewed.
   const carePlanReviewedRef = useRef<HTMLInputElement>(null);
@@ -478,10 +481,11 @@ export default function FormPageThree({ formRef, register, watch, setValue, cont
         <span className={styles.sectionLabel}>SAFETY CHECKLIST</span>
         <p style={{ fontSize: '0.85rem', color: '#666', margin: '0 0 0.5rem 0' }}>(Select all that apply)</p>
 
+        {!isEditMode && <ServicePlanReviewPanel patientId={hcpPatientId} setValue={setValue} />}
         {!isEditMode && <HealthcarePlansPanel patientId={hcpPatientId} setValue={setValue} />}
 
         <div className={styles.checkRow}>
-          <label title={hcpPending ? 'Review the healthcare plans above first' : undefined} style={hcpPending ? { opacity: 0.6 } : undefined}>
+          <label title={hcpPending ? 'Review the plans above first' : undefined} style={hcpPending ? { opacity: 0.6 } : undefined}>
             <input type="checkbox" name="q27_safetyChecklist" value={CARE_PLAN_REVIEWED_VALUE} disabled={hcpPending} ref={carePlanReviewedRef} />
             Care plan reviewed at start of shift
           </label>

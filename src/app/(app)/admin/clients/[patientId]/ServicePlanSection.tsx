@@ -11,6 +11,7 @@ import { getServicePlans, servicePlanPdfUrl, servicePlanReviewPdfUrl, type Servi
 import { addDaysISO, lastReviewedISO, SERVICE_PLAN_MAX_DAYS, taskListChanges } from '@/lib/servicePlanShared';
 import { getCareTasks } from '@/lib/careTasks';
 import ServicePlanDetails from './ServicePlanDetails';
+import ServicePlanStaffReview from './ServicePlanStaffReview';
 
 const NAVY = '#1a3a5c';
 
@@ -34,6 +35,9 @@ export default function ServicePlanSection({ patientId, canAuthor }: Props) {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [preview, setPreview] = useState<{ title: string; url: string } | null>(null);
   const [showing, setShowing] = useState<string>('');
+  // Bumped when the PDF preview closes: viewing the current plan is what lets
+  // the viewer confirm she has read it.
+  const [pdfViewedAt, setPdfViewedAt] = useState(0);
   // Names of today's approved tasks, to say when the list has moved on from
   // the one the current plan was signed with. Authors only: they can fix it.
   const [liveTaskNames, setLiveTaskNames] = useState<string[] | null>(null);
@@ -170,12 +174,14 @@ export default function ServicePlanSection({ patientId, canAuthor }: Props) {
               </div>
             )}
 
+            {shown.id === current?.id && <ServicePlanStaffReview patientId={patientId} planId={shown.id} pdfViewedAt={pdfViewedAt} />}
+
             <ServicePlanDetails plan={shown} />
           </div>
         </>
       )}
 
-      {preview && <PdfPreviewModal title={preview.title} url={preview.url} onClose={() => setPreview(null)} />}
+      {preview && <PdfPreviewModal title={preview.title} url={preview.url} onClose={() => { setPreview(null); setPdfViewedAt(Date.now()); }} />}
     </div>
   );
 }

@@ -13,6 +13,7 @@ import { readVitalsRechecks, recheckAbnormalVitals, recheckBloodPressure, rechec
 import { formatDuration, readSeizureEntries, seizureDurationSeconds, sortSeizuresByStart } from '../seizureShared';
 import { parseCareTaskCharting } from '@/lib/careTaskCharting';
 import { hcpReviewLines } from '@/lib/healthcarePlanReview';
+import { spReviewLine } from '@/lib/servicePlanStaffReview';
 import { SUPERVISORY_NOTE_TYPE } from '@/lib/supervisoryVisit';
 import { servicePlanStatusLabel } from '@/lib/servicePlanShared';
 import { followUpSummary, FOLLOW_UP_ACTION_KEY } from '@/lib/vitalsFollowUp';
@@ -1397,9 +1398,10 @@ export default function ProgressNotePDF({ data, vitalsOverride, branding, editHi
         )}
 
         {/* 7. Safety Checklist */}
-        {anyHasValue(data, ['q27_safetyChecklist', 'hcpReviewMeta', 'q27_safetyOther', 'q27_fallsInjuries', 'q27_allSystemsWNL', 'q27_safetyNotes']) && (
+        {anyHasValue(data, ['q27_safetyChecklist', 'hcpReviewMeta', 'spReviewMeta', 'q27_safetyOther', 'q27_fallsInjuries', 'q27_allSystemsWNL', 'q27_safetyNotes']) && (
           <Section title="Safety Checklist">
             {hasValue(data.q27_safetyChecklist) && <TextBlock fieldKey="q27_safetyChecklist" label="Checklist Items" value={data.q27_safetyChecklist} />}
+            {spReviewLine(data) ? <TextBlock label="Service Plan Reviewed by This Nurse" value={spReviewLine(data)} /> : null}
             {hcpReviewLines(data).length > 0 && <TextBlock label="Healthcare Plans Reviewed by This Nurse" value={hcpReviewLines(data).join('\n')} />}
             {hasValue(data.q27_safetyOther) && <TextBlock fieldKey="q27_safetyOther" label="Other" value={data.q27_safetyOther} />}
             {hasValue(data.q27_fallsInjuries) && <TextBlock fieldKey="q27_fallsInjuries" label="Falls / Injuries" value={data.q27_fallsInjuries} />}

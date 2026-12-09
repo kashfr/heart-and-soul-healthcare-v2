@@ -1,5 +1,7 @@
 import { authedFetch } from './authedFetch';
 import type { ServicePlanInput, ServicePlanRecord, ServicePlanReviewInput } from './servicePlanShared';
+import type { ServicePlanReader, ServicePlanReviewStatus } from './servicePlanStaffReview';
+import { renderDocumentInWindow } from './patientDocuments';
 
 export type { ServicePlanRecord } from './servicePlanShared';
 
@@ -44,4 +46,48 @@ export async function postServicePlanReview(planId: string, input: ServicePlanRe
     throw err;
   }
   return { id: String(data.id), filed: data.filed === true };
+}
+
+// ---- Staff review (the electronic Staff Review Log) ----
+
+export interface ServicePlanReviewListing {
+  plan: ServicePlanReviewStatus | null;
+  readers?: ServicePlanReader[];
+}
+
+export async function fetchServicePlanReview(patientId: string): Promise<ServicePlanReviewListing> {
+  const res = await authedFetch(`/api/service-plans/staff-review?patientId=${encodeURIComponent(patientId)}`);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'Could not load the service plan.');
+  return data as ServicePlanReviewListing;
+}
+
+/**
+ * Open the current plan in a new tab to read. MUST be called straight from a
+ * click: the tab is opened synchronously, before the fetch, or the browser
+ * blocks it as a popup (same approach as the healthcare plans).
+ */
+export async function openServicePlanForReview(planId: string): Promise<void> {
+  const w = window.open('', '_blank');
+  if (!w) throw new Error('Your browser blocked the plan from opening. Allow popups for this site, then try again.');
+  w.opener = null;
+  try {
+    const res = await authedFetch(`/api/service-plans/${encodeURIComponent(planId)}/staff-review/file`);
+    if (!res.ok) {
+      const body = (await res.json().catch(() => ({}))) as { error?: string };
+      throw new Error(body.error || 'Could not open the plan. Please try again.');
+    }
+    const blob = await res.blob();
+    renderDocumentInWindow(w, { blob, type: 'application/pdf' }, { title: 'Service Plan', fileName: 'Service Plan.pdf' });
+  } catch (err) {
+    w.close();
+    throw err;
+  }
+}
+
+export async function acknowledgeServicePlan(planId: string): Promise<string> {
+  const res = await authedFetch(`/api/service-plans/${encodeURIComponent(planId)}/staff-review`, { method: 'POST' });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'Could not save your review. Please try again.');
+  return String(data.reviewedAt || '');
 }

@@ -35,6 +35,7 @@ import { buildFieldAmendments, type FieldVersion } from '@/lib/revisionFormat';
 import { programLabel } from '@/lib/programs';
 import { SUPERVISORY_NOTE_TYPE } from '@/lib/supervisoryVisit';
 import { hcpReviewLines } from '@/lib/healthcarePlanReview';
+import { spReviewLine } from '@/lib/servicePlanStaffReview';
 import styles from './page.module.css';
 
 // Field key -> its prior values (oldest-first) for inline "struck old -> current"
@@ -1009,10 +1010,16 @@ function SubmissionDetail({ id }: { id: string }) {
         {/* 7. SAFETY CHECKLIST */}
         <ConditionalSection
           title="Safety Checklist"
-          keys={['q27_safetyChecklist', 'hcpReviewMeta', 'q27_safetyOther', 'q27_fallsInjuries', 'q27_allSystemsWNL', 'q27_safetyNotes']}
+          keys={['q27_safetyChecklist', 'hcpReviewMeta', 'spReviewMeta', 'q27_safetyOther', 'q27_fallsInjuries', 'q27_allSystemsWNL', 'q27_safetyNotes']}
           data={data}
         >
           {hasValue(data.q27_safetyChecklist) && <TextBlock fieldKey="q27_safetyChecklist" label="Checklist Items" value={data.q27_safetyChecklist} />}
+          {spReviewLine(data) && (
+            <div style={textBlockStyle}>
+              <div style={textBlockLabelStyle}>Service Plan Reviewed by This Nurse:</div>
+              <div>{spReviewLine(data)}</div>
+            </div>
+          )}
             {hcpReviewLines(data).length > 0 && (
             <div style={textBlockStyle}>
               <div style={textBlockLabelStyle}>Healthcare Plans Reviewed by This Nurse:</div>

@@ -213,5 +213,53 @@ One task list, two places it shows:
   the review page lists the same differences, so "Review, No Changes" cannot
   quietly paper over a changed task list. The fix is always to revise the plan.
 
-Not built yet: an electronic Staff Review Log (staff read receipts on the
-current plan) and the separate GAPP Nursing Care Plan document.
+Not built yet: the separate GAPP Nursing Care Plan document.
+
+## Staff Review Log (read receipts)
+
+Policy has every staff member read the Service Plan before giving care and
+again when it is revised. The paper form does that with the Staff Review Log on
+page 3. The portal does it with read receipts, built the same way as the
+Healthcare Plan receipts (read `healthcare-plan-review.md` first; the decisions
+there apply here too).
+
+- **For a nurse.** A new progress note shows a **Service Plan** panel at the
+  top of the Safety Checklist: **Open Plan**, then **I Have Read This Plan**
+  (disabled until she has opened it). Once per plan. Until then "Care plan
+  reviewed at start of shift" cannot be ticked and the note will not submit.
+  The same confirmation is offered on the Service Plan tab, where View PDF
+  counts as opening the plan.
+- **A revision asks again.** A receipt is `{planId}__{uid}`, and a revision is
+  a new plan. "Review, No Changes" keeps the same plan, so it does not ask
+  anyone again.
+- **The author is not asked.** The supervisor who signed the plan is shown in
+  the log as "Wrote and signed the plan".
+- **For supervisors and admins.** The tab shows the **Staff Review Log** under
+  the current plan: who confirmed and when, and who on the care team has not.
+  The PDF rebuilt by View PDF prints the log as its last section. The copy
+  filed under Documents is the snapshot taken at signing and has no log.
+- **The note keeps a snapshot.** `spReviewMeta` (JSON in the note's values):
+  the plan and when this nurse confirmed. New notes only, never refreshed on
+  edit. The note PDF and the admin note view print it under the Safety
+  Checklist.
+
+Decisions to keep:
+
+- Receipts are in `servicePlanStaffReviews`, server-only (default deny). No
+  rules or indexes to deploy.
+- The staff-review routes let any active admin, supervisor or nurse open a
+  client's **current** plan, care team or not, because a nurse joins the care
+  team only when she files her first note. They serve the current plan only;
+  earlier plans still go through `/api/service-plans/[id]/pdf` and its
+  care-team check.
+- The gate fails open: no plan on file, or a plan that could not be loaded,
+  does not hold the note.
+
+| Piece | File |
+| --- | --- |
+| Snapshot, gate helper, printed lines (pure) | `src/lib/servicePlanStaffReview.ts` |
+| Receipts, serving the plan, the log (Admin SDK) | `src/lib/servicePlanStaffReviewServer.ts` |
+| Routes | `src/app/api/service-plans/staff-review`, `[id]/staff-review`, `[id]/staff-review/file` |
+| Note panel | `src/app/(marketing)/progress-note/components/ServicePlanReviewPanel.tsx` |
+| Submit gate | `handleSubmit` in `src/app/(marketing)/progress-note/page.tsx` |
+| Tab log and confirmation | `src/app/(app)/admin/clients/[patientId]/ServicePlanStaffReview.tsx` |
