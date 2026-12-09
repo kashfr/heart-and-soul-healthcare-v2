@@ -155,3 +155,63 @@ later.
 
 `src/lib/servicePlanShared.test.ts`, `src/lib/pdf/servicePlanPdfRender.test.tsx`,
 `src/app/(app)/admin/clients/[patientId]/ServicePlanSection.test.tsx`.
+
+## Form revision 2 (12/2026)
+
+The form follows the paper Service Plan in the policy manual, written against
+PHCP Rule 111-8-65-.11 and the state's surveyor guidance for it. Each plan
+stores `formRev`. A plan signed before this change is `formRev` 1: it has none
+of the fields below and its tab view and PDF are unchanged. Every new plan and
+every revision (even one started from a rev 1 plan) is written on rev 2.
+
+What rev 2 adds, and why:
+
+- **Weekly schedule grid** (`schedule`: time in and time out per day,
+  `visitLength`, `scheduleNotes`). The guidance reads "times and frequency" as
+  which days and what time of day, and "duration" as how long staff remain in
+  the home. Replaces the free-text `expectedTimesFrequency`. A time out at or
+  before the time in is an overnight shift.
+- **Cognitive and emotional status**, **responsible party / legal guardian**,
+  **start of service date**, **shower** (beside tub bath and bed bath).
+- **Tasks as signed** (`tasks`). See the next section.
+- **Nursing only**: the physician and date of the orders on file, and a target
+  date on every goal (skilled-care goals must be time referenced). Both are
+  required when Nursing is checked and not asked for otherwise.
+- **Plan Development** (required): who took part, each participant's name and
+  relationship, the date, the method (in person, telephone, video), and the
+  confirmation that they were told of their right to take part and to accept
+  or refuse services. Or: that they declined, and why. This is the record of
+  collaboration the rule asks for. **The rule does not require the client or
+  guardian to sign the Service Plan, and the form has no such line.** Do not
+  add one. The optional caregiver signature is still there for GAPP (manual
+  section 916) and prints labeled as the GAPP nursing care plan signature.
+- **Plan type** (Initial or Revision, from `revisesPlanId`) and plan date (the
+  signing date) print at the top.
+
+## Tasks and the Service Plan
+
+One task list, two places it shows:
+
+- The live list is still the `careTasks` collection and the same editor
+  (`CarePlanSection`). Approved active tasks render on progress notes and
+  drive the TAR. Nothing about that changed.
+- The editor is now also embedded on the Service Plan tab, under the plan
+  (`#tasks`), for staff. Nobody has to leave the tab to change a task. The
+  Care Plan tab still exists and is the same editor.
+- When a plan is signed it takes a dated copy of the approved active tasks
+  (`tasks`: name, frequency, instructions). The form shows the list read-only
+  with "Refresh from the Task List"; tasks are changed on the task list, never
+  typed into the plan. The PDF prints them numbered under "Description of
+  Services and Specific Tasks to be Performed by Staff", which is what the
+  guidance means by "types of service". The free-text description is then
+  optional (it is required only when there are no tasks).
+- The plan PDF prints only the tasks. Approval stamps, TAR boxes per day,
+  ordering physician and other working metadata stay in the task editor.
+- Drift: `taskListChanges(plan, liveNames)` compares the signed copy with
+  today's approved list. The tab shows authors a notice ("The task list has
+  changed since this plan was signed") naming what was added or removed, and
+  the review page lists the same differences, so "Review, No Changes" cannot
+  quietly paper over a changed task list. The fix is always to revise the plan.
+
+Not built yet: an electronic Staff Review Log (staff read receipts on the
+current plan) and the separate GAPP Nursing Care Plan document.

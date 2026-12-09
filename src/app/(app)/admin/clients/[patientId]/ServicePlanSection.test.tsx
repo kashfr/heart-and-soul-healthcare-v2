@@ -1,12 +1,16 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-import type { ServicePlanRecord } from '@/lib/servicePlanShared';
+import { emptySchedule, type ServicePlanRecord } from '@/lib/servicePlanShared';
 
 const store: { plans: ServicePlanRecord[] } = { plans: [] };
 vi.mock('@/lib/servicePlans', () => ({
   getServicePlans: vi.fn(async () => store.plans),
   servicePlanPdfUrl: (id: string) => `/api/service-plans/${id}/pdf`,
   servicePlanReviewPdfUrl: (id: string, r: string) => `/api/service-plans/${id}/reviews/${r}/pdf`,
+}));
+const live: { names: string[] } = { names: [] };
+vi.mock('@/lib/careTasks', () => ({
+  getCareTasks: vi.fn(async () => live.names.map((name) => ({ name, status: 'active', approvedAt: 'x' }))),
 }));
 vi.mock('@/components/PdfPreviewModal', () => ({
   default: ({ title }: { title: string }) => <div data-testid="pdf-preview">{title}</div>,
@@ -16,6 +20,24 @@ import ServicePlanSection from './ServicePlanSection';
 
 const base: ServicePlanRecord = {
   id: 'new',
+  formRev: 1,
+  responsiblePartyName: '',
+  responsiblePartyRelationship: '',
+  cognitiveStatus: '',
+  startOfServiceDate: '',
+  schedule: emptySchedule(),
+  scheduleNotes: '',
+  visitLength: '',
+  shower: '',
+  tasks: [],
+  physicianName: '',
+  physicianOrdersDate: '',
+  developedDate: '',
+  developedMethod: '',
+  rightsExplained: false,
+  participationDeclined: false,
+  declinedReason: '',
+  clientPreferences: '',
   patientId: 'p1',
   clientName: 'ZZ Test Client',
   dob: '2010-01-01',
@@ -59,6 +81,7 @@ const base: ServicePlanRecord = {
 
 beforeEach(() => {
   store.plans = [];
+  live.names = [];
 });
 
 describe('ServicePlanSection', () => {
@@ -110,5 +133,39 @@ describe('ServicePlanSection', () => {
     expect(await screen.findByText('Cerebral palsy')).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /review, no changes/i })).toBeNull();
     expect(screen.queryByRole('link', { name: /revise/i })).toBeNull();
+  });
+});
+
+describe('ServicePlanSection task list', () => {
+  const rev2: ServicePlanRecord = { ...base, formRev: 2, tasks: [{ name: 'Trach care', frequency: 'Every shift', instructions: '' }, { name: 'G-tube feeding', frequency: '', instructions: '' }] };
+
+  it('prints the signed tasks and says nothing while the live list matches', async () => {
+    store.plans = [rev2];
+    live.names = ['Trach care', 'G-tube feeding'];
+    render(<ServicePlanSection patientId="p1" canAuthor />);
+    expect(await screen.findByText('Trach care (Every shift)')).toBeTruthy();
+    expect(screen.queryByText(/task list has changed/i)).toBeNull();
+  });
+
+  it('tells an author when tasks were added or removed after signing', async () => {
+    store.plans = [rev2];
+    live.names = ['Trach care', 'Oxygen saturation check'];
+    render(<ServicePlanSection patientId="p1" canAuthor />);
+    expect(await screen.findByText(/task list has changed since this plan was signed/i)).toBeTruthy();
+    expect(screen.getByText('Added: Oxygen saturation check')).toBeTruthy();
+    expect(screen.getByText('No longer on the list: G-tube feeding')).toBeTruthy();
+  });
+
+  it('does not check the task list for a nurse, or for a plan signed before tasks were recorded', async () => {
+    store.plans = [rev2];
+    live.names = ['Something else'];
+    const { unmount } = render(<ServicePlanSection patientId="p1" canAuthor={false} />);
+    await screen.findByText('Trach care (Every shift)');
+    expect(screen.queryByText(/task list has changed/i)).toBeNull();
+    unmount();
+    store.plans = [base];
+    render(<ServicePlanSection patientId="p1" canAuthor />);
+    await screen.findAllByText(/Signed 09\/28\/2026/);
+    expect(screen.queryByText(/task list has changed/i)).toBeNull();
   });
 });
