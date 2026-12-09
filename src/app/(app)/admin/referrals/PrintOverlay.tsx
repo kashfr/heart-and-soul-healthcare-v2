@@ -3,6 +3,7 @@
 import { useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { Printer } from 'lucide-react';
+import AppleMobilePrint, { isAppleMobileBrowser } from './AppleMobilePrint';
 import { btn, btnPrimary } from '@/components/buttons';
 import { formatDateUS } from '@/lib/dateFormat';
 import { callSheetFileName } from './callSheetFileName';
@@ -53,9 +54,13 @@ export default function PrintOverlay({
           Each referral prints on its own page with a call log.
         </span>
         <div style={{ flex: 1 }} />
-        <button onClick={() => window.print()} className={btnPrimary}>
-          <Printer size={15} /> Print
-        </button>
+        {isAppleMobileBrowser() ? (
+          <AppleMobilePrint referrals={printList} name={fileName} />
+        ) : (
+          <button type="button" onClick={() => window.print()} className={btnPrimary}>
+            <Printer size={15} /> Print
+          </button>
+        )}
         <button onClick={onClose} className={btn}>
           Close
         </button>
