@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { btn, btnPrimary, btnSm } from '@/components/buttons';
 import styles from './ClientDashboard.module.css';
 import Link from 'next/link';
+import { AllergySummary, ProfileField, ProfileSections } from './ClientProfileSummary';
 import { ClientPhones } from './ClientPhones';
 import dynamic from 'next/dynamic';
 import { useParams, usePathname, useRouter, useSearchParams } from 'next/navigation';
@@ -638,78 +639,78 @@ function ClientDashboardInner() {
                 )}
               </div>
             </div>
-            <div className={styles.allergies}><strong>Allergies</strong>
-              <span>{clinical ? clinical.allergies?.trim() || 'Not documented' : 'Record unavailable'}</span>
-            </div>
-            <details key={patientId} className={styles.profileDetails}>
-              <summary>
-                <span>Clinical profile, care team &amp; contacts</span>
-                <ChevronRight size={16} aria-hidden="true" />
-              </summary>
-              {/* Read from the existing protected clinical profile, never the
-                  broadly readable client directory. Hide in VA previews too. */}
-              {clinical && !isAssistantRole(role) && (
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginTop: 8, fontSize: 14 }}>
-                  <span style={{ color: '#64748b' }}>Medicaid ID:</span>
-                  <strong style={{ color: NAVY, fontVariantNumeric: 'tabular-nums', overflowWrap: 'anywhere' }}>
-                    {clinical.medicaidId?.trim() || 'Not on file'}
-                  </strong>
-                  {clinical.medicaidId?.trim() && (
-                    <button
-                      type="button"
-                      aria-label="Copy Medicaid ID"
-                      title="Copy Medicaid ID"
-                      className={`${btn} ${btnSm}`}
-                      onClick={async () => {
-                        try {
-                          await navigator.clipboard.writeText(clinical.medicaidId!.trim());
-                          showToast('Medicaid ID copied');
-                        } catch {
-                          showToast('Could not copy. Select the Medicaid ID and copy it manually.');
-                        }
-                      }}
-                    >
-                      <Copy size={13} aria-hidden="true" /> Copy
-                    </button>
-                  )}
-                </div>
+            <AllergySummary key={patientId + '-allergies'} entry={clinical?.allergies} available={!!clinical} />
+            <ProfileSections key={patientId}
+              clinical={(
+                <dl className={styles.profileFields}>
+                  <ProfileField label="Diagnosis" value={patient.diagnosis} />
+                  <ProfileField
+                    label="Attending physician"
+                    value={[clinical?.physicianName, clinical?.physicianPhone, clinical?.physicianFax ? `fax ${formatUSFaxNumber(clinical.physicianFax)}` : ''].filter(Boolean).join(' · ')}
+                  />
+                  <ProfileField label="Diet / special instructions" value={clinical?.diet} />
+                  <ProfileField
+                    label="Vitals baselines"
+                    value={
+                      clinical?.vitalsBaselines && describeBaselines(clinical.vitalsBaselines)
+                        ? `${describeBaselines(clinical.vitalsBaselines)}${clinical.vitalsBaselinesNote ? ` (${clinical.vitalsBaselinesNote})` : ''}`
+                        : 'None set; age-based ranges apply'
+                    }
+                  />
+                </dl>
               )}
-              {address && (
-                <div style={addressLineStyle}>
-                  <MapPin size={13} style={{ flexShrink: 0, marginTop: 2 }} /> {address}
-                </div>
-              )}
-              <div style={headerGridStyle}>
-                <HeaderField label="Diagnosis" value={patient.diagnosis} />
-                <HeaderField
-                  label="Attending physician"
-                  value={[clinical?.physicianName, clinical?.physicianPhone, clinical?.physicianFax ? `fax ${formatUSFaxNumber(clinical.physicianFax)}` : ''].filter(Boolean).join(' · ')}
-                />
-                <HeaderField label="Diet / special instructions" value={clinical?.diet} />
-                <HeaderField
-                  label="Vitals baselines"
-                  value={
-                    clinical?.vitalsBaselines && describeBaselines(clinical.vitalsBaselines)
-                      ? `${describeBaselines(clinical.vitalsBaselines)}${clinical.vitalsBaselinesNote ? ` (${clinical.vitalsBaselinesNote})` : ''}`
-                      : 'None set; age-based ranges apply'
-                  }
-                />
-              </div>
-              {team.length > 0 && (
-                <div style={teamRowStyle}>
-                  <span style={teamLabelStyle}>Care team:</span>
-                  {team.map((m) => (
-                    <span key={m.uid} style={teamChipStyle} title={m.name}>
-                      <span style={teamInitialsStyle}>{initialsOf(m.name)}</span>
-                      {m.name}
-                      {m.credential ? `, ${m.credential}` : ''}
-                    </span>
-                  ))}
-                </div>
-              )}
-              <CareContacts key={patientId} patientId={patientId} canEdit={realStaff && !isNurse}
-                actorName={profile?.displayName || user?.email || ''} onToast={showToast} />
-            </details>
+              contacts={<>
+                {team.length > 0 && (
+                  <div style={teamRowStyle}>
+                    <span style={teamLabelStyle}>Care team:</span>
+                    {team.map((m) => (
+                      <span key={m.uid} style={teamChipStyle} title={m.name}>
+                        <span style={teamInitialsStyle}>{initialsOf(m.name)}</span>
+                        {m.name}
+                        {m.credential ? `, ${m.credential}` : ''}
+                      </span>
+                    ))}
+                  </div>
+                )}
+                <CareContacts key={patientId} patientId={patientId} canEdit={realStaff && !isNurse}
+                  actorName={profile?.displayName || user?.email || ''} onToast={showToast} />
+              </>}
+              identifiers={((clinical && !isAssistantRole(role)) || address) && <>
+                {/* Read from the existing protected clinical profile, never the
+                    broadly readable client directory. Hide in VA previews too. */}
+                {clinical && !isAssistantRole(role) && (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginTop: 8, fontSize: 14 }}>
+                    <span style={{ color: '#64748b' }}>Medicaid ID:</span>
+                    <strong style={{ color: NAVY, fontVariantNumeric: 'tabular-nums', overflowWrap: 'anywhere' }}>
+                      {clinical.medicaidId?.trim() || 'Not on file'}
+                    </strong>
+                    {clinical.medicaidId?.trim() && (
+                      <button
+                        type="button"
+                        aria-label="Copy Medicaid ID"
+                        title="Copy Medicaid ID"
+                        className={`${btn} ${btnSm}`}
+                        onClick={async () => {
+                          try {
+                            await navigator.clipboard.writeText(clinical.medicaidId!.trim());
+                            showToast('Medicaid ID copied');
+                          } catch {
+                            showToast('Could not copy. Select the Medicaid ID and copy it manually.');
+                          }
+                        }}
+                      >
+                        <Copy size={13} aria-hidden="true" /> Copy
+                      </button>
+                    )}
+                  </div>
+                )}
+                {address && (
+                  <div style={addressLineStyle}>
+                    <MapPin size={13} style={{ flexShrink: 0, marginTop: 2 }} /> {address}
+                  </div>
+                )}
+              </>}
+            />
           </header>
 
           {/* Tab bar */}
@@ -1240,15 +1241,6 @@ export default function ClientDashboardPage() {
   );
 }
 
-function HeaderField({ label, value, highlight }: { label: string; value?: string | null; highlight?: boolean }) {
-  return (
-    <div>
-      <div style={headerFieldLabelStyle}>{label}</div>
-      <div style={{ ...headerFieldValueStyle, color: highlight && value ? '#b3261e' : '#2c3e50' }}>{value || '—'}</div>
-    </div>
-  );
-}
-
 function StatTile({ label, value, sub }: { label: string; value: string; sub?: string }) {
   return (
     <div className={styles.metric}>
@@ -1305,9 +1297,6 @@ const backLinkStyle: React.CSSProperties = { display: 'inline-flex', alignItems:
 const emptyCardStyle: React.CSSProperties = { padding: '32px 16px', textAlign: 'center', color: '#7f8c8d', fontSize: 14, background: 'white', border: '1px solid #e5e7eb', borderRadius: 12 };
 const identityLineStyle: React.CSSProperties = { fontSize: 13.5, color: '#5c6b7a', marginTop: 4, overflowWrap: 'anywhere' };
 const addressLineStyle: React.CSSProperties = { display: 'flex', alignItems: 'flex-start', gap: 5, fontSize: 13, color: '#5c6b7a', marginTop: 4, overflowWrap: 'anywhere' };
-const headerGridStyle: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 200px), 1fr))', gap: 12, marginTop: 14, paddingTop: 14, borderTop: '1px solid #f1f3f5' };
-const headerFieldLabelStyle: React.CSSProperties = { fontSize: 11, fontWeight: 700, color: '#8a949e', textTransform: 'uppercase', letterSpacing: 0.4 };
-const headerFieldValueStyle: React.CSSProperties = { fontSize: 13.5, marginTop: 3, lineHeight: 1.4, overflowWrap: 'anywhere' };
 const teamRowStyle: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginTop: 14, paddingTop: 12, borderTop: '1px solid #f1f3f5' };
 const teamLabelStyle: React.CSSProperties = { fontSize: 12, fontWeight: 700, color: '#8a949e', textTransform: 'uppercase', letterSpacing: 0.4 };
 const teamChipStyle: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 6, maxWidth: '100%', overflowWrap: 'anywhere', background: '#f8fafc', border: '1px solid #e5e7eb', borderRadius: 999, padding: '3px 10px 3px 4px', fontSize: 12.5, color: '#2c3e50', fontWeight: 600 };
