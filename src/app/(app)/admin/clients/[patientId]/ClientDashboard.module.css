@@ -44,32 +44,51 @@
 @media(max-width: 760px) {
   .page input, .page textarea, .page select { font-size: 16px !important; }
 }
-.allergies {
-  display: flex;
-  gap: 10px;
-  align-items: baseline;
-  background: #fff7f5;
-  border: 1px solid #edcfcd;
-  border-radius: 7px;
-  color: #72312f;
-  padding: 7px 10px;
-  margin-top: 10px;
-  font-size: 13px;
-  overflow-wrap: anywhere;
+.allergyBox { margin-top: 12px; border: 1px solid #edceca; border-radius: 10px; background: #fff8f6; color: #773a35; }
+.allergySummary { display: flex; align-items: baseline; gap: 6px 16px; padding: 10px 14px; font-size: 13px; line-height: 1.5; list-style: none; }
+summary.allergySummary { cursor: pointer; }
+.allergySummary::-webkit-details-marker, .fieldDetails summary::-webkit-details-marker { display: none; }
+.allergyLabel, .allergyAction { display: inline-flex; align-items: center; gap: 6px; flex: none; font-weight: 650; }
+.allergyLabel svg { align-self: center; }
+.allergyList { flex: 1; display: flex; flex-wrap: wrap; gap: 2px 15px; min-width: 0; overflow-wrap: anywhere; white-space: pre-line; }
+.allergyList b { font-weight: 650; }
+.allergyAction { font-size: 12px; }
+.allergyNotes { margin: 0 14px; padding: 10px 0 12px; border-top: 1px solid #edceca; font-size: 13px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+.allergyBox[open] .allergyAction svg, .profileChoices button[aria-expanded='true'] svg:last-child, .fieldDetails[open] summary svg { transform: rotate(180deg); }
+.profileBox { margin-top: 8px; background: white; border: 1px solid var(--record-line); border-radius: 10px; }
+.profileChoices { display: flex; flex-wrap: wrap; gap: 3px; padding: 4px; }
+.profileChoices button { display: inline-flex; align-items: center; gap: 7px; padding: 8px 11px; min-height: 36px; border: 0; border-radius: 7px; background: transparent; color: #325774; line-height: 1.35; font-family: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.profileChoices button[aria-expanded='true'], .profileChoices button:hover { color: #154f80; background: #eaf2fa; }
+.profileChoices button:focus-visible, .allergySummary:focus-visible, .fieldDetails summary:focus-visible { outline: 2px solid var(--record-blue); outline-offset: -2px; border-radius: 6px; }
+.profilePanel { border-top: 1px solid var(--record-line); padding: 4px 16px 10px; min-width: 0; }
+.profileFields, .profileRow dd { margin: 0; }
+.profileRow { display: grid; grid-template-columns: minmax(110px, 165px) minmax(0, 1fr); gap: 16px; padding: 10px 0; font-size: 13.5px; line-height: 1.5; }
+.profileRow + .profileRow { border-top: 1px solid #ecf0f4; }
+.profileRow dt { color: #546a7d; font-size: 13px; font-weight: 600; }
+.profileRow dd { overflow-wrap: anywhere; white-space: pre-wrap; color: var(--record-ink); }
+.fieldDetails summary { display: flex; align-items: flex-start; gap: 5px; list-style: none; cursor: pointer; color: var(--record-blue); }
+.fieldDetails summary svg { flex: none; align-self: center; }
+.excerpt { flex: 1; min-width: 0; color: var(--record-ink); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.fieldAction { flex: none; display: inline-flex; align-items: center; gap: 4px; }
+.fieldMore, .fieldLess { font-size: 12px; font-weight: 600; white-space: nowrap; }
+.fieldLess, .fieldDetails[open] .excerpt, .fieldDetails[open] .fieldMore { display: none; }
+.fieldDetails[open] .fieldLess { display: inline; }
+.fieldDetails[open] summary { margin-bottom: 5px; }
+@container (max-width: 620px) {
+  .allergySummary { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 4px 8px; }
+  .allergyList { grid-row: 2; grid-column: 1 / -1; }
+  .allergyAction { grid-area: 1 / 2; }
+  .profileChoices { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0,1fr); }
+  .profileChoices button { justify-content: center; padding: 7px 4px; gap: 4px; }
+  .profileChoices button svg { flex: none; }
+  .profileChoices button svg:last-child { display: none; }
+  .profileRow { grid-template-columns: minmax(0,1fr); gap: 3px; padding: 8px 0; }
+  .profilePanel { padding-inline: 12px; }
 }
-/* Keep the label whole: with overflow-wrap: anywhere on the box, a long list
-   squeezed the flex label to one character wide and split "Allergies" across
-   lines. The list takes the remaining width instead. */
-.allergies > strong { flex: none; white-space: nowrap; }
-.allergies > span { flex: 1; min-width: 0; }
-.profileDetails { margin-top: 8px; border: 1px solid var(--record-line); border-radius: 10px; background: white; padding-inline: 14px; }
-.profileDetails[open] { padding-bottom: 12px; }
-.profileDetails > summary { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-inline: -14px; padding: 10px 14px; border-radius: inherit; color: #185487; cursor: pointer; font-size: 14px; font-weight: 650; list-style: none; }
-.profileDetails > summary::-webkit-details-marker { display: none; }
-.profileDetails > summary:hover { background: #f4f8fc; }
-.profileDetails > summary:focus-visible { outline: 2px solid var(--record-blue); outline-offset: -2px; }
-.profileDetails > summary svg { flex: none; }
-.profileDetails[open] > summary svg { transform: rotate(90deg); }
+@container (max-width: 420px) {
+  .profileChoices button svg { display: none; }
+  .profileChoices button { min-height: 44px; }
+}
 .attention { background: white; padding: 16px; border: 1px solid #d5e2ec; border-radius: 12px; margin: 0; }
 .visitPair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); background: #f3f8fc; border-radius: 8px; border: 1px solid #dbe6ef; margin-bottom: 12px; }
 .visitPair > div { display: grid; align-content: start; gap: 3px; padding: 10px 12px; overflow-wrap: anywhere; }
