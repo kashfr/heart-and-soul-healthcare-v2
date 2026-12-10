@@ -192,6 +192,35 @@ describe('ClientsRosterPage edit modal — clinical sub-record loading', () => {
     );
   });
 
+  it('formats the client phone numbers and saves them on the directory doc', async () => {
+    mockPatients.getPatientClinical.mockResolvedValue({});
+    render(<ClientsRosterPage />);
+    await openEditModal();
+    fireEvent.change(screen.getByLabelText('Primary phone'), { target: { value: '555.010.2030' } });
+    expect(screen.getByLabelText('Primary phone')).toHaveValue('(555) 010-2030');
+    fireEvent.click(screen.getByRole('button', { name: 'Update Client' }));
+    await waitFor(() =>
+      expect(mockPatients.updatePatient).toHaveBeenCalledWith(
+        'zz-test-client',
+        expect.objectContaining({ primaryPhone: '(555) 010-2030', secondaryPhone: '' }),
+      ),
+    );
+  });
+
+  it('blocks the save on an incomplete phone number and points at the field', async () => {
+    // jsdom has no scrollIntoView; the save escort calls it on the bad field.
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    mockPatients.getPatientClinical.mockResolvedValue({});
+    render(<ClientsRosterPage />);
+    await openEditModal();
+    fireEvent.change(screen.getByLabelText('Secondary phone'), { target: { value: '555010' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Update Client' }));
+    expect(await screen.findByText('Enter a 10-digit phone number, or leave it blank.')).toBeInTheDocument();
+    expect(scroll).toHaveBeenCalled();
+    expect(mockPatients.updatePatient).not.toHaveBeenCalled();
+  });
+
   it("doesn't show the previously opened client's record while the next one loads", async () => {
     mockPatients.getPatientClinical.mockImplementation((id: string) =>
       id === 'zz-test-client'

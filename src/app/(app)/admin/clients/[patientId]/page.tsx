@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { btn, btnPrimary, btnSm } from '@/components/buttons';
 import styles from './ClientDashboard.module.css';
 import Link from 'next/link';
+import { ClientPhones } from './ClientPhones';
 import dynamic from 'next/dynamic';
 import { useParams, usePathname, useRouter, useSearchParams } from 'next/navigation';
 import {
@@ -609,6 +610,7 @@ function ClientDashboardInner() {
                   {patient.mrn ? ` · Record #${patient.mrn}` : ''}
                   {clinical?.sex ? ` · ${clinical.sex}` : ''}
                 </div>
+                <ClientPhones primary={patient.primaryPhone} secondary={patient.secondaryPhone} />
               </div>
               <div className={styles.actions}>
                 <Link href={`/progress-note?patient=${patientId}`} className={`${btnPrimary} ${styles.newNote}`}>
