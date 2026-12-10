@@ -27,6 +27,13 @@ export interface Patient {
   city: string;
   state: string;
   zip: string;
+  /**
+   * The client's own phone numbers, stored as (XXX) XXX-XXXX. Shown as
+   * tap-to-call links in the client dashboard header so staff never dig
+   * through documents for them. Directory-doc fields like the address.
+   */
+  primaryPhone?: string;
+  secondaryPhone?: string;
   mrn?: string;
   /**
    * Whether this client requires a Medication Administration Record (MAR).

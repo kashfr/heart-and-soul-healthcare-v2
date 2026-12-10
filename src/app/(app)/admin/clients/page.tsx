@@ -23,7 +23,7 @@ import {
   Stethoscope,
   ChevronDown,
 } from 'lucide-react';
-import { formatUSPhone } from '@/lib/phone';
+import { formatUSPhone, isValidUSPhone } from '@/lib/phone';
 import { arrayUnion, arrayRemove, doc, updateDoc } from 'firebase/firestore';
 import { AuthGuard } from '@/components/AuthGuard';
 import { AssistantAccessGate, useAssistantGrant } from '@/components/AssistantAccessGate';
@@ -71,8 +71,8 @@ const checkLabels = {
 type CheckFilter = keyof typeof checkLabels;
 const checkOptions: readonly CheckFilter[] = ['all', 'flagged', 'error', 'warn', 'clear'];
 
-type ClientField = 'name' | 'dob';
-const CLIENT_FIELD_ORDER: readonly ClientField[] = ['name', 'dob'];
+type ClientField = 'name' | 'dob' | 'primaryPhone' | 'secondaryPhone';
+const CLIENT_FIELD_ORDER: readonly ClientField[] = ['name', 'dob', 'primaryPhone', 'secondaryPhone'];
 const clientFieldId = (k: ClientField) => `client-form-${k}`;
 
 const emptyPatient: Partial<Patient> = {
@@ -83,6 +83,8 @@ const emptyPatient: Partial<Patient> = {
   city: '',
   state: '',
   zip: '',
+  primaryPhone: '',
+  secondaryPhone: '',
   mrn: '',
   requiresMar: false,
   hasFeedingTube: false,
@@ -358,6 +360,8 @@ function ClientsRosterInner() {
       city: patient.city,
       state: patient.state,
       zip: patient.zip,
+      primaryPhone: patient.primaryPhone ?? '',
+      secondaryPhone: patient.secondaryPhone ?? '',
       mrn: patient.mrn ?? '',
       requiresMar: patient.requiresMar ?? false,
       hasFeedingTube: patient.hasFeedingTube ?? false,
@@ -493,6 +497,10 @@ function ClientsRosterInner() {
     if (!dob) errs.dob = 'Enter the client\'s date of birth.';
     else if (!/^\d{4}-\d{2}-\d{2}$/.test(dob) || Number.isNaN(new Date(dob + 'T12:00:00').getTime())) errs.dob = 'Enter a valid date of birth.';
     else if (dob > todayISO) errs.dob = 'The date of birth cannot be in the future.';
+    for (const k of ['primaryPhone', 'secondaryPhone'] as const) {
+      const v = (formData[k] || '').trim();
+      if (v && !isValidUSPhone(v)) errs[k] = 'Enter a 10-digit phone number, or leave it blank.';
+    }
     setSaveError(null);
     if (!applyFieldErrors(errs, CLIENT_FIELD_ORDER, setFieldErrors, clientFieldId)) return;
     // Vitals baselines: both bounds or neither, numbers, low <= high, inside
@@ -803,6 +811,38 @@ function ClientsRosterInner() {
                     value={formData.zip || ''}
                     onChange={(e) => setFormData((f) => ({ ...f, zip: e.target.value }))}
                     style={inputStyle}
+                  />
+                </Field>
+              </div>
+
+              {/* The client's own numbers; shown tap-to-call in the dashboard header. */}
+              <div style={gridTwoStyle} className={styles.grid2}>
+                <Field label="Primary phone" id={clientFieldId('primaryPhone')} error={fieldErrors.primaryPhone}>
+                  <input
+                    type="tel"
+                    inputMode="tel"
+                    value={formData.primaryPhone || ''}
+                    onChange={(e) => {
+                      setFormData((f) => ({ ...f, primaryPhone: formatUSPhone(e.target.value) }));
+                      clearFieldError('primaryPhone');
+                    }}
+                    style={{ ...inputStyle, ...(fieldErrors.primaryPhone ? FIELD_ERROR_STYLE : null) }}
+                    aria-invalid={!!fieldErrors.primaryPhone}
+                    placeholder="(555) 555-5555"
+                  />
+                </Field>
+                <Field label="Secondary phone" id={clientFieldId('secondaryPhone')} error={fieldErrors.secondaryPhone}>
+                  <input
+                    type="tel"
+                    inputMode="tel"
+                    value={formData.secondaryPhone || ''}
+                    onChange={(e) => {
+                      setFormData((f) => ({ ...f, secondaryPhone: formatUSPhone(e.target.value) }));
+                      clearFieldError('secondaryPhone');
+                    }}
+                    style={{ ...inputStyle, ...(fieldErrors.secondaryPhone ? FIELD_ERROR_STYLE : null) }}
+                    aria-invalid={!!fieldErrors.secondaryPhone}
+                    placeholder="(555) 555-5555"
                   />
                 </Field>
               </div>
