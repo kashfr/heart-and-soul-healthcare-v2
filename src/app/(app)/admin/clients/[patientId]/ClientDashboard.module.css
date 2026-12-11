@@ -69,10 +69,12 @@ summary.allergySummary { cursor: pointer; }
 .fieldDetails summary { display: flex; align-items: flex-start; gap: 5px; list-style: none; cursor: pointer; color: var(--record-blue); }
 .fieldDetails summary svg { flex: none; align-self: center; }
 .excerpt { flex: 1; min-width: 0; color: var(--record-ink); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-.fieldAction { flex: none; display: inline-flex; align-items: center; gap: 4px; }
-.fieldMore, .fieldLess { font-size: 12px; font-weight: 600; white-space: nowrap; }
-.fieldLess, .fieldDetails[open] .excerpt, .fieldDetails[open] .fieldMore { display: none; }
-.fieldDetails[open] .fieldLess { display: inline; }
+/* Share a grid cell so both labels reserve the same space beside the chevron. */
+.fieldAction { flex: none; margin-inline-start: auto; display: inline-grid; grid-auto-flow: column; align-items: center; column-gap: 4px; }
+.fieldMore, .fieldLess { grid-area: 1 / 1; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.fieldLess, .fieldDetails[open] .fieldMore { visibility: hidden; }
+.fieldDetails[open] .fieldLess { visibility: visible; }
+.fieldDetails[open] .excerpt { display: none; }
 .fieldDetails[open] summary { margin-bottom: 5px; }
 @container (max-width: 620px) {
   .allergySummary { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 4px 8px; }
